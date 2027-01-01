@@ -6,7 +6,9 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use gpui::{App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Window};
+use gpui::{
+    App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Window,
+};
 use serde_json::{Value, json};
 use zrzur_i18n::{t, t_ctx};
 use zrzur_logic::client::activity_intro_rule::{IntroPrivacy, should_ask_about_activity};
@@ -19,11 +21,17 @@ static CHECKED: AtomicBool = AtomicBool::new(false);
 
 /// After sign-in: fetch the privacy answer and ask if the rule says so.
 pub fn maybe_open(state: &Entity<AppState>, window: &mut Window, cx: &mut App) {
-    let enabled = state.read(cx).config.as_ref().is_some_and(|c| c.feature("rich_presence"));
+    let enabled = state
+        .read(cx)
+        .config
+        .as_ref()
+        .is_some_and(|c| c.feature("rich_presence"));
     if !enabled || CHECKED.swap(true, Ordering::Relaxed) {
         return;
     }
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     let st = state.clone();
     let handle = window.window_handle();
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
@@ -39,12 +47,18 @@ pub fn maybe_open(state: &Entity<AppState>, window: &mut Window, cx: &mut App) {
 
 /// The question itself (development command `activity-intro`).
 pub fn open(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> Entity<ActivityIntro> {
-    let view = cx.new(|_| ActivityIntro { state: state.clone(), busy: false, error: None });
+    let view = cx.new(|_| ActivityIntro {
+        state: state.clone(),
+        busy: false,
+        error: None,
+    });
     // (lane overlay) Escape is the web Dialog's `onClose`: "Not now", so the
     // question is noted as seen and does not come back
     let st = state.clone();
     frame::open_dismissable(window, cx, Size::Sm, false, view.clone(), move |_, cx| {
-        let Some(api) = st.read(cx).api.clone() else { return };
+        let Some(api) = st.read(cx).api.clone() else {
+            return;
+        };
         cx.spawn(async move |_: &mut gpui::AsyncApp| {
             let body = json!({ "activity_intro_seen": true });
             let _ = crate::runtime::run(async move { api.privacy_edit(body).await }).await;

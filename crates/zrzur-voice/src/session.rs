@@ -135,7 +135,9 @@ pub enum Joined {
 
 /// The voice settings file (`voice.json` in the app's data folder)
 pub fn load_settings(path: Option<&PathBuf>) -> Settings {
-    path.and_then(|p| std::fs::read_to_string(p).ok()).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    path.and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
 }
 
 pub fn save_settings(path: Option<&PathBuf>, s: &Settings) {
@@ -202,8 +204,11 @@ impl VoiceSession {
     /// With the settings saved at `settings_path` (none: defaults, unsaved)
     pub fn new(settings_path: Option<PathBuf>) -> Self {
         let mut voice = Voice::new(load_settings(settings_path.as_ref()));
-        let people = people_path(settings_path.as_ref()).and_then(|p| std::fs::read_to_string(p).ok());
-        let people: std::collections::BTreeMap<String, f32> = people.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        let people =
+            people_path(settings_path.as_ref()).and_then(|p| std::fs::read_to_string(p).ok());
+        let people: std::collections::BTreeMap<String, f32> = people
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default();
         for (user, volume) in people {
             voice.set_volume(&user, volume);
         }
@@ -261,7 +266,10 @@ impl VoiceSession {
     /// (fixU) Joining, in or getting back into a call (not idle, not
     /// disconnected)
     pub fn active(&self) -> bool {
-        matches!(self.phase, Phase::Connecting | Phase::Connected | Phase::Reconnecting)
+        matches!(
+            self.phase,
+            Phase::Connecting | Phase::Connected | Phase::Reconnecting
+        )
     }
 
     /// Back to no call (the call itself is taken out with `detach_call`)
@@ -292,7 +300,13 @@ impl VoiceSession {
     /// Start joining `channel` (the call you were in was detached first):
     /// run the returned [`Joining::connect`] on the runtime, then hand its
     /// result to [`Self::finish_join`] with the attempt number.
-    pub fn begin_join(&mut self, channel: &str, me: &str, node: Option<String>, bitrate: Bitrate) -> (u64, Joining) {
+    pub fn begin_join(
+        &mut self,
+        channel: &str,
+        me: &str,
+        node: Option<String>,
+        bitrate: Bitrate,
+    ) -> (u64, Joining) {
         self.voice.stop_mic_test();
         self.phase = Phase::Connecting;
         // `keptVoiceOnly`: a join to the same room (a node move) keeps them
@@ -360,14 +374,23 @@ impl VoiceSession {
             CallEvent::Connected(people) => {
                 self.phase = Phase::Connected;
                 out.sound = Some(CallSound::Join);
-                self.people =
-                    people.iter().filter(|p| p.id != me).map(|p| InCall { id: p.id.clone(), muted: p.muted }).collect();
+                self.people = people
+                    .iter()
+                    .filter(|p| p.id != me)
+                    .map(|p| InCall {
+                        id: p.id.clone(),
+                        muted: p.muted,
+                    })
+                    .collect();
             }
             CallEvent::Joined(p) => {
                 self.people.retain(|x| x.id != p.id);
                 if p.id != me {
                     out.sound = Some(CallSound::Join);
-                    self.people.push(InCall { id: p.id.clone(), muted: p.muted });
+                    self.people.push(InCall {
+                        id: p.id.clone(),
+                        muted: p.muted,
+                    });
                 }
             }
             CallEvent::Left(id) => {
@@ -400,9 +423,17 @@ impl VoiceSession {
                 let (mic, spk) = (crate::audio::MIC_DOWN, crate::audio::SPEAKERS_DOWN);
                 let changed = |bit: u8| (was & bit != 0) != (bits & bit != 0);
                 if changed(mic) {
-                    out.notice = Some(if bits & mic != 0 { Notice::InputFallback } else { Notice::InputRestored });
+                    out.notice = Some(if bits & mic != 0 {
+                        Notice::InputFallback
+                    } else {
+                        Notice::InputRestored
+                    });
                 } else if changed(spk) {
-                    out.notice = Some(if bits & spk != 0 { Notice::OutputFallback } else { Notice::OutputRestored });
+                    out.notice = Some(if bits & spk != 0 {
+                        Notice::OutputFallback
+                    } else {
+                        Notice::OutputRestored
+                    });
                 }
             }
             CallEvent::Ended(reason) => {
@@ -441,7 +472,10 @@ impl VoiceSession {
     /// Tell the server your mute and deafen (other people's lists show it);
     /// run the future on the runtime. Right after joining the server may not
     /// have the call yet: tried four times.
-    pub fn state_report(&self, api: Api) -> Option<impl std::future::Future<Output = ()> + Send + 'static + use<>> {
+    pub fn state_report(
+        &self,
+        api: Api,
+    ) -> Option<impl std::future::Future<Output = ()> + Send + 'static + use<>> {
         let channel = self.channel.clone()?;
         let data = v0::DataUpdateOwnVoiceState {
             muted: Some(self.voice.muted() || self.voice.deafened()),
@@ -461,9 +495,17 @@ impl VoiceSession {
 
     /// Tell the server whose shared screens are open here (the whole list),
     /// so the person sharing sees who is watching; run it on the runtime.
-    pub fn watching_report(&self, api: Api, watching: Vec<String>) -> Option<impl std::future::Future<Output = ()> + Send + 'static + use<>> {
+    pub fn watching_report(
+        &self,
+        api: Api,
+        watching: Vec<String>,
+    ) -> Option<impl std::future::Future<Output = ()> + Send + 'static + use<>> {
         let channel = self.channel.clone()?;
-        let data = v0::DataUpdateOwnVoiceState { muted: None, deafened: None, watching: Some(watching) };
+        let data = v0::DataUpdateOwnVoiceState {
+            muted: None,
+            deafened: None,
+            watching: Some(watching),
+        };
         Some(async move {
             if let Err(e) = api.update_voice_state(&channel, &data).await {
                 log::debug!("watching: {e}");
@@ -487,7 +529,11 @@ impl VoiceSession {
             && let Some(session) = session
         {
             let since = self.dropped.as_ref().map_or(now, |d| d.since);
-            self.dropped = Some(Dropped { since, retry: 0, session: session.clone() });
+            self.dropped = Some(Dropped {
+                since,
+                retry: 0,
+                session: session.clone(),
+            });
             self.phase = Phase::Reconnecting;
             return EndAction::Rejoin(session);
         }
@@ -516,7 +562,11 @@ impl VoiceSession {
                 self.can_rejoin = !refused;
                 self.lost_session = if refused { None } else { session };
                 self.phase = Phase::Disconnected;
-                self.error = Some(if refused { kind.to_owned() } else { "VoiceConnectionFailed".to_owned() });
+                self.error = Some(if refused {
+                    kind.to_owned()
+                } else {
+                    "VoiceConnectionFailed".to_owned()
+                });
                 RejoinNext::GiveUp
             }
         }
@@ -530,7 +580,11 @@ impl VoiceSession {
             return None;
         }
         let session = self.lost_session.take()?;
-        self.dropped = Some(Dropped { since: now, retry: 0, session: session.clone() });
+        self.dropped = Some(Dropped {
+            since: now,
+            retry: 0,
+            session: session.clone(),
+        });
         self.phase = Phase::Reconnecting;
         self.error = None;
         Some(session)
@@ -556,7 +610,12 @@ impl VoiceSession {
     /// true when the rings changed
     pub fn on_gateway(&mut self, event: &EventV1, me: Option<&str>) -> bool {
         match event {
-            EventV1::VoiceCallUpdate { initiator_id, channel_id, ended, .. } => {
+            EventV1::VoiceCallUpdate {
+                initiator_id,
+                channel_id,
+                ended,
+                ..
+            } => {
                 let c = channel_id.as_str();
                 if *ended {
                     self.rings.retain(|r| r.channel != c);
@@ -574,10 +633,18 @@ impl VoiceSession {
                     return true;
                 }
                 self.rings.retain(|r| r.channel != c);
-                self.rings.push(Ring { channel: c.to_owned(), initiator: initiator_id.clone(), at: Instant::now() });
+                self.rings.push(Ring {
+                    channel: c.to_owned(),
+                    initiator: initiator_id.clone(),
+                    at: Instant::now(),
+                });
                 true
             }
-            EventV1::VoiceRingEnd { channel_id, user, reason } => {
+            EventV1::VoiceRingEnd {
+                channel_id,
+                user,
+                reason,
+            } => {
                 let c = channel_id.as_str();
                 let reason = format!("{reason:?}");
                 if me == Some(user.as_str()) {
@@ -633,8 +700,12 @@ impl VoiceSession {
     /// You start a call in a direct message or group: the others are rung
     /// (join the call next; the server rings them)
     pub fn ring_out(&mut self, channel: &str, others: Vec<String>) {
-        self.outgoing =
-            Some(Outgoing { channel: channel.to_owned(), ringing: others, at: Some(Instant::now()), ..Default::default() });
+        self.outgoing = Some(Outgoing {
+            channel: channel.to_owned(),
+            ringing: others,
+            at: Some(Instant::now()),
+            ..Default::default()
+        });
     }
 }
 
@@ -661,7 +732,14 @@ mod tests {
         s.save_people_volumes();
         // the next start of the app
         let s = VoiceSession::new(settings);
-        assert_eq!((s.voice.volume("loud"), s.voice.volume("quiet"), s.voice.volume("same")), (0., 2., 1.));
+        assert_eq!(
+            (
+                s.voice.volume("loud"),
+                s.voice.volume("quiet"),
+                s.voice.volume("same")
+            ),
+            (0., 2., 1.)
+        );
         assert_eq!(s.voice.shared().chosen_gain("loud"), Some(0.));
         // whether you watch a stream is asked anew
         assert_eq!(s.voice.volume("streamer#screen"), 1.);
@@ -673,19 +751,43 @@ mod tests {
         let mut s = session();
         s.me = Some("me".into());
         let a = s.apply(&CallEvent::Connected(vec![
-            crate::call::Person { id: "me".into(), muted: false },
-            crate::call::Person { id: "b".into(), muted: true },
+            crate::call::Person {
+                id: "me".into(),
+                muted: false,
+            },
+            crate::call::Person {
+                id: "b".into(),
+                muted: true,
+            },
         ]));
         assert_eq!(a.sound, Some(CallSound::Join));
         assert_eq!(s.phase, Phase::Connected);
-        assert_eq!(s.people, vec![InCall { id: "b".into(), muted: true }]);
-        s.apply(&CallEvent::Muted { id: "b".into(), muted: false });
+        assert_eq!(
+            s.people,
+            vec![InCall {
+                id: "b".into(),
+                muted: true
+            }]
+        );
+        s.apply(&CallEvent::Muted {
+            id: "b".into(),
+            muted: false,
+        });
         assert!(!s.people[0].muted);
-        assert_eq!(s.apply(&CallEvent::Left("b".into())).sound, Some(CallSound::Leave));
+        assert_eq!(
+            s.apply(&CallEvent::Left("b".into())).sound,
+            Some(CallSound::Leave)
+        );
         assert!(s.people.is_empty());
         assert_eq!(s.apply(&CallEvent::Left("b".into())).sound, None);
-        assert_eq!(s.apply(&CallEvent::Devices(crate::audio::MIC_DOWN)).notice, Some(Notice::InputFallback));
-        assert_eq!(s.apply(&CallEvent::Ended("x".into())).ended.as_deref(), Some("x"));
+        assert_eq!(
+            s.apply(&CallEvent::Devices(crate::audio::MIC_DOWN)).notice,
+            Some(Notice::InputFallback)
+        );
+        assert_eq!(
+            s.apply(&CallEvent::Ended("x".into())).ended.as_deref(),
+            Some("x")
+        );
     }
 
     #[test]
@@ -695,9 +797,15 @@ mod tests {
         assert_eq!(s.phase, Phase::Connecting);
         s.detach_call();
         assert!(!s.is_current(attempt));
-        assert!(matches!(s.finish_join(attempt, Err(anyhow::anyhow!("late"))), Joined::Stale));
+        assert!(matches!(
+            s.finish_join(attempt, Err(anyhow::anyhow!("late"))),
+            Joined::Stale
+        ));
         let (attempt, _) = s.begin_join("c", "me", None, Bitrate::default());
-        assert!(matches!(s.finish_join(attempt, Err(anyhow::anyhow!("no"))), Joined::Failed));
+        assert!(matches!(
+            s.finish_join(attempt, Err(anyhow::anyhow!("no"))),
+            Joined::Failed
+        ));
         // (fixU) the channel stays, Disconnected with the error and Rejoin
         assert_eq!(s.phase, Phase::Disconnected);
         assert_eq!(s.channel.as_deref(), Some("c"));
@@ -712,19 +820,34 @@ mod tests {
     fn voice_only_follows_the_answer() {
         let mut s = session();
         s.begin_join("c", "me", None, Bitrate::default());
-        s.apply(&CallEvent::Answer { video: Some(false), screen_cap: Some(720) });
+        s.apply(&CallEvent::Answer {
+            video: Some(false),
+            screen_cap: Some(720),
+        });
         assert!(s.voice_only);
         assert_eq!(s.share_cap, Some(720));
         s.begin_join("c", "me", None, Bitrate::default());
-        s.apply(&CallEvent::Answer { video: None, screen_cap: None });
+        s.apply(&CallEvent::Answer {
+            video: None,
+            screen_cap: None,
+        });
         assert!(s.voice_only);
-        s.apply(&CallEvent::Answer { video: Some(true), screen_cap: None });
+        s.apply(&CallEvent::Answer {
+            video: Some(true),
+            screen_cap: None,
+        });
         assert!(!s.voice_only);
-        s.apply(&CallEvent::Answer { video: Some(false), screen_cap: None });
+        s.apply(&CallEvent::Answer {
+            video: Some(false),
+            screen_cap: None,
+        });
         s.begin_join("other", "me", None, Bitrate::default());
         assert!(!s.voice_only);
         assert_eq!(s.share_cap, None);
-        s.apply(&CallEvent::Answer { video: Some(false), screen_cap: None });
+        s.apply(&CallEvent::Answer {
+            video: Some(false),
+            screen_cap: None,
+        });
         s.reset_call();
         assert!(!s.voice_only);
     }
@@ -742,10 +865,14 @@ mod tests {
 
     #[test]
     fn settings_are_saved() {
-        let path = std::env::temp_dir().join(format!("zrzur-voice-session-{}.json", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("zrzur-voice-session-{}.json", std::process::id()));
         let mut s = VoiceSession::new(Some(path.clone()));
         s.update_settings(|st| st.input = "Mic X".into());
-        assert_eq!(VoiceSession::new(Some(path.clone())).settings().input, "Mic X");
+        assert_eq!(
+            VoiceSession::new(Some(path.clone())).settings().input,
+            "Mic X"
+        );
         let _ = std::fs::remove_file(path);
     }
 
@@ -757,14 +884,28 @@ mod tests {
         let t0 = Instant::now();
         let (a, _) = s.begin_join("c", "me", None, Bitrate::default());
         s.phase = Phase::Connected;
-        assert_eq!(s.on_ended("SignalClose", Some("PA_1".into()), t0), EndAction::Rejoin("PA_1".into()));
+        assert_eq!(
+            s.on_ended("SignalClose", Some("PA_1".into()), t0),
+            EndAction::Rejoin("PA_1".into())
+        );
         assert_eq!(s.phase, Phase::Reconnecting);
         assert_eq!(s.channel.as_deref(), Some("c"));
         // a failed rejoin is handed back, not a reset
-        assert!(matches!(s.finish_join(a, Err(anyhow::anyhow!("network: offline"))), Joined::Dropped(k) if k == "Network"));
-        assert_eq!(s.rejoin_failed("Network", t0), RejoinNext::Retry(Duration::from_secs(1), "PA_1".into()));
-        assert_eq!(s.rejoin_failed("Network", t0), RejoinNext::Retry(Duration::from_secs(2), "PA_1".into()));
-        assert_eq!(s.rejoin_failed("RateLimited", t0), RejoinNext::Retry(Duration::from_secs(4), "PA_1".into()));
+        assert!(
+            matches!(s.finish_join(a, Err(anyhow::anyhow!("network: offline"))), Joined::Dropped(k) if k == "Network")
+        );
+        assert_eq!(
+            s.rejoin_failed("Network", t0),
+            RejoinNext::Retry(Duration::from_secs(1), "PA_1".into())
+        );
+        assert_eq!(
+            s.rejoin_failed("Network", t0),
+            RejoinNext::Retry(Duration::from_secs(2), "PA_1".into())
+        );
+        assert_eq!(
+            s.rejoin_failed("RateLimited", t0),
+            RejoinNext::Retry(Duration::from_secs(4), "PA_1".into())
+        );
         // past ten minutes: Disconnected, Rejoin offered, and the session
         // kept for when the network is back
         let late = t0 + crate::rejoin::REJOIN_GIVE_UP;
@@ -776,17 +917,33 @@ mod tests {
         assert_eq!(s.dropped.as_ref().map(|d| d.since), Some(late));
         assert_eq!(s.take_lost_session(late), None);
         // a drop while still getting back in counts from the first drop
-        s.on_ended("SignalClose", Some("PA_2".into()), late + Duration::from_secs(5));
+        s.on_ended(
+            "SignalClose",
+            Some("PA_2".into()),
+            late + Duration::from_secs(5),
+        );
         assert_eq!(s.dropped.as_ref().map(|d| d.since), Some(late));
         // after a reset, a new drop counts from its own time
         s.reset_call();
         s.begin_join("c", "me", None, Bitrate::default());
-        s.on_ended("SignalClose", Some("PA_2".into()), t0 + Duration::from_secs(30));
-        assert_eq!(s.dropped.as_ref().map(|d| d.since), Some(t0 + Duration::from_secs(30)));
-        assert_eq!(s.rejoin_failed("Network", t0 + Duration::from_secs(31)), RejoinNext::Retry(Duration::from_secs(1), "PA_2".into()));
+        s.on_ended(
+            "SignalClose",
+            Some("PA_2".into()),
+            t0 + Duration::from_secs(30),
+        );
+        assert_eq!(
+            s.dropped.as_ref().map(|d| d.since),
+            Some(t0 + Duration::from_secs(30))
+        );
+        assert_eq!(
+            s.rejoin_failed("Network", t0 + Duration::from_secs(31)),
+            RejoinNext::Retry(Duration::from_secs(1), "PA_2".into())
+        );
         let attempt = s.attempt;
         assert!(s.active());
-        assert!(matches!(s.finish_join(attempt, Err(anyhow::anyhow!("CannotJoinCall (403)"))), Joined::Dropped(k) if k == "CannotJoinCall"));
+        assert!(
+            matches!(s.finish_join(attempt, Err(anyhow::anyhow!("CannotJoinCall (403)"))), Joined::Dropped(k) if k == "CannotJoinCall")
+        );
         s.dropped = None;
         s.phase = Phase::Connecting;
         assert!(s.active());
@@ -798,7 +955,10 @@ mod tests {
         let t0 = Instant::now();
         s.begin_join("c", "me", None, Bitrate::default());
         s.on_ended("ConnectionTimeout", Some("PA_1".into()), t0);
-        assert_eq!(s.rejoin_failed("VoiceRejoinRefused", t0), RejoinNext::GiveUp);
+        assert_eq!(
+            s.rejoin_failed("VoiceRejoinRefused", t0),
+            RejoinNext::GiveUp
+        );
         assert_eq!(s.phase, Phase::Disconnected);
         assert!(!s.can_rejoin);
         assert_eq!(s.error.as_deref(), Some("VoiceRejoinRefused"));
@@ -811,7 +971,10 @@ mod tests {
         let t0 = Instant::now();
         s.begin_join("c", "me", None, Bitrate::default());
         // another device took the seat: no Rejoin
-        assert_eq!(s.on_ended("DuplicateIdentity", Some("PA_1".into()), t0), EndAction::Disconnected);
+        assert_eq!(
+            s.on_ended("DuplicateIdentity", Some("PA_1".into()), t0),
+            EndAction::Disconnected
+        );
         assert!(!s.can_rejoin);
         assert_eq!(s.phase, Phase::Disconnected);
         // the room closed: Rejoin offered
@@ -837,7 +1000,10 @@ mod tests {
         s.begin_join("a", "me", None, Bitrate::default());
         assert!(s.accepts_move_from("a", t0));
         assert!(!s.accepts_move_from("b", t0));
-        assert_eq!(s.on_ended("ParticipantRemoved", Some("PA_1".into()), t0), EndAction::Removed);
+        assert_eq!(
+            s.on_ended("ParticipantRemoved", Some("PA_1".into()), t0),
+            EndAction::Removed
+        );
         s.reset_call();
         assert!(s.accepts_move_from("a", t0 + Duration::from_secs(5)));
         assert!(!s.accepts_move_from("a", t0 + Duration::from_secs(16)));
@@ -851,7 +1017,12 @@ mod tests {
         let mut s = session();
         s.begin_join("dm", "me", None, Bitrate::default());
         s.phase = Phase::Disconnected;
-        let ring = EventV1::VoiceCallUpdate { initiator_id: "x".into(), channel_id: "dm".into(), started_at: None, ended: false };
+        let ring = EventV1::VoiceCallUpdate {
+            initiator_id: "x".into(),
+            channel_id: "dm".into(),
+            started_at: None,
+            ended: false,
+        };
         s.on_gateway(&ring, Some("me"));
         assert_eq!(s.rings.len(), 1);
         // while in that call it does not
@@ -864,8 +1035,16 @@ mod tests {
     #[test]
     fn rings_expire_and_decline() {
         let mut s = session();
-        s.rings.push(Ring { channel: "c".into(), initiator: "x".into(), at: Instant::now() - RING_TIMEOUT });
-        s.rings.push(Ring { channel: "d".into(), initiator: "x".into(), at: Instant::now() });
+        s.rings.push(Ring {
+            channel: "c".into(),
+            initiator: "x".into(),
+            at: Instant::now() - RING_TIMEOUT,
+        });
+        s.rings.push(Ring {
+            channel: "d".into(),
+            initiator: "x".into(),
+            at: Instant::now(),
+        });
         assert!(s.expire_rings());
         assert_eq!(s.rings.len(), 1);
         assert!(s.decline_ring("d", None, None).is_none());

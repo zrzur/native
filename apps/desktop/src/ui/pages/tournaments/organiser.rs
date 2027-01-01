@@ -6,7 +6,10 @@
 #[allow(unused_imports)]
 use gpui::StyledImage as _;
 use gpui::prelude::*;
-use gpui::{AnyElement, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::FluentBuilder, px};
+use gpui::{
+    AnyElement, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, SharedString,
+    Styled, Window, div, prelude::FluentBuilder, px,
+};
 use gpui_component::input::InputState;
 use gpui_component::v_flex;
 use serde_json::{Value, json};
@@ -18,7 +21,15 @@ use super::data::{self, Fail, TournamentCall as Tc, at, n, s};
 use super::detail::Detail;
 use super::{labels, parts};
 
-const STATUSES: [&str; 7] = ["Registered", "CheckedIn", "Pending", "Waitlisted", "Eliminated", "Disqualified", "Withdrawn"];
+const STATUSES: [&str; 7] = [
+    "Registered",
+    "CheckedIn",
+    "Pending",
+    "Waitlisted",
+    "Eliminated",
+    "Disqualified",
+    "Withdrawn",
+];
 
 #[derive(Default)]
 pub struct OrgState {
@@ -50,8 +61,13 @@ impl Detail {
     pub fn dev_act(&mut self, what: &str, cx: &mut Context<Self>) {
         let base = self.tr();
         match what {
-            "open" | "checkin" | "start" | "finish" | "cancel" => self.run_org(Tc::Step(base, what.to_owned()), cx),
-            "register" => self.run_entry(Tc::Register(base, json!({ "answers": [], "accept_rules": false })), cx),
+            "open" | "checkin" | "start" | "finish" | "cancel" => {
+                self.run_org(Tc::Step(base, what.to_owned()), cx)
+            }
+            "register" => self.run_entry(
+                Tc::Register(base, json!({ "answers": [], "accept_rules": false })),
+                cx,
+            ),
             "checkin-me" => self.run_entry(Tc::CheckIn(base), cx),
             // (lane core) `schedule:agree` or `schedule:<rfc3339>` on the open match
             w if w.starts_with("schedule:") => self.dev_schedule(&w["schedule:".len()..], cx),
@@ -72,10 +88,20 @@ impl Detail {
                     cx.notify();
                 }
             }
-            w if w == "ready" || w == "comment" || w.starts_with("report:") || w.starts_with("evidence:") => self.dev_match(w, cx),
+            w if w == "ready"
+                || w == "comment"
+                || w.starts_with("report:")
+                || w.starts_with("evidence:") =>
+            {
+                self.dev_match(w, cx)
+            }
             // (lane tourney) `referees:<id>,<id>`: pick them in the Manage tab's picker
             w if w.starts_with("referees:") => {
-                let ids: Vec<String> = w["referees:".len()..].split(',').filter(|i| !i.is_empty()).map(str::to_owned).collect();
+                let ids: Vec<String> = w["referees:".len()..]
+                    .split(',')
+                    .filter(|i| !i.is_empty())
+                    .map(str::to_owned)
+                    .collect();
                 if let Some(p) = &self.org.refs {
                     let v = ids.clone();
                     p.update(cx, |p, cx| {
@@ -84,16 +110,21 @@ impl Detail {
                     });
                 }
                 // and "Save referees"
-                data::call(&self.state, cx, Tc::Referees(base, json!(ids)), |v: &mut Self, r, cx| {
-                    match r {
-                        Ok(_) => {
-                            v.org.refs_saved = true;
-                            v.load_tournament(cx);
+                data::call(
+                    &self.state,
+                    cx,
+                    Tc::Referees(base, json!(ids)),
+                    |v: &mut Self, r, cx| {
+                        match r {
+                            Ok(_) => {
+                                v.org.refs_saved = true;
+                                v.load_tournament(cx);
+                            }
+                            Err(e) => v.org.refs_error = Some(e),
                         }
-                        Err(e) => v.org.refs_error = Some(e),
-                    }
-                    cx.notify();
-                });
+                        cx.notify();
+                    },
+                );
             }
             _ => {}
         }
@@ -101,13 +132,32 @@ impl Detail {
 
     /// (lane tourney) Organiser.tsx `Referees`: the member picker (up to the
     /// server level's number), saved with `PUT /referees` when it changed.
-    fn render_referees(&mut self, tv: &Value, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn render_referees(
+        &mut self,
+        tv: &Value,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let saved_refs = data::strs(tv, "referees");
         let pk = super::super::perks::server_perks(&self.state, &self.server, cx);
-        let max = pk.limit_of("tournament_referees").0.map_or(20, |m| m as usize);
+        let max = pk
+            .limit_of("tournament_referees")
+            .0
+            .map_or(20, |m| m as usize);
         if self.org.refs.is_none() {
             let (st, sv, value) = (self.state.clone(), self.server.clone(), saved_refs.clone());
-            let picker = cx.new(|cx| crate::ui::modals::events::MemberPicker::new(window, cx, &st, &sv, t("Referees").into_owned(), value, max, vec![]));
+            let picker = cx.new(|cx| {
+                crate::ui::modals::events::MemberPicker::new(
+                    window,
+                    cx,
+                    &st,
+                    &sv,
+                    t("Referees").into_owned(),
+                    value,
+                    max,
+                    vec![],
+                )
+            });
             cx.observe(&picker, |this: &mut Self, _, cx| {
                 this.org.refs_saved = false;
                 cx.notify();
@@ -171,7 +221,15 @@ impl Detail {
             .iter()
             .enumerate()
             .filter(|(_, p)| matches!(s(p, "status"), Some("Registered" | "CheckedIn")))
-            .map(|(i, p)| (i, p.get("seed").and_then(Value::as_i64).unwrap_or(1_000_000_000), data::id(p).to_owned()))
+            .map(|(i, p)| {
+                (
+                    i,
+                    p.get("seed")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(1_000_000_000),
+                    data::id(p).to_owned(),
+                )
+            })
             .collect();
         list.sort_by_key(|(i, seed, _)| (*seed, *i));
         list.into_iter().map(|(_, _, id)| id).collect()
@@ -185,18 +243,23 @@ impl Detail {
         self.org.pending = true;
         self.org.seeds_error = None;
         cx.notify();
-        data::call(&self.state, cx, Tc::Seeds(self.tr(), self.org.seeds.clone()), |v: &mut Self, r, cx| {
-            v.org.pending = false;
-            match r {
-                Ok(_) => {
-                    v.org.seeds_saved = true;
-                    v.load_participants(cx);
-                    v.load_tournament(cx);
+        data::call(
+            &self.state,
+            cx,
+            Tc::Seeds(self.tr(), self.org.seeds.clone()),
+            |v: &mut Self, r, cx| {
+                v.org.pending = false;
+                match r {
+                    Ok(_) => {
+                        v.org.seeds_saved = true;
+                        v.load_participants(cx);
+                        v.load_tournament(cx);
+                    }
+                    Err(e) => v.org.seeds_error = Some(e),
                 }
-                Err(e) => v.org.seeds_error = Some(e),
-            }
-            cx.notify();
-        });
+                cx.notify();
+            },
+        );
     }
 
     /// The `Seeding` box: the order moved with the arrows, saved with `PUT …/seeds`.
@@ -215,7 +278,13 @@ impl Detail {
             self.org.seeds = if untouched {
                 ids.clone()
             } else {
-                let mut kept: Vec<String> = self.org.seeds.iter().filter(|x| ids.contains(x)).cloned().collect();
+                let mut kept: Vec<String> = self
+                    .org
+                    .seeds
+                    .iter()
+                    .filter(|x| ids.contains(x))
+                    .cloned()
+                    .collect();
                 let new: Vec<String> = ids.iter().filter(|x| !kept.contains(x)).cloned().collect();
                 kept.extend(new);
                 kept
@@ -242,14 +311,16 @@ impl Detail {
                     .rounded(px(6.))
                     .when(to.is_none(), |d| d.opacity(0.3))
                     .when_some(to, |d, to| {
-                        d.cursor_pointer().hover(|d| d.bg(tok::nav_hover())).on_click(move |_, _, cx| {
-                            let _ = this.update(cx, |v, cx| {
-                                let item = v.org.seeds.remove(i);
-                                v.org.seeds.insert(to, item);
-                                v.org.seeds_saved = false;
-                                cx.notify();
-                            });
-                        })
+                        d.cursor_pointer()
+                            .hover(|d| d.bg(tok::nav_hover()))
+                            .on_click(move |_, _, cx| {
+                                let _ = this.update(cx, |v, cx| {
+                                    let item = v.org.seeds.remove(i);
+                                    v.org.seeds.insert(to, item);
+                                    v.org.seeds_saved = false;
+                                    cx.notify();
+                                });
+                            })
                     })
                     .child(kit::icon(dir, 16., tok::fg_secondary()))
             };
@@ -262,15 +333,34 @@ impl Detail {
                     .rounded(px(8.))
                     .bg(tok::bg_input())
                     .text_size(px(14.))
-                    .child(div().flex_none().min_w(px(24.)).font_weight(FontWeight::BOLD).child((i + 1).to_string()))
-                    .child(kit::start(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap()).child(crate::ui::dir_text::auto_one(name)))
+                    .child(
+                        div()
+                            .flex_none()
+                            .min_w(px(24.))
+                            .font_weight(FontWeight::BOLD)
+                            .child((i + 1).to_string()),
+                    )
+                    .child(
+                        kit::start(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .overflow_hidden()
+                                .text_ellipsis()
+                                .whitespace_nowrap(),
+                        )
+                        .child(crate::ui::dir_text::auto_one(name)),
+                    )
                     .child(arrow("caret-up", (i > 0).then(|| i - 1)))
                     .child(arrow("caret-down", (i < last).then(|| i + 1))),
             );
         }
         let pending = self.org.pending;
         let (save_this, undo_this) = (this.clone(), this.clone());
-        let manual = tv.get("manual_seeding").and_then(Value::as_bool).unwrap_or(false);
+        let manual = tv
+            .get("manual_seeding")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         Some(
             parts::boxed()
                 .child(parts::box_head(t("Seeding").into_owned()))
@@ -335,19 +425,30 @@ impl Detail {
     }
 
     /// `OrganiserTools`
-    pub(super) fn render_organiser(&mut self, tv: &Value, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_organiser(
+        &mut self,
+        tv: &Value,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let p = crate::ui::colors(cx);
         let this = cx.entity().downgrade();
         let status = data::status(tv).to_owned();
         let base = self.tr();
         let steps = data::next_steps(tv);
         let checkin = n(tv, "checkin_minutes") > 0;
-        let mut stages: Vec<(&str, String)> = vec![("Draft", t("Draft").into_owned()), ("Registration", t("Registration").into_owned())];
+        let mut stages: Vec<(&str, String)> = vec![
+            ("Draft", t("Draft").into_owned()),
+            ("Registration", t("Registration").into_owned()),
+        ];
         if checkin {
             stages.push(("CheckIn", t("Check-in").into_owned()));
         }
         stages.push(("Running", t_ctx("tournament step", "Playing").into_owned()));
-        stages.push(("Finished", t_ctx("tournament list", "Finished").into_owned()));
+        stages.push((
+            "Finished",
+            t_ctx("tournament list", "Finished").into_owned(),
+        ));
         let now = stages.iter().position(|(st, _)| *st == status);
         // `Steps` (lane events, ported): one column per stage, the marker
         // over its word, lines between the markers (the accent after a done
@@ -369,11 +470,13 @@ impl Detail {
         for (i, (_, label)) in stages.iter().enumerate() {
             let state = state_of(i);
             let line = |on: bool, show: bool| {
-                div()
-                    .flex_1()
-                    .h(px(2.))
-                    .rounded(px(2.))
-                    .when(show, |d| d.bg(if on { tok::accent() } else { tok::border_subtle() }))
+                div().flex_1().h(px(2.)).rounded(px(2.)).when(show, |d| {
+                    d.bg(if on {
+                        tok::accent()
+                    } else {
+                        tok::border_subtle()
+                    })
+                })
             };
             let before_on = i > 0 && state_of(i - 1) == "done";
             let after_on = state == "done" && i < last;
@@ -389,15 +492,23 @@ impl Detail {
                 .text_size(px(12.))
                 .font_weight(FontWeight::BOLD)
                 .map(|d| match state {
-                    "done" => d.border_color(tok::accent()).bg(tok::accent()).text_color(gpui::white()),
-                    "now" => d.border_color(tok::accent()).text_color(tok::accent_text()).shadow(vec![gpui::BoxShadow {
-                        color: tok::accent().opacity(0.18),
-                        offset: gpui::point(px(0.), px(0.)),
-                        blur_radius: px(0.),
-                        spread_radius: px(4.),
-                        inset: false,
-                    }]),
-                    _ => d.border_color(tok::border_subtle()).text_color(tok::fg_muted()),
+                    "done" => d
+                        .border_color(tok::accent())
+                        .bg(tok::accent())
+                        .text_color(gpui::white()),
+                    "now" => d
+                        .border_color(tok::accent())
+                        .text_color(tok::accent_text())
+                        .shadow(vec![gpui::BoxShadow {
+                            color: tok::accent().opacity(0.18),
+                            offset: gpui::point(px(0.), px(0.)),
+                            blur_radius: px(0.),
+                            spread_radius: px(4.),
+                            inset: false,
+                        }]),
+                    _ => d
+                        .border_color(tok::border_subtle())
+                        .text_color(tok::fg_muted()),
                 })
                 .child(labels::number(i as i64 + 1));
             row = row.child(
@@ -435,15 +546,26 @@ impl Detail {
         let edit = (!matches!(status.as_str(), "Finished" | "Cancelled")).then(|| {
             let st = self.state.clone();
             let (server, id) = (self.server.clone(), self.tid.clone());
-            sp::button(&p, "tournament-edit", t("Edit").into_owned(), Variant::Tonal)
-                .on_click(move |_, window, cx| super::form::open(window, cx, &st, &server, Some(id.clone())))
+            sp::button(
+                &p,
+                "tournament-edit",
+                t("Edit").into_owned(),
+                Variant::Tonal,
+            )
+            .on_click(move |_, window, cx| {
+                super::form::open(window, cx, &st, &server, Some(id.clone()))
+            })
         });
         let mut tools = parts::boxed()
             .child(
                 hrow()
                     .items_center()
                     .gap(px(8.))
-                    .child(div().flex_1().child(parts::box_head(t("Run the tournament").into_owned())))
+                    .child(
+                        div()
+                            .flex_1()
+                            .child(parts::box_head(t("Run the tournament").into_owned())),
+                    )
                     .children(edit),
             )
             .child(row);
@@ -464,7 +586,13 @@ impl Detail {
             let tref = base.clone();
             let to = to.to_string();
             actions = actions.child(
-                sp::button(&p, SharedString::from(format!("step-{to}")), label.into_owned(), Variant::Filled).on_click(move |_, _, cx| {
+                sp::button(
+                    &p,
+                    SharedString::from(format!("step-{to}")),
+                    label.into_owned(),
+                    Variant::Filled,
+                )
+                .on_click(move |_, _, cx| {
                     let call = Tc::Step(tref.clone(), to.clone());
                     let _ = this.update(cx, |v, cx| v.run_org(call, cx));
                 }),
@@ -485,10 +613,14 @@ impl Detail {
                     hrow()
                         .gap(px(8.))
                         .items_center()
-                        .child(parts::note(t("The next edition is already made.").into_owned()))
+                        .child(parts::note(
+                            t("The next edition is already made.").into_owned(),
+                        ))
                         .child(
                             sp::button(&p, "open-next", t("Open it").into_owned(), Variant::Text)
-                                .on_click(move |_, _, cx| super::open_tournament(&st, &server, &next, cx)),
+                                .on_click(move |_, _, cx| {
+                                    super::open_tournament(&st, &server, &next, cx)
+                                }),
                         ),
                 );
             } else {
@@ -513,7 +645,11 @@ impl Detail {
             }
         }
         if let Some(e) = self.org.error.clone() {
-            tools = tools.child(parts::problem().child(parts::error_line(&self.state, &e, Some(self.server.clone()))));
+            tools = tools.child(parts::problem().child(parts::error_line(
+                &self.state,
+                &e,
+                Some(self.server.clone()),
+            )));
         }
         let mut col = v_flex().w_full().gap(px(16.)).child(tools);
 
@@ -539,7 +675,10 @@ impl Detail {
                         .child(line)
                         .child(parts::note(crate::ui::tf(
                             "{0} of {1, plural, one {# player} other {# players}}",
-                            &[(data::strs(&e, "members").len() as i64).into(), n(tv, "team_size").into()],
+                            &[
+                                (data::strs(&e, "members").len() as i64).into(),
+                                n(tv, "team_size").into(),
+                            ],
                         )))
                         .into_any_element();
                 }
@@ -549,15 +688,25 @@ impl Detail {
                         .items_center()
                         .child(line)
                         .child(
-                            sp::button(&p, SharedString::from(format!("approve-{eid}")), t("Approve").into_owned(), Variant::Filled).on_click(
-                                move |_, _, cx| {
-                                    let pa = pa.clone();
-                                    let _ = a.update(cx, |v, cx| v.run_org(pa, cx));
-                                },
-                            ),
+                            sp::button(
+                                &p,
+                                SharedString::from(format!("approve-{eid}")),
+                                t("Approve").into_owned(),
+                                Variant::Filled,
+                            )
+                            .on_click(move |_, _, cx| {
+                                let pa = pa.clone();
+                                let _ = a.update(cx, |v, cx| v.run_org(pa, cx));
+                            }),
                         )
                         .child(
-                            sp::button(&p, SharedString::from(format!("reject-{eid}")), t("Reject").into_owned(), Variant::Text).on_click(move |_, _, cx| {
+                            sp::button(
+                                &p,
+                                SharedString::from(format!("reject-{eid}")),
+                                t("Reject").into_owned(),
+                                Variant::Text,
+                            )
+                            .on_click(move |_, _, cx| {
                                 let pr = pr.clone();
                                 let _ = r.update(cx, |v, cx| v.run_org(pr, cx));
                             }),
@@ -581,7 +730,10 @@ impl Detail {
             col = col.child(
                 parts::boxed()
                     .child(parts::box_head(t("Danger zone").into_owned()))
-                    .child(parts::note(t("Cancelling ends the tournament for everyone. It can't be undone.").into_owned()))
+                    .child(parts::note(
+                        t("Cancelling ends the tournament for everyone. It can't be undone.")
+                            .into_owned(),
+                    ))
                     .child(div().child(parts::confirm_button(
                         &p,
                         "cancel-tournament",
@@ -605,25 +757,42 @@ impl Detail {
     }
 
     /// `Participants`
-    pub(super) fn render_participants(&mut self, tv: &Value, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_participants(
+        &mut self,
+        tv: &Value,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let p = crate::ui::colors(cx);
         let this = cx.entity().downgrade();
         let can_rule = self.organiser(cx) || self.referee(cx);
         let all = self.parts_list().to_vec();
         let count = |st: &str| all.iter().filter(|x| s(x, "status") == Some(st)).count();
-        let present: Vec<&str> = STATUSES.iter().copied().filter(|st| count(st) > 0).collect();
+        let present: Vec<&str> = STATUSES
+            .iter()
+            .copied()
+            .filter(|st| count(st) > 0)
+            .collect();
         let filter = self.org.filter.clone();
         let mut col = v_flex().w_full().gap(px(12.));
         if present.len() > 1 {
             // (lane events) `SubFilters`, as the web: a segmented control
             let mut tabs = parts::sub_filters();
-            for (key, label, c) in
-                std::iter::once(("", t("All").into_owned(), all.len())).chain(present.iter().map(|st| (*st, labels::participant_status(st), count(st))))
-            {
+            for (key, label, c) in std::iter::once(("", t("All").into_owned(), all.len())).chain(
+                present
+                    .iter()
+                    .map(|st| (*st, labels::participant_status(st), count(st))),
+            ) {
                 let this = this.clone();
                 let key_s = key.to_owned();
                 tabs = tabs.child(
-                    parts::sub_filter(format!("entries-{key}"), label, Some(labels::number(c as i64)), filter == key).on_click(move |_, _, cx| {
+                    parts::sub_filter(
+                        format!("entries-{key}"),
+                        label,
+                        Some(labels::number(c as i64)),
+                        filter == key,
+                    )
+                    .on_click(move |_, _, cx| {
                         let key_s = key_s.clone();
                         let _ = this.update(cx, |v, cx| {
                             v.org.filter = key_s;
@@ -643,19 +812,37 @@ impl Detail {
         list.sort_by_key(|x| {
             (
                 x.get("seed").and_then(Value::as_i64).unwrap_or(i64::MAX),
-                STATUSES.iter().position(|st| Some(*st) == s(x, "status")).unwrap_or(9),
+                STATUSES
+                    .iter()
+                    .position(|st| Some(*st) == s(x, "status"))
+                    .unwrap_or(9),
             )
         });
         if list.is_empty() {
-            let hint = (data::status(tv) == "Registration").then(|| t("Entries show here as players register.").into_owned());
+            let hint = (data::status(tv) == "Registration")
+                .then(|| t("Entries show here as players register.").into_owned());
             return col
-                .child(parts::empty_state("users", t("Nobody here yet.").into_owned(), hint, None))
+                .child(parts::empty_state(
+                    "users",
+                    t("Nobody here yet.").into_owned(),
+                    hint,
+                    None,
+                ))
                 .into_any_element();
         }
         let mine = self.entry(cx).map(|e| data::id(&e).to_owned());
-        let shown = if self.org.shown == 0 { 50 } else { self.org.shown };
+        let shown = if self.org.shown == 0 {
+            50
+        } else {
+            self.org.shown
+        };
         let over = matches!(data::status(tv), "Finished" | "Cancelled");
-        let mut rows = v_flex().w_full().rounded(px(12.)).border_1().border_color(tok::card_border()).bg(tok::box_bg());
+        let mut rows = v_flex()
+            .w_full()
+            .rounded(px(12.))
+            .border_1()
+            .border_color(tok::card_border())
+            .bg(tok::box_bg());
         for e in list.iter().take(shown) {
             let eid = data::id(e).to_owned();
             let name = s(e, "name").unwrap_or_default().to_owned();
@@ -672,16 +859,26 @@ impl Detail {
                     .items_center()
                     .border_b_1()
                     .border_color(tok::border_subtle())
-                    .when(mine.as_deref() == Some(eid.as_str()), |d| d.bg(tok::accent().opacity(0.1)))
+                    .when(mine.as_deref() == Some(eid.as_str()), |d| {
+                        d.bg(tok::accent().opacity(0.1))
+                    })
                     .child(
-                        div()
-                            .w(px(24.))
-                            .text_color(tok::fg_muted())
-                            .child(e.get("seed").and_then(Value::as_i64).map(|x| x.to_string()).unwrap_or_default()),
+                        div().w(px(24.)).text_color(tok::fg_muted()).child(
+                            e.get("seed")
+                                .and_then(Value::as_i64)
+                                .map(|x| x.to_string())
+                                .unwrap_or_default(),
+                        ),
                     )
                     .child(
                         // (lane pagesx) `pictureOf`: the player's avatar, the team's logo
-                        super::super::tournament_bits::entry_picture(self.state.read(cx), Some(e), n(tv, "team_size"), 28., &crate::ui::colors(cx)),
+                        super::super::tournament_bits::entry_picture(
+                            self.state.read(cx),
+                            Some(e),
+                            n(tv, "team_size"),
+                            28.,
+                            &crate::ui::colors(cx),
+                        ),
                     )
                     .child(
                         hrow()
@@ -697,7 +894,13 @@ impl Detail {
                     .child(parts::tone_chip(tone, label))
                     .when(can_dq, |d| {
                         d.child(
-                            sp::button(&p, SharedString::from(format!("dq-{eid}")), t("Disqualify").into_owned(), Variant::Text).on_click(move |_, _, cx| {
+                            sp::button(
+                                &p,
+                                SharedString::from(format!("dq-{eid}")),
+                                t("Disqualify").into_owned(),
+                                Variant::Text,
+                            )
+                            .on_click(move |_, _, cx| {
                                 let id2 = id2.clone();
                                 let _ = this2.update(cx, |v, cx| {
                                     v.org.dq = Some(id2);
@@ -731,14 +934,23 @@ impl Detail {
                         .child(crate::ui::kit::TextField::new("organiser-input", &input))
                         .child(
                             div().child(
-                                sp::button(&p, "dq-confirm", crate::ui::tf("Disqualify {0}", &[name.clone().into()]), Variant::Danger)
-                                    .when(!ok, |b| b.opacity(0.5))
-                                    .when(ok, |b| {
-                                        b.on_click(move |_, _, cx| {
-                                            let call = Tc::Disqualify { t: tref.clone(), entry: dq_entry.clone(), reason: reason.clone() };
-                                            let _ = this3.update(cx, |v, cx| v.run_org(call, cx));
-                                        })
-                                    }),
+                                sp::button(
+                                    &p,
+                                    "dq-confirm",
+                                    crate::ui::tf("Disqualify {0}", &[name.clone().into()]),
+                                    Variant::Danger,
+                                )
+                                .when(!ok, |b| b.opacity(0.5))
+                                .when(ok, |b| {
+                                    b.on_click(move |_, _, cx| {
+                                        let call = Tc::Disqualify {
+                                            t: tref.clone(),
+                                            entry: dq_entry.clone(),
+                                            reason: reason.clone(),
+                                        };
+                                        let _ = this3.update(cx, |v, cx| v.run_org(call, cx));
+                                    })
+                                }),
                             ),
                         ),
                 );
@@ -747,29 +959,49 @@ impl Detail {
         col = col.child(rows);
         if list.len() > shown {
             let this = this.clone();
-            col = col.child(div().child(
-                sp::button(&p, "entries-more", t("Show more").into_owned(), Variant::Tonal).on_click(move |_, _, cx| {
-                    let _ = this.update(cx, |v, cx| {
-                        v.org.shown = shown + 50;
-                        cx.notify();
-                    });
-                }),
-            ));
+            col = col.child(
+                div().child(
+                    sp::button(
+                        &p,
+                        "entries-more",
+                        t("Show more").into_owned(),
+                        Variant::Tonal,
+                    )
+                    .on_click(move |_, _, cx| {
+                        let _ = this.update(cx, |v, cx| {
+                            v.org.shown = shown + 50;
+                            cx.notify();
+                        });
+                    }),
+                ),
+            );
         }
         if let Some(e) = self.org.error.clone() {
-            col = col.child(parts::problem().child(parts::error_line(&self.state, &e, Some(self.server.clone()))));
+            col = col.child(parts::problem().child(parts::error_line(
+                &self.state,
+                &e,
+                Some(self.server.clone()),
+            )));
         }
         col.into_any_element()
     }
 
     fn load_log(&mut self, before: Option<String>, cx: &mut Context<Self>) {
-        let call = Tc::Log { t: self.tr(), before: before.clone(), limit: data::LOG_PAGE };
+        let call = Tc::Log {
+            t: self.tr(),
+            before: before.clone(),
+            limit: data::LOG_PAGE,
+        };
         data::call(&self.state, cx, call, move |this: &mut Self, r, cx| {
             match r {
                 Ok(v) => {
                     let page = data::list_of(&v, "log");
                     this.org.log_more = page.len() >= data::LOG_PAGE;
-                    let mut list = if before.is_some() { this.org.log.take().unwrap_or_default() } else { vec![] };
+                    let mut list = if before.is_some() {
+                        this.org.log.take().unwrap_or_default()
+                    } else {
+                        vec![]
+                    };
                     list.extend(page);
                     this.org.log = Some(list);
                 }
@@ -781,7 +1013,9 @@ impl Detail {
 
     fn log_action(action: &str, reason: Option<&str>, target: bool) -> String {
         match action {
-            "Commentary" if reason == Some("time_limit") => t("closed the commentary room: today's commentary time is used up"),
+            "Commentary" if reason == Some("time_limit") => {
+                t("closed the commentary room: today's commentary time is used up")
+            }
             "Commentary" if reason == Some("open") => t("opened the commentary room"),
             "Commentary" if !target => t("changed the commentary"),
             "Create" => t("created the tournament"),
@@ -811,12 +1045,18 @@ impl Detail {
         .into_owned()
     }
 
-    fn log_reason(&mut self, action: &str, text: Option<&str>, cx: &mut Context<Self>) -> Option<String> {
+    fn log_reason(
+        &mut self,
+        action: &str,
+        text: Option<&str>,
+        cx: &mut Context<Self>,
+    ) -> Option<String> {
         let text = text.filter(|x| !x.is_empty())?;
         match action {
             "Veto" => {
                 let (verb, map) = text.split_once(' ').unwrap_or((text, ""));
-                matches!(verb, "Ban" | "Pick" | "Decider").then(|| format!("{}: {map}", labels::veto_action(verb)))
+                matches!(verb, "Ban" | "Pick" | "Decider")
+                    .then(|| format!("{}: {map}", labels::veto_action(verb)))
             }
             "Schedule" => chrono::DateTime::parse_from_rfc3339(text)
                 .ok()
@@ -824,23 +1064,43 @@ impl Detail {
             "Substitute" => {
                 let mut words = text.split(' ');
                 match (words.next(), words.next()) {
-                    (Some("joined"), Some(u)) => Some(crate::ui::tf("{0} joined as a substitute", &[self.user_name(u, cx).into()])),
-                    (Some("invite"), Some(u)) => Some(crate::ui::tf("invited {0} as a substitute", &[self.user_name(u, cx).into()])),
-                    (Some("remove"), Some(u)) => Some(crate::ui::tf("removed the substitute {0}", &[self.user_name(u, cx).into()])),
+                    (Some("joined"), Some(u)) => Some(crate::ui::tf(
+                        "{0} joined as a substitute",
+                        &[self.user_name(u, cx).into()],
+                    )),
+                    (Some("invite"), Some(u)) => Some(crate::ui::tf(
+                        "invited {0} as a substitute",
+                        &[self.user_name(u, cx).into()],
+                    )),
+                    (Some("remove"), Some(u)) => Some(crate::ui::tf(
+                        "removed the substitute {0}",
+                        &[self.user_name(u, cx).into()],
+                    )),
                     _ => text.split_once(" for ").map(|(a, b)| {
                         let (a, b) = (self.user_name(a, cx), self.user_name(b, cx));
                         crate::ui::tf("{0} came in for {1}", &[a.into(), b.into()])
                     }),
                 }
             }
-            "CheckIn" => (text == "late").then(|| t("It opened late, so the start moved back to leave the whole check-in time.").into_owned()),
+            "CheckIn" => (text == "late").then(|| {
+                t("It opened late, so the start moved back to leave the whole check-in time.")
+                    .into_owned()
+            }),
             "NoShow" => match text {
                 "both_absent" => Some(t("Neither side showed up.").into_owned()),
-                "no_result" => Some(t("No result came within three hours of the start, so a referee decides.").into_owned()),
+                "no_result" => Some(
+                    t("No result came within three hours of the start, so a referee decides.")
+                        .into_owned(),
+                ),
                 _ => None,
             },
-            "Edit" => (text == "repeat_weekly_level").then(|| t("It stopped repeating weekly: the server's level no longer includes it.").into_owned()),
-            "Clone" => (text == "repeat_weekly").then(|| t("Made by the weekly repeat.").into_owned()),
+            "Edit" => (text == "repeat_weekly_level").then(|| {
+                t("It stopped repeating weekly: the server's level no longer includes it.")
+                    .into_owned()
+            }),
+            "Clone" => {
+                (text == "repeat_weekly").then(|| t("Made by the weekly repeat.").into_owned())
+            }
             "Commentary" | "Mvp" => None,
             _ => Some(format!("\u{201c}{text}\u{201d}")),
         }
@@ -856,7 +1116,11 @@ impl Detail {
         }
         let mut col = parts::boxed().child(parts::box_head(t("Log").into_owned()));
         if let Some(e) = self.org.log_error.clone() {
-            col = col.child(parts::problem().child(parts::error_line(&self.state, &e, Some(self.server.clone()))));
+            col = col.child(parts::problem().child(parts::error_line(
+                &self.state,
+                &e,
+                Some(self.server.clone()),
+            )));
         }
         let log = self.org.log.clone().unwrap_or_default();
         if log.is_empty() {
@@ -885,7 +1149,13 @@ impl Detail {
                         self.match_list()
                             .iter()
                             .find(|m| data::id(m) == x)
-                            .map(|m| format!("{} \u{2013} {}", self.name(s(m, "a")), self.name(s(m, "b"))))
+                            .map(|m| {
+                                format!(
+                                    "{} \u{2013} {}",
+                                    self.name(s(m, "a")),
+                                    self.name(s(m, "b"))
+                                )
+                            })
                     })
             });
             let reason = self.log_reason(action, s(e, "reason"), cx);
@@ -913,24 +1183,47 @@ impl Detail {
                                     .flex_wrap()
                                     .gap(px(4.))
                                     .child(kit::auto_dir(&who).font_weight(FontWeight::BOLD))
-                                    .child(div().child(zrzur_ui_kit::dir_text::says(Self::log_action(action, s(e, "reason"), s(e, "target").is_some()))))
+                                    .child(div().child(zrzur_ui_kit::dir_text::says(
+                                        Self::log_action(
+                                            action,
+                                            s(e, "reason"),
+                                            s(e, "target").is_some(),
+                                        ),
+                                    )))
                                     .when_some(target, |d, x| {
-                                        d.child(div().text_color(tok::fg_secondary()).child("\u{b7}")).child(kit::auto_dir(&x))
+                                        d.child(
+                                            div().text_color(tok::fg_secondary()).child("\u{b7}"),
+                                        )
+                                        .child(kit::auto_dir(&x))
                                     }),
                             )
-                            .when_some(reason, |d, r| d.child(kit::auto_dir(&r).text_size(px(12.)).text_color(tok::fg_secondary()))),
+                            .when_some(reason, |d, r| {
+                                d.child(
+                                    kit::auto_dir(&r)
+                                        .text_size(px(12.))
+                                        .text_color(tok::fg_secondary()),
+                                )
+                            }),
                     ),
             );
         }
         if self.org.log_more {
             let this = cx.entity().downgrade();
             let last = log.last().map(|x| data::id(x).to_owned());
-            col = col.child(div().child(
-                sp::button(&p, "log-more", t("Show older entries").into_owned(), Variant::Tonal).on_click(move |_, _, cx| {
-                    let last = last.clone();
-                    let _ = this.update(cx, |v, cx| v.load_log(last, cx));
-                }),
-            ));
+            col = col.child(
+                div().child(
+                    sp::button(
+                        &p,
+                        "log-more",
+                        t("Show older entries").into_owned(),
+                        Variant::Tonal,
+                    )
+                    .on_click(move |_, _, cx| {
+                        let last = last.clone();
+                        let _ = this.update(cx, |v, cx| v.load_log(last, cx));
+                    }),
+                ),
+            );
         }
         col.into_any_element()
     }

@@ -226,10 +226,7 @@ mod tests {
             tab_key_for(&ctrl("Tab"), true, true),
             Some(TabKey::Cycle(1))
         );
-        assert_eq!(
-            tab_key_for(&meta("Digit9"), true, true),
-            Some(TabKey::Last)
-        );
+        assert_eq!(tab_key_for(&meta("Digit9"), true, true), Some(TabKey::Last));
     }
 
     #[test]
@@ -251,10 +248,22 @@ mod tests {
 
     #[test]
     fn ctrl_9_is_the_last_tab_and_page_keys_cycle() {
-        assert_eq!(tab_key_for(&ctrl("Digit9"), false, true), Some(TabKey::Last));
-        assert_eq!(tab_key_for(&ctrl("Digit8"), false, true), Some(TabKey::Position(7)));
-        assert_eq!(tab_key_for(&ctrl("PageDown"), false, true), Some(TabKey::Cycle(1)));
-        assert_eq!(tab_key_for(&ctrl("PageUp"), false, true), Some(TabKey::Cycle(-1)));
+        assert_eq!(
+            tab_key_for(&ctrl("Digit9"), false, true),
+            Some(TabKey::Last)
+        );
+        assert_eq!(
+            tab_key_for(&ctrl("Digit8"), false, true),
+            Some(TabKey::Position(7))
+        );
+        assert_eq!(
+            tab_key_for(&ctrl("PageDown"), false, true),
+            Some(TabKey::Cycle(1))
+        );
+        assert_eq!(
+            tab_key_for(&ctrl("PageUp"), false, true),
+            Some(TabKey::Cycle(-1))
+        );
         // Ctrl+Shift+PageDown moves a tab in browsers: not ours
         assert_eq!(tab_key_for(&ctrl_shift("PageDown"), false, true), None);
         // a Mac's Control+PageDown is not a tab key

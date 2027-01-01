@@ -46,7 +46,9 @@ thread_local! {
 }
 
 fn running() -> Option<Glide> {
-    GLIDE.with(|g| g.borrow().clone()).filter(|g| g.at.elapsed() < Duration::from_millis(motion::slow(GLIDE_MS)))
+    GLIDE
+        .with(|g| g.borrow().clone())
+        .filter(|g| g.at.elapsed() < Duration::from_millis(motion::slow(GLIDE_MS)))
 }
 
 fn eased(t: f32) -> f32 {
@@ -56,12 +58,21 @@ fn eased(t: f32) -> f32 {
 
 fn mix(a: Bounds<Pixels>, b: Bounds<Pixels>, t: f32) -> Bounds<Pixels> {
     let l = |x: Pixels, y: Pixels| px(f32::from(x) + (f32::from(y) - f32::from(x)) * t);
-    Bounds { origin: gpui::point(l(a.origin.x, b.origin.x), l(a.origin.y, b.origin.y)), size: gpui::size(l(a.size.width, b.size.width), l(a.size.height, b.size.height)) }
+    Bounds {
+        origin: gpui::point(l(a.origin.x, b.origin.x), l(a.origin.y, b.origin.y)),
+        size: gpui::size(
+            l(a.size.width, b.size.width),
+            l(a.size.height, b.size.height),
+        ),
+    }
 }
 
 /// Put in the strip (absolute, full size): where the strip is.
 pub fn strip_probe() -> AnyElement {
-    canvas(|b, _, _| STRIP.with(|c| c.set(Some(b))), |_, _, _, _| {}).absolute().size_full().into_any_element()
+    canvas(|b, _, _| STRIP.with(|c| c.set(Some(b))), |_, _, _, _| {})
+        .absolute()
+        .size_full()
+        .into_any_element()
 }
 
 /// A pointer switch from `from` to `to`; `places` are the tabs as last drawn.
@@ -86,7 +97,14 @@ pub fn start(from: &str, to: &str, places: &[(String, Bounds<Pixels>)]) {
         r.set(r.get() + 1);
         r.get()
     });
-    GLIDE.with(|g| *g.borrow_mut() = Some(Glide { from: start, to: to.to_owned(), at: Instant::now(), round }));
+    GLIDE.with(|g| {
+        *g.borrow_mut() = Some(Glide {
+            from: start,
+            to: to.to_owned(),
+            at: Instant::now(),
+            round,
+        })
+    });
 }
 
 /// The tab the tile is gliding to (it leaves its own tile to the glide).
@@ -100,7 +118,12 @@ pub fn ghost(places: &[(String, Bounds<Pixels>)]) -> Option<AnyElement> {
     let g = running()?;
     let strip = STRIP.with(Cell::get)?;
     let to = places.iter().find(|(x, _)| *x == g.to).map(|(_, b)| *b)?;
-    let rel = |b: Bounds<Pixels>| (f32::from(b.origin.x - strip.origin.x), f32::from(b.size.width));
+    let rel = |b: Bounds<Pixels>| {
+        (
+            f32::from(b.origin.x - strip.origin.x),
+            f32::from(b.size.width),
+        )
+    };
     let ((fx, fw), (tx, tw)) = (rel(g.from), rel(to));
     // the time already gone (a redraw mid-way keeps the same animation)
     let anim = Animation::new(Duration::from_millis(motion::slow(GLIDE_MS))).with_easing({
@@ -118,7 +141,9 @@ pub fn ghost(places: &[(String, Bounds<Pixels>)]) -> Option<AnyElement> {
             .bg(tok::bg_sidebar())
             .border_1()
             .border_color(tok::border_subtle())
-            .with_animation(("tab-glide", g.round as usize), anim, move |d, t| d.left(px(fx + (tx - fx) * t)).w(px(fw + (tw - fw) * t)))
+            .with_animation(("tab-glide", g.round as usize), anim, move |d, t| {
+                d.left(px(fx + (tx - fx) * t)).w(px(fw + (tw - fw) * t))
+            })
             .into_any_element(),
     )
 }
@@ -128,13 +153,21 @@ pub fn tab_in<E>(item: E, id: &str) -> AnyElement
 where
     E: IntoElement + Styled + 'static,
 {
-    let first = SEEN.with(|s| *s.borrow_mut().entry(id.to_owned()).or_insert_with(Instant::now));
+    let first = SEEN.with(|s| {
+        *s.borrow_mut()
+            .entry(id.to_owned())
+            .or_insert_with(Instant::now)
+    });
     if first.elapsed() > Duration::from_millis(motion::slow(IN_MS) + 100) {
         return item.into_any_element();
     }
-    presence::css_once(item, gpui::ElementId::Name(format!("tab-in:{id}").into()), IN_MS, Curve::Bezier(0.23, 1., 0.32, 1.), |d, t| {
-        d.opacity(t.clamp(0., 1.)).top(px(4. * (1. - t)))
-    })
+    presence::css_once(
+        item,
+        gpui::ElementId::Name(format!("tab-in:{id}").into()),
+        IN_MS,
+        Curve::Bezier(0.23, 1., 0.32, 1.),
+        |d, t| d.opacity(t.clamp(0., 1.)).top(px(4. * (1. - t))),
+    )
 }
 
 /// (0058) Forget the tabs no longer open (closed, or tabs turned off): when
@@ -148,7 +181,10 @@ pub fn forget_except(open: &[&str]) {
             *g = None;
         }
     });
-    crate::ui::dnd::glide::forget_where(|key| key.strip_prefix("tab-slide:").is_some_and(|id| !open.contains(&id)));
+    crate::ui::dnd::glide::forget_where(|key| {
+        key.strip_prefix("tab-slide:")
+            .is_some_and(|id| !open.contains(&id))
+    });
 }
 
 /// How many tabs the strip's motion still remembers (tests)
@@ -160,7 +196,9 @@ pub fn remembered() -> usize {
 /// Dev command `kit-motion-tab-<n>`: switch to tab n as a pointer press does.
 pub fn dev_switch(n: usize, cx: &mut gpui::App) {
     let Some(all) = super::tabs() else { return };
-    let Some(to) = all.tabs.get(n).map(|t| t.id.clone()) else { return };
+    let Some(to) = all.tabs.get(n).map(|t| t.id.clone()) else {
+        return;
+    };
     LAST.with(|l| start(&all.active, &to, &l.borrow()));
     super::activate(&to, cx);
 }
@@ -168,11 +206,24 @@ pub fn dev_switch(n: usize, cx: &mut gpui::App) {
 /// A tab with `transition: background-color 0.12s ease, color 0.12s ease`
 /// on hover (tabs behind the front one), then [`tab_in`]. The wrapper
 /// keeps the tab's flex sizing.
-pub fn hover_tab(id: &str, calm: bool, in_call: bool, fg: gpui::Hsla, item: gpui::Stateful<gpui::Div>) -> AnyElement {
+pub fn hover_tab(
+    id: &str,
+    calm: bool,
+    in_call: bool,
+    fg: gpui::Hsla,
+    item: gpui::Stateful<gpui::Div>,
+) -> AnyElement {
     // (lane dnd) one shape for the front tab and the ones behind: a switch
     // changed the tree around the tab, so its picture was drawn anew (the
     // small box that flickered on every switch)
-    HoverTab { id: id.to_owned(), calm, in_call, fg, item }.into_any_element()
+    HoverTab {
+        id: id.to_owned(),
+        calm,
+        in_call,
+        fg,
+        item,
+    }
+    .into_any_element()
 }
 
 #[derive(gpui::IntoElement)]
@@ -187,10 +238,20 @@ struct HoverTab {
 impl gpui::RenderOnce for HoverTab {
     fn render(self, window: &mut gpui::Window, cx: &mut gpui::App) -> impl IntoElement {
         use gpui::ParentElement as _;
-        let (t, sensor) = presence::hover(gpui::ElementId::Name(format!("tab-hover:{}", self.id).into()), 120, Curve::Ease, window, cx);
+        let (t, sensor) = presence::hover(
+            gpui::ElementId::Name(format!("tab-hover:{}", self.id).into()),
+            120,
+            Curve::Ease,
+            window,
+            cx,
+        );
         let item = if self.calm {
             let bg = presence::lerp_color(gpui::transparent_black(), tok::nav_hover(), t);
-            let fg = if self.in_call { self.fg } else { presence::lerp_color(self.fg, tok::fg_primary(), t) };
+            let fg = if self.in_call {
+                self.fg
+            } else {
+                presence::lerp_color(self.fg, tok::fg_primary(), t)
+            };
             self.item.bg(bg).text_color(fg)
         } else {
             self.item

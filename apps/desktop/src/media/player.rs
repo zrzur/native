@@ -12,11 +12,11 @@ use std::time::Duration;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, App, AppContext as _, BoxShadow, ClickEvent, Context, Entity, FocusHandle,
-    InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, ParentElement as _, Render, ScrollWheelEvent, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Task, Window, WindowBounds, WindowOptions, canvas, div, linear_color_stop,
-    linear_gradient, point, px,
+    Animation, AnimationExt as _, AnyElement, App, AppContext as _, BoxShadow, ClickEvent, Context,
+    Entity, FocusHandle, InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton,
+    MouseDownEvent, MouseMoveEvent, ParentElement as _, Render, ScrollWheelEvent, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Task, Window, WindowBounds, WindowOptions,
+    canvas, div, linear_color_stop, linear_gradient, point, px,
 };
 use zrzur_i18n::t;
 
@@ -67,7 +67,13 @@ fn kind_of(src: &str) -> Kind {
 }
 
 impl Player {
-    pub fn new(src: String, title: Option<String>, kind: Kind, fullscreen: bool, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        src: String,
+        title: Option<String>,
+        kind: Kind,
+        fullscreen: bool,
+        cx: &mut Context<Self>,
+    ) -> Self {
         super::sync_output(cx);
         let engine = super::engine(&src, kind);
         // duration and the first picture, as `preload="metadata"`
@@ -160,7 +166,9 @@ impl Player {
     fn say(&mut self, what: String, cx: &mut Context<Self>) {
         self.said = Some(what);
         self._said_timer = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(Duration::from_millis(900)).await;
+            cx.background_executor()
+                .timer(Duration::from_millis(900))
+                .await;
             let _ = this.update(cx, |p, cx| {
                 p.said = None;
                 cx.notify();
@@ -170,7 +178,11 @@ impl Player {
     }
 
     fn step_volume(&mut self, step: f32, cx: &mut Context<Self>) {
-        let from = if self.engine.muted() { 0. } else { self.engine.volume() };
+        let from = if self.engine.muted() {
+            0.
+        } else {
+            self.engine.volume()
+        };
         let v = keys::volume_after(from, step);
         self.engine.set_volume(v);
         self.engine.set_muted(false);
@@ -203,7 +215,10 @@ impl Player {
         // the task must live on: dropping it cancels the window
         let private = self.private || crate::ui::stream_privacy::page_private(window);
         let opening = cx.open_window(options, move |window, cx| {
-            let view = cx.new(|cx| Player { private, ..Player::new(src, title, kind, true, cx) });
+            let view = cx.new(|cx| Player {
+                private,
+                ..Player::new(src, title, kind, true, cx)
+            });
             view.read(cx).focus.clone().focus(window, cx);
             cx.new(|cx| gpui_component::Root::new(view, window, cx))
         });
@@ -251,14 +266,19 @@ impl Player {
         match act {
             Act::Toggle => self.toggle_play(cx),
             Act::By(_) | Act::To(_) => {
-                if let Some(to) = keys::target(act, self.engine.position(), self.engine.duration()) {
+                if let Some(to) = keys::target(act, self.engine.position(), self.engine.duration())
+                {
                     self.seek_to(to, cx);
                     self.say(media_time(to), cx);
                 }
             }
             Act::Mute => {
                 self.engine.set_muted(!self.engine.muted());
-                let v = if self.engine.muted() { 0. } else { self.engine.volume() };
+                let v = if self.engine.muted() {
+                    0.
+                } else {
+                    self.engine.volume()
+                };
                 self.say(format!("{}%", (v * 100.).round()), cx);
             }
             Act::Volume(step) if self.fullscreen => self.step_volume(step, cx),
@@ -310,10 +330,24 @@ impl Player {
         let rtl = crate::ui::is_rtl();
         let track = tokens::rgba(169, 177, 200, 0.25);
         let bx = self.seek_box.clone();
-        let (bar, thumb, tall) = (self.scaled(3., 5.), self.scaled(9., 14.), self.scaled(18., 26.));
-        let bar = if self.fullscreen && self.seek_hover.is_some() { bar + 2. } else { bar };
+        let (bar, thumb, tall) = (
+            self.scaled(3., 5.),
+            self.scaled(9., 14.),
+            self.scaled(18., 26.),
+        );
+        let bar = if self.fullscreen && self.seek_hover.is_some() {
+            bar + 2.
+        } else {
+            bar
+        };
         let loaded = self.engine.buffered().clamp(0., 1.) as f32;
-        let end = move |d: gpui::Div, at: f32| if rtl { d.right(gpui::relative(at)) } else { d.left(gpui::relative(at)) };
+        let end = move |d: gpui::Div, at: f32| {
+            if rtl {
+                d.right(gpui::relative(at))
+            } else {
+                d.left(gpui::relative(at))
+            }
+        };
         // the time under the pointer, over the bar
         let bubble = self.seek_hover.filter(|_| known).map(|x| {
             let share = if rtl { 1. - x } else { x } as f64;
@@ -383,8 +417,12 @@ impl Player {
                     .size(px(thumb))
                     .rounded_full()
                     .bg(tokens::hex(0xC8CEDE))
-                    .when(!rtl, |d| d.left(gpui::relative(progress)).ml(px(-thumb / 2.)))
-                    .when(rtl, |d| d.right(gpui::relative(progress)).mr(px(-thumb / 2.))),
+                    .when(!rtl, |d| {
+                        d.left(gpui::relative(progress)).ml(px(-thumb / 2.))
+                    })
+                    .when(rtl, |d| {
+                        d.right(gpui::relative(progress)).mr(px(-thumb / 2.))
+                    }),
             )
             .children(bubble)
             .on_hover(cx.listener(|p, on: &bool, _, cx| {
@@ -394,7 +432,8 @@ impl Player {
             }))
             .on_mouse_move(cx.listener(|p, ev: &MouseMoveEvent, _, cx| {
                 let b = p.seek_box.get();
-                let x = (f32::from(ev.position.x) - f32::from(b.origin.x)) / f32::from(b.size.width).max(1.);
+                let x = (f32::from(ev.position.x) - f32::from(b.origin.x))
+                    / f32::from(b.size.width).max(1.);
                 p.seek_hover = Some(x.clamp(0., 1.));
                 cx.notify();
             }))
@@ -481,7 +520,8 @@ impl Player {
             // up onto it left the group and closed it before it could be
             // reached (full screen), so the popup's box counts as inside
             .on_hover(cx.listener(|p, on: &bool, window, cx| {
-                let on_popup = p.volume_open && p.volume_box.get().contains(&window.mouse_position());
+                let on_popup =
+                    p.volume_open && p.volume_box.get().contains(&window.mouse_position());
                 p.volume_open = *on || on_popup || p.dragging == Some(Drag::Volume);
                 cx.notify();
             }))
@@ -517,7 +557,14 @@ impl Render for Player {
         }
         if self.fullscreen {
             use crate::ui::stream_privacy::{Private, begin};
-            begin(if self.private { &[Private::Conversations] } else { &[] }, window);
+            begin(
+                if self.private {
+                    &[Private::Conversations]
+                } else {
+                    &[]
+                },
+                window,
+            );
             super::set_fullscreen_window(window, cx);
         }
         let p = crate::ui::colors(cx);
@@ -611,7 +658,12 @@ impl Render for Player {
                 fg,
             )
             .tooltip(crate::ui::kit::tooltip::tooltip(
-                if self.fullscreen { t("Exit fullscreen") } else { t("Fullscreen") }.into_owned(),
+                if self.fullscreen {
+                    t("Exit fullscreen")
+                } else {
+                    t("Fullscreen")
+                }
+                .into_owned(),
             ))
             .on_click(cx.listener(|p, _, window, cx| p.toggle_fullscreen(window, cx)))
         });
@@ -707,7 +759,10 @@ impl Render for Player {
                     .inset_0()
                     .occlude()
                     .on_mouse_move(cx.listener(|p, _: &MouseMoveEvent, _, cx| p.wake_controls(cx)))
-                    .on_mouse_down(MouseButton::Left, cx.listener(|p, _, _, cx| p.wake_controls(cx)))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|p, _, _, cx| p.wake_controls(cx)),
+                    )
             })
         };
         let bar = div()
@@ -723,7 +778,11 @@ impl Render for Player {
             // two toggles cancelled out). Not `occlude`: the root's
             // mouse moves (seek drag, waking the controls) go on.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .bg(linear_gradient(180., linear_color_stop(clear, 0.), linear_color_stop(fade, 1.)))
+            .bg(linear_gradient(
+                180.,
+                linear_color_stop(clear, 0.),
+                linear_color_stop(fade, 1.),
+            ))
             .flex()
             .flex_col()
             .child(seek)
@@ -751,8 +810,19 @@ impl Render for Player {
                 .px(px(32.))
                 .flex()
                 .when(rtl, |d| d.flex_row_reverse())
-                .bg(linear_gradient(180., linear_color_stop(tokens::rgba(8, 10, 18, 0.7), 0.), linear_color_stop(clear, 1.)))
-                .child(div().min_w_0().truncate().text_size(px(18.)).font_weight(gpui::FontWeight::SEMIBOLD).child(name))
+                .bg(linear_gradient(
+                    180.,
+                    linear_color_stop(tokens::rgba(8, 10, 18, 0.7), 0.),
+                    linear_color_stop(clear, 1.),
+                ))
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(18.))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .child(name),
+                )
         });
         // the controls come quickly and leave gently
         let shown = |el: gpui::Div, id: &'static str| {
@@ -764,19 +834,30 @@ impl Render for Player {
             )
         };
         let said = self.said.clone().map(|what| {
-            div().absolute().top(px(self.scaled(16., 72.))).left_0().right_0().flex().justify_center().child(
-                div()
-                    .px(px(16.))
-                    .py(px(8.))
-                    .rounded(px(12.))
-                    .bg(gpui::black().opacity(0.62))
-                    .text_size(px(self.scaled(13., 18.)))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .child(what),
-            )
+            div()
+                .absolute()
+                .top(px(self.scaled(16., 72.)))
+                .left_0()
+                .right_0()
+                .flex()
+                .justify_center()
+                .child(
+                    div()
+                        .px(px(16.))
+                        .py(px(8.))
+                        .rounded(px(12.))
+                        .bg(gpui::black().opacity(0.62))
+                        .text_size(px(self.scaled(13., 18.)))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .child(what),
+                )
         });
         root.size_full()
-            .bg(if self.fullscreen { gpui::black() } else { tokens::hex(0x080A10) })
+            .bg(if self.fullscreen {
+                gpui::black()
+            } else {
+                tokens::hex(0x080A10)
+            })
             .when(!self.fullscreen, |d| d.rounded(px(12.)))
             .when(self.fullscreen, |d| {
                 // the wheel is the volume: 5 % for each 40 px of travel

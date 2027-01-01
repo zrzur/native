@@ -59,18 +59,27 @@ impl ReadyFields {
             "channel_unreads",
             "policy_changes",
         ];
-        Self { fields: Some(fields.iter().map(|s| s.to_string()).collect()), intents: None }
+        Self {
+            fields: Some(fields.iter().map(|s| s.to_string()).collect()),
+            intents: None,
+        }
     }
 
     /// The server's defaults (no `ready=` query): what a bot gets.
     pub fn server_default() -> Self {
-        Self { fields: None, intents: None }
+        Self {
+            fields: None,
+            intents: None,
+        }
     }
 
     /// Only these parts (`users`, `servers`, `channels`, `members`, `emojis`,
     /// `voice_states`, `channel_unreads`, `policy_changes`, …).
     pub fn only<S: Into<String>>(fields: impl IntoIterator<Item = S>) -> Self {
-        Self { fields: Some(fields.into_iter().map(Into::into).collect()), intents: None }
+        Self {
+            fields: Some(fields.into_iter().map(Into::into).collect()),
+            intents: None,
+        }
     }
 
     /// The same parts, for a bot asking for these intents
@@ -109,19 +118,28 @@ impl GatewayHandle {
     }
 
     pub fn begin_typing(&self, channel: &str) {
-        self.send(ClientMessage::BeginTyping { channel: channel.into() });
+        self.send(ClientMessage::BeginTyping {
+            channel: channel.into(),
+        });
     }
 
     pub fn end_typing(&self, channel: &str) {
-        self.send(ClientMessage::EndTyping { channel: channel.into() });
+        self.send(ClientMessage::EndTyping {
+            channel: channel.into(),
+        });
     }
 
     pub fn activity_here(&self, channel: &str, session: &str) {
-        self.send(ClientMessage::ActivityHere { channel: channel.into(), session: session.into() });
+        self.send(ClientMessage::ActivityHere {
+            channel: channel.into(),
+            session: session.into(),
+        });
     }
 
     pub fn subscribe(&self, server: &str) {
-        self.send(ClientMessage::Subscribe { server_id: server.into() });
+        self.send(ClientMessage::Subscribe {
+            server_id: server.into(),
+        });
     }
 
     /// Closes the socket for good.
@@ -146,7 +164,11 @@ pub fn backoff(attempt: u32) -> Duration {
 /// (`ws://host:1234` → `ws://host:1234/`; `wss://h/events` stays).
 pub fn socket_base(ws_url: &str) -> String {
     let after_scheme = ws_url.split_once("://").map(|(_, r)| r).unwrap_or(ws_url);
-    if after_scheme.contains('/') { ws_url.to_owned() } else { format!("{ws_url}/") }
+    if after_scheme.contains('/') {
+        ws_url.to_owned()
+    } else {
+        format!("{ws_url}/")
+    }
 }
 
 /// Starts the socket on the current tokio runtime.
@@ -157,7 +179,11 @@ pub fn spawn(
 ) -> (GatewayHandle, mpsc::UnboundedReceiver<GatewayEvent>) {
     let (out_tx, out_rx) = mpsc::unbounded_channel();
     let (ev_tx, ev_rx) = mpsc::unbounded_channel();
-    let url = format!("{}?version=1&format=json&resumable=true{}", socket_base(ws_url), ready.query());
+    let url = format!(
+        "{}?version=1&format=json&resumable=true{}",
+        socket_base(ws_url),
+        ready.query()
+    );
     tokio::spawn(run(url, token.to_owned(), out_rx, ev_tx));
     (GatewayHandle { tx: out_tx }, ev_rx)
 }
@@ -194,7 +220,13 @@ async fn run(
                 let wait = backoff(attempt);
                 attempt = attempt.saturating_add(1);
                 log::warn!("events socket dropped: {reason}; retry in {wait:?}");
-                if ev_tx.send(GatewayEvent::Disconnected { reason, retry_in: wait }).is_err() {
+                if ev_tx
+                    .send(GatewayEvent::Disconnected {
+                        reason,
+                        retry_in: wait,
+                    })
+                    .is_err()
+                {
                     return;
                 }
                 // Wait, but leave early if asked to stop.
@@ -217,7 +249,10 @@ async fn session(
     ev_tx: &mpsc::UnboundedSender<GatewayEvent>,
     attempt: &mut u32,
 ) -> End {
-    let connect = tokio::time::timeout(Duration::from_secs(15), tokio_tungstenite::connect_async(url));
+    let connect = tokio::time::timeout(
+        Duration::from_secs(15),
+        tokio_tungstenite::connect_async(url),
+    );
     let ws = match connect.await {
         Ok(Ok((ws, _))) => ws,
         Ok(Err(e)) => return End::Dropped(e.to_string()),
@@ -226,10 +261,23 @@ async fn session(
     let (mut sink, mut stream) = ws.split();
 
     let hello = match resume {
-        Some(r) => ClientMessage::Resume { token: token.into(), session_id: r.session_id.clone(), seq: r.seq },
-        None => ClientMessage::Authenticate { token: token.into(), intents: None, resumable: true },
+        Some(r) => ClientMessage::Resume {
+            token: token.into(),
+            session_id: r.session_id.clone(),
+            seq: r.seq,
+        },
+        None => ClientMessage::Authenticate {
+            token: token.into(),
+            intents: None,
+            resumable: true,
+        },
     };
-    if let Err(e) = sink.send(WsMessage::text(serde_json::to_string(&hello).unwrap_or_default())).await {
+    if let Err(e) = sink
+        .send(WsMessage::text(
+            serde_json::to_string(&hello).unwrap_or_default(),
+        ))
+        .await
+    {
         return End::Dropped(e.to_string());
     }
 
@@ -327,7 +375,11 @@ fn refuses_session(event: &EventV1) -> bool {
     match event {
         EventV1::Error { data } => serde_json::to_value(data)
             .ok()
-            .and_then(|v| v.get("type").and_then(|t| t.as_str()).map(|t| t == "InvalidSession"))
+            .and_then(|v| {
+                v.get("type")
+                    .and_then(|t| t.as_str())
+                    .map(|t| t == "InvalidSession")
+            })
             .unwrap_or(false),
         _ => false,
     }
@@ -355,7 +407,10 @@ mod tests {
     #[test]
     fn socket_base_has_a_path() {
         assert_eq!(socket_base("ws://127.0.0.1:54703"), "ws://127.0.0.1:54703/");
-        assert_eq!(socket_base("wss://ws.zrzur.com/events"), "wss://ws.zrzur.com/events");
+        assert_eq!(
+            socket_base("wss://ws.zrzur.com/events"),
+            "wss://ws.zrzur.com/events"
+        );
     }
 
     #[test]
@@ -370,7 +425,8 @@ mod tests {
     fn invalid_session_error_signs_out() {
         let (ev, _) = parse_frame(r#"{"type":"Error","data":{"type":"InvalidSession"}}"#).unwrap();
         assert!(refuses_session(&ev));
-        let (other, _) = parse_frame(r#"{"type":"Error","data":{"type":"InternalError"}}"#).unwrap();
+        let (other, _) =
+            parse_frame(r#"{"type":"Error","data":{"type":"InternalError"}}"#).unwrap();
         assert!(!refuses_session(&other));
         assert!(!refuses_session(&EventV1::Authenticated));
     }
@@ -378,16 +434,27 @@ mod tests {
     #[test]
     fn bulk_is_unpacked() {
         let (tx, mut rx) = mpsc::unbounded_channel();
-        let bulk = EventV1::Bulk { v: vec![EventV1::Authenticated, EventV1::Logout] };
+        let bulk = EventV1::Bulk {
+            v: vec![EventV1::Authenticated, EventV1::Logout],
+        };
         assert!(deliver(&tx, bulk));
-        assert!(matches!(*match rx.try_recv().unwrap() { GatewayEvent::Event(e) => e, _ => panic!() }, EventV1::Authenticated));
+        assert!(matches!(
+            *match rx.try_recv().unwrap() {
+                GatewayEvent::Event(e) => e,
+                _ => panic!(),
+            },
+            EventV1::Authenticated
+        ));
         assert!(rx.try_recv().is_ok());
     }
 
     #[test]
     fn ready_query_carries_intents() {
         assert_eq!(ReadyFields::server_default().query(), "");
-        assert_eq!(ReadyFields::only(["users"]).with_intents(1027).query(), "&ready=users&intents=1027");
+        assert_eq!(
+            ReadyFields::only(["users"]).with_intents(1027).query(),
+            "&ready=users&intents=1027"
+        );
         assert_eq!(Intents::MESSAGE_CONTENT, 1 << 10);
     }
 }

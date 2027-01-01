@@ -21,7 +21,11 @@ pub const AFTER: Duration = Duration::from_secs(10 * 60);
 const EVERY: Duration = Duration::from_secs(15);
 
 /// What to do now: `Some(true)` set Idle, `Some(false)` set Online
-pub fn decide(presence: Option<&v0::Presence>, idle_for: Duration, set_by_us: bool) -> Option<bool> {
+pub fn decide(
+    presence: Option<&v0::Presence>,
+    idle_for: Duration,
+    set_by_us: bool,
+) -> Option<bool> {
     let online = matches!(presence, None | Some(v0::Presence::Online));
     if online && idle_for >= AFTER {
         return Some(true);
@@ -49,7 +53,9 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
 /// (lane toggles) Settings › Desktop: on starts the look every 15 s, off
 /// drops it at once.
 pub fn set_enabled(on: bool, cx: &mut App) {
-    let Some(state) = cx.try_global::<Watch>().map(|w| w.state.clone()) else { return };
+    let Some(state) = cx.try_global::<Watch>().map(|w| w.state.clone()) else {
+        return;
+    };
     if !on {
         cx.global_mut::<Watch>().task = None;
         return;
@@ -61,10 +67,16 @@ pub fn set_enabled(on: bool, cx: &mut App) {
         let mut set_by_us = false;
         loop {
             cx.background_executor().timer(EVERY).await;
-            let Some(idle_for) = imp::idle_for() else { continue };
+            let Some(idle_for) = imp::idle_for() else {
+                continue;
+            };
             let (presence, api) = cx.update(|cx| {
                 let s = state.read(cx);
-                let presence = s.store.me().and_then(|u| u.status.as_ref()).and_then(|st| st.presence.clone());
+                let presence = s
+                    .store
+                    .me()
+                    .and_then(|u| u.status.as_ref())
+                    .and_then(|st| st.presence.clone());
                 (presence, s.api.clone())
             });
             let Some(api) = api else { continue };
@@ -72,9 +84,19 @@ pub fn set_enabled(on: bool, cx: &mut App) {
             if set_by_us && !matches!(presence, Some(v0::Presence::Idle)) {
                 set_by_us = false;
             }
-            let Some(go_idle) = decide(presence.as_ref(), idle_for, set_by_us) else { continue };
-            let patch = zrzur_logic::common::status_write::presence_patch(if go_idle { "Idle" } else { "Online" });
-            let Ok(data) = serde_json::to_value(&patch).and_then(serde_json::from_value::<v0::DataEditUser>) else { continue };
+            let Some(go_idle) = decide(presence.as_ref(), idle_for, set_by_us) else {
+                continue;
+            };
+            let patch = zrzur_logic::common::status_write::presence_patch(if go_idle {
+                "Idle"
+            } else {
+                "Online"
+            });
+            let Ok(data) =
+                serde_json::to_value(&patch).and_then(serde_json::from_value::<v0::DataEditUser>)
+            else {
+                continue;
+            };
             let result = crate::runtime::run(async move { api.edit_me(&data).await }).await;
             if let Ok(Ok(user)) = result {
                 set_by_us = go_idle;
@@ -103,12 +125,17 @@ mod imp {
 
     /// Time since the last key or mouse input on this session
     pub fn idle_for() -> Option<Duration> {
-        let mut info = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+        let mut info = LASTINPUTINFO {
+            cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32,
+            dwTime: 0,
+        };
         unsafe {
             if !GetLastInputInfo(&mut info).as_bool() {
                 return None;
             }
-            Some(Duration::from_millis(GetTickCount().wrapping_sub(info.dwTime) as u64))
+            Some(Duration::from_millis(
+                GetTickCount().wrapping_sub(info.dwTime) as u64,
+            ))
         }
     }
 }
@@ -123,21 +150,45 @@ mod imp {
     use std::time::Duration;
 
     const WAYS: [[&str; 3]; 2] = [
-        ["org.gnome.Mutter.IdleMonitor", "/org/gnome/Mutter/IdleMonitor/Core", "org.gnome.Mutter.IdleMonitor.GetIdletime"],
-        ["org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver", "org.freedesktop.ScreenSaver.GetSessionIdleTime"],
+        [
+            "org.gnome.Mutter.IdleMonitor",
+            "/org/gnome/Mutter/IdleMonitor/Core",
+            "org.gnome.Mutter.IdleMonitor.GetIdletime",
+        ],
+        [
+            "org.freedesktop.ScreenSaver",
+            "/org/freedesktop/ScreenSaver",
+            "org.freedesktop.ScreenSaver.GetSessionIdleTime",
+        ],
     ];
     /// The way that answered (0 none found yet, WAYS.len()+1 none at all)
     static WAY: AtomicUsize = AtomicUsize::new(0);
 
     fn ask(way: &[&str; 3]) -> Option<Duration> {
         let out = std::process::Command::new("gdbus")
-            .args(["call", "--session", "--timeout", "1", "--dest", way[0], "--object-path", way[1], "--method", way[2]])
+            .args([
+                "call",
+                "--session",
+                "--timeout",
+                "1",
+                "--dest",
+                way[0],
+                "--object-path",
+                way[1],
+                "--method",
+                way[2],
+            ])
             .output()
             .ok()
             .filter(|o| o.status.success())?;
         // "(uint64 1234,)": milliseconds
         let text = String::from_utf8_lossy(&out.stdout);
-        let ms: u64 = text.split(|c: char| !c.is_ascii_digit()).filter(|w| !w.is_empty()).nth(1)?.parse().ok()?;
+        let ms: u64 = text
+            .split(|c: char| !c.is_ascii_digit())
+            .filter(|w| !w.is_empty())
+            .nth(1)?
+            .parse()
+            .ok()?;
         Some(Duration::from_millis(ms))
     }
 
@@ -193,12 +244,21 @@ mod tests {
         let ten = AFTER;
         assert_eq!(decide(Some(&v0::Presence::Online), ten, false), Some(true));
         assert_eq!(decide(None, ten, false), Some(true));
-        assert_eq!(decide(Some(&v0::Presence::Online), Duration::from_secs(60), false), None);
+        assert_eq!(
+            decide(Some(&v0::Presence::Online), Duration::from_secs(60), false),
+            None
+        );
         // chosen statuses stay
         assert_eq!(decide(Some(&v0::Presence::Busy), ten, false), None);
-        assert_eq!(decide(Some(&v0::Presence::Idle), Duration::from_secs(1), false), None);
+        assert_eq!(
+            decide(Some(&v0::Presence::Idle), Duration::from_secs(1), false),
+            None
+        );
         // back from an Idle set here
-        assert_eq!(decide(Some(&v0::Presence::Idle), Duration::from_secs(1), true), Some(false));
+        assert_eq!(
+            decide(Some(&v0::Presence::Idle), Duration::from_secs(1), true),
+            Some(false)
+        );
         assert_eq!(decide(Some(&v0::Presence::Idle), ten, true), None);
     }
 }

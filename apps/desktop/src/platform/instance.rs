@@ -26,12 +26,13 @@ mod imp {
 
     use futures::channel::mpsc;
     use windows_sys::Win32::Foundation::{
-        CloseHandle, ERROR_ALREADY_EXISTS, ERROR_PIPE_CONNECTED, GetLastError, HANDLE, INVALID_HANDLE_VALUE,
+        CloseHandle, ERROR_ALREADY_EXISTS, ERROR_PIPE_CONNECTED, GetLastError, HANDLE,
+        INVALID_HANDLE_VALUE,
     };
     use windows_sys::Win32::Storage::FileSystem::{PIPE_ACCESS_INBOUND, ReadFile};
     use windows_sys::Win32::System::Pipes::{
-        ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE,
-        PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
+        ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE,
+        PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
     };
     use windows_sys::Win32::System::Threading::CreateMutexW;
 
@@ -42,7 +43,12 @@ mod imp {
     /// and `%USERNAME%` can be set by anyone)
     fn user() -> String {
         super::super::pipe_security::user_sid().unwrap_or_else(|| {
-            std::env::var("USERNAME").unwrap_or_default().chars().filter(|c| c.is_ascii_alphanumeric()).take(32).collect()
+            std::env::var("USERNAME")
+                .unwrap_or_default()
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric())
+                .take(32)
+                .collect()
         })
     }
 
@@ -86,56 +92,69 @@ mod imp {
         let name = wide(&pipe_name());
         std::thread::Builder::new()
             .name("zrzur-instance".into())
-            .spawn(move || loop {
-                // (secfix) this user only (an explicit DACL, not the
-                // default one), and the first instance of the name: a pipe
-                // another account made first is never joined
-                const FILE_FLAG_FIRST_PIPE_INSTANCE: u32 = 0x0008_0000;
-                let security = super::super::pipe_security::OwnerOnly::new();
-                let Some(security) = security else {
-                    log::warn!("single instance: no pipe security");
-                    return;
-                };
-                let pipe: HANDLE = unsafe {
-                    CreateNamedPipeW(
-                        name.as_ptr(),
-                        PIPE_ACCESS_INBOUND | FILE_FLAG_FIRST_PIPE_INSTANCE,
-                        PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
-                        PIPE_UNLIMITED_INSTANCES,
-                        0,
-                        4096,
-                        0,
-                        security.as_ptr(),
-                    )
-                };
-                if pipe == INVALID_HANDLE_VALUE {
-                    log::warn!("single instance: no pipe");
-                    return;
-                }
-                let connected = unsafe { ConnectNamedPipe(pipe, std::ptr::null_mut()) } != 0
-                    || unsafe { GetLastError() } == ERROR_PIPE_CONNECTED;
-                if connected {
-                    let mut buf = vec![0u8; 2048];
-                    let mut text = Vec::new();
-                    loop {
-                        let mut read = 0u32;
-                        let ok = unsafe { ReadFile(pipe, buf.as_mut_ptr(), buf.len() as u32, &mut read, std::ptr::null_mut()) } != 0;
-                        if !ok || read == 0 {
-                            break;
-                        }
-                        text.extend_from_slice(&buf[..read as usize]);
-                        if text.len() > 4096 {
-                            break;
-                        }
+            .spawn(move || {
+                loop {
+                    // (secfix) this user only (an explicit DACL, not the
+                    // default one), and the first instance of the name: a pipe
+                    // another account made first is never joined
+                    const FILE_FLAG_FIRST_PIPE_INSTANCE: u32 = 0x0008_0000;
+                    let security = super::super::pipe_security::OwnerOnly::new();
+                    let Some(security) = security else {
+                        log::warn!("single instance: no pipe security");
+                        return;
+                    };
+                    let pipe: HANDLE = unsafe {
+                        CreateNamedPipeW(
+                            name.as_ptr(),
+                            PIPE_ACCESS_INBOUND | FILE_FLAG_FIRST_PIPE_INSTANCE,
+                            PIPE_TYPE_BYTE
+                                | PIPE_READMODE_BYTE
+                                | PIPE_WAIT
+                                | PIPE_REJECT_REMOTE_CLIENTS,
+                            PIPE_UNLIMITED_INSTANCES,
+                            0,
+                            4096,
+                            0,
+                            security.as_ptr(),
+                        )
+                    };
+                    if pipe == INVALID_HANDLE_VALUE {
+                        log::warn!("single instance: no pipe");
+                        return;
                     }
-                    if let Ok(t) = String::from_utf8(text) {
-                        if tx.unbounded_send(t).is_err() {
-                            return;
+                    let connected = unsafe { ConnectNamedPipe(pipe, std::ptr::null_mut()) } != 0
+                        || unsafe { GetLastError() } == ERROR_PIPE_CONNECTED;
+                    if connected {
+                        let mut buf = vec![0u8; 2048];
+                        let mut text = Vec::new();
+                        loop {
+                            let mut read = 0u32;
+                            let ok = unsafe {
+                                ReadFile(
+                                    pipe,
+                                    buf.as_mut_ptr(),
+                                    buf.len() as u32,
+                                    &mut read,
+                                    std::ptr::null_mut(),
+                                )
+                            } != 0;
+                            if !ok || read == 0 {
+                                break;
+                            }
+                            text.extend_from_slice(&buf[..read as usize]);
+                            if text.len() > 4096 {
+                                break;
+                            }
                         }
+                        if let Ok(t) = String::from_utf8(text) {
+                            if tx.unbounded_send(t).is_err() {
+                                return;
+                            }
+                        }
+                        unsafe { DisconnectNamedPipe(pipe) };
                     }
-                    unsafe { DisconnectNamedPipe(pipe) };
+                    unsafe { CloseHandle(pipe) };
                 }
-                unsafe { CloseHandle(pipe) };
             })
             .ok();
     }
@@ -148,7 +167,10 @@ mod imp {
 #[cfg(unix)]
 pub(crate) fn run_dir() -> std::path::PathBuf {
     use std::os::unix::fs::PermissionsExt as _;
-    if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from).filter(|d| d.is_dir()) {
+    if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(std::path::PathBuf::from)
+        .filter(|d| d.is_dir())
+    {
         return dir;
     }
     // macOS: `$TMPDIR` is already the user's own (0700, under /var/folders),
@@ -215,7 +237,9 @@ mod imp {
     }
 
     pub fn listen(tx: mpsc::UnboundedSender<String>) {
-        let Some(listener) = LISTENER.lock().unwrap_or_else(|e| e.into_inner()).take() else { return };
+        let Some(listener) = LISTENER.lock().unwrap_or_else(|e| e.into_inner()).take() else {
+            return;
+        };
         std::thread::Builder::new()
             .name("zrzur-instance".into())
             .spawn(move || {

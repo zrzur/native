@@ -36,10 +36,12 @@ pub fn set(state: &Entity<AppState>, path: &str, cx: &mut App) {
         } else {
             json!({ "status": { "text": words.replace('_', " "), "presence": "Online" } })
         };
-        cx.spawn(async move |_cx| match crate::runtime::run(async move { api.edit_me_json(body).await }).await {
-            Ok(Ok(_)) => log::info!("dev-avatar: status set"),
-            Ok(Err(e)) => log::warn!("dev-avatar: {e:?}"),
-            Err(e) => log::warn!("dev-avatar: {e}"),
+        cx.spawn(async move |_cx| {
+            match crate::runtime::run(async move { api.edit_me_json(body).await }).await {
+                Ok(Ok(_)) => log::info!("dev-avatar: status set"),
+                Ok(Err(e)) => log::warn!("dev-avatar: {e:?}"),
+                Err(e) => log::warn!("dev-avatar: {e}"),
+            }
         })
         .detach();
         return;
@@ -49,16 +51,27 @@ pub fn set(state: &Entity<AppState>, path: &str, cx: &mut App) {
         None => (false, path),
     };
     if path == "clear" {
-        let body = if banner { json!({ "remove": ["ProfileBackground"] }) } else { json!({ "remove": ["Avatar"] }) };
-        cx.spawn(async move |_cx| match crate::runtime::run(async move { api.edit_me_json(body).await }).await {
-            Ok(Ok(_)) => log::info!("dev-avatar: cleared"),
-            Ok(Err(e)) => log::warn!("dev-avatar: {e:?}"),
-            Err(e) => log::warn!("dev-avatar: {e}"),
+        let body = if banner {
+            json!({ "remove": ["ProfileBackground"] })
+        } else {
+            json!({ "remove": ["Avatar"] })
+        };
+        cx.spawn(async move |_cx| {
+            match crate::runtime::run(async move { api.edit_me_json(body).await }).await {
+                Ok(Ok(_)) => log::info!("dev-avatar: cleared"),
+                Ok(Err(e)) => log::warn!("dev-avatar: {e:?}"),
+                Err(e) => log::warn!("dev-avatar: {e}"),
+            }
         })
         .detach();
         return;
     }
-    let Some(base) = s.config.as_ref().and_then(|c| c.files_url()).map(|b| b.to_string()) else {
+    let Some(base) = s
+        .config
+        .as_ref()
+        .and_then(|c| c.files_url())
+        .map(|b| b.to_string())
+    else {
         log::warn!("dev-avatar: no file server");
         return;
     };
@@ -81,10 +94,27 @@ pub fn set(state: &Entity<AppState>, path: &str, cx: &mut App) {
     } else {
         "image/jpeg"
     };
-    let name = std::path::Path::new(path).file_name().and_then(|n| n.to_str()).unwrap_or("avatar.png").to_owned();
+    let name = std::path::Path::new(path)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("avatar.png")
+        .to_owned();
     let fut = async move {
-        let id = api.upload(&base, if banner { "backgrounds" } else { "avatars" }, &name, &bytes, kind).await?;
-        api.edit_me_json(if banner { json!({ "profile": { "background": id } }) } else { json!({ "avatar": id }) }).await
+        let id = api
+            .upload(
+                &base,
+                if banner { "backgrounds" } else { "avatars" },
+                &name,
+                &bytes,
+                kind,
+            )
+            .await?;
+        api.edit_me_json(if banner {
+            json!({ "profile": { "background": id } })
+        } else {
+            json!({ "avatar": id })
+        })
+        .await
     };
     cx.spawn(async move |_cx| match crate::runtime::run(fut).await {
         Ok(Ok(_)) => log::info!("dev-avatar: worn"),

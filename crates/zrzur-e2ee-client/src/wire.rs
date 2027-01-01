@@ -153,8 +153,19 @@ impl Wire {
 
     /// `PUT /e2ee/bundle`, always with a confirmed identity (MFA ticket)
     pub async fn save_bundle(&self, wraps: &[Wrap], ticket: &str) -> Result<()> {
-        let extra = Extra { mfa_ticket: Some(ticket.to_owned()), ..Default::default() };
-        self.api.send_raw(Method::PUT, "/e2ee/bundle", Some(json!({ "wraps": wraps })), &extra).await.map(|_| ())
+        let extra = Extra {
+            mfa_ticket: Some(ticket.to_owned()),
+            ..Default::default()
+        };
+        self.api
+            .send_raw(
+                Method::PUT,
+                "/e2ee/bundle",
+                Some(json!({ "wraps": wraps })),
+                &extra,
+            )
+            .await
+            .map(|_| ())
     }
 
     /// `DELETE /e2ee/devices/@me`
@@ -168,7 +179,12 @@ impl Wire {
     }
 
     /// `PUT /e2ee/devices/@me/state`; the first save (`if_version` 0) names the device
-    pub async fn save_state(&self, locked: &[u8], if_version: u64, device: Option<&str>) -> Result<StateSaved> {
+    pub async fn save_state(
+        &self,
+        locked: &[u8],
+        if_version: u64,
+        device: Option<&str>,
+    ) -> Result<StateSaved> {
         let mut body = json!({ "state": to_b64(locked), "if_version": if_version });
         if let Some(device) = device {
             body["device"] = json!(device);
@@ -179,16 +195,32 @@ impl Wire {
     /// `POST /e2ee/devices/@me/key_packages` with fresh KeyPackages
     pub async fn upload_key_packages(&self, packages: &[Vec<u8>]) -> Result<KeyPackageCount> {
         let list: Vec<String> = packages.iter().map(|p| to_b64(p)).collect();
-        self.api.post("/e2ee/devices/@me/key_packages", &json!({ "key_packages": list })).await
+        self.api
+            .post(
+                "/e2ee/devices/@me/key_packages",
+                &json!({ "key_packages": list }),
+            )
+            .await
     }
 
     /// The same route with this device's last-resort KeyPackage
     pub async fn upload_last_resort(&self, package: &[u8]) -> Result<()> {
-        self.api.post::<Value>("/e2ee/devices/@me/key_packages", &json!({ "last_resort": to_b64(package) })).await.map(|_| ())
+        self.api
+            .post::<Value>(
+                "/e2ee/devices/@me/key_packages",
+                &json!({ "last_resort": to_b64(package) }),
+            )
+            .await
+            .map(|_| ())
     }
 
     /// `POST /e2ee/key_packages/claim`
-    pub async fn claim(&self, users: &[String], have: Option<&[String]>, dry_run: bool) -> Result<Claim> {
+    pub async fn claim(
+        &self,
+        users: &[String],
+        have: Option<&[String]>,
+        dry_run: bool,
+    ) -> Result<Claim> {
         let mut body = json!({ "users": users });
         if let Some(have) = have {
             body["have"] = json!(have);
@@ -206,12 +238,19 @@ impl Wire {
 
     /// `DELETE /e2ee/welcomes/:id`
     pub async fn delete_welcome(&self, id: &str) -> Result<()> {
-        self.api.delete(&format!("/e2ee/welcomes/{}", seg(id))).await
+        self.api
+            .delete(&format!("/e2ee/welcomes/{}", seg(id)))
+            .await
     }
 
     /// `GET /channels/:id/e2ee/commits?from=`
     pub async fn commits(&self, channel: &str, from: u64) -> Result<Commits> {
-        self.api.get(&format!("/channels/{}/e2ee/commits?from={from}", seg(channel))).await
+        self.api
+            .get(&format!(
+                "/channels/{}/e2ee/commits?from={from}",
+                seg(channel)
+            ))
+            .await
     }
 
     /// `POST /channels/:id/e2ee/commit`
@@ -228,27 +267,42 @@ impl Wire {
             body["group_info"] = json!(to_b64(info));
         }
         self.api
-            .send_raw(Method::POST, &format!("/channels/{}/e2ee/commit", seg(channel)), Some(body), &Extra::default())
+            .send_raw(
+                Method::POST,
+                &format!("/channels/{}/e2ee/commit", seg(channel)),
+                Some(body),
+                &Extra::default(),
+            )
             .await
             .map(|_| ())
     }
 
     /// `GET /channels/:id/e2ee/group_info`
     pub async fn group_info(&self, channel: &str) -> Result<GroupInfo> {
-        self.api.get(&format!("/channels/{}/e2ee/group_info", seg(channel))).await
+        self.api
+            .get(&format!("/channels/{}/e2ee/group_info", seg(channel)))
+            .await
     }
 
     /// `PUT /e2ee/archive`
     pub async fn archive_put(&self, entries: &[ArchiveEntry]) -> Result<()> {
         self.api
-            .send_raw(Method::PUT, "/e2ee/archive", Some(json!({ "entries": entries })), &Extra::default())
+            .send_raw(
+                Method::PUT,
+                "/e2ee/archive",
+                Some(json!({ "entries": entries })),
+                &Extra::default(),
+            )
             .await
             .map(|_| ())
     }
 
     /// `POST /e2ee/archive/fetch`
     pub async fn archive_fetch(&self, messages: &[String]) -> Result<Vec<ArchiveEntry>> {
-        self.api.post::<Archive>("/e2ee/archive/fetch", &json!({ "messages": messages })).await.map(|a| a.entries)
+        self.api
+            .post::<Archive>("/e2ee/archive/fetch", &json!({ "messages": messages }))
+            .await
+            .map(|a| a.entries)
     }
 
     /// `GET /channels/:id`: who is in a chat, when the app did not say

@@ -12,7 +12,9 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use livekit::webrtc::desktop_capturer::{DesktopCaptureSourceType, DesktopCapturer, DesktopCapturerOptions};
+use livekit::webrtc::desktop_capturer::{
+    DesktopCaptureSourceType, DesktopCapturer, DesktopCapturerOptions,
+};
 
 fn main() -> anyhow::Result<()> {
     let out = std::path::PathBuf::from(std::env::args().nth(1).expect("out dir"));
@@ -43,17 +45,28 @@ fn main() -> anyhow::Result<()> {
     }
     let (w, h, bgra) = got.lock().unwrap().take().expect("no frame");
     println!("captured {w}x{h}, alpha of the first pixel {}", bgra[3]);
-    let rgba = |b: &[u8]| -> Vec<u8> { b.chunks(4).flat_map(|p| [p[2], p[1], p[0], 255]).collect() };
-    image::RgbaImage::from_raw(w, h, rgba(&bgra)).unwrap().save(out.join("capture-raw.png"))?;
-    for (m, name) in [(zrzur_voice::Matrix::Bt709, "vp9"), (zrzur_voice::Matrix::Bt601, "vp8")] {
+    let rgba =
+        |b: &[u8]| -> Vec<u8> { b.chunks(4).flat_map(|p| [p[2], p[1], p[0], 255]).collect() };
+    image::RgbaImage::from_raw(w, h, rgba(&bgra))
+        .unwrap()
+        .save(out.join("capture-raw.png"))?;
+    for (m, name) in [
+        (zrzur_voice::Matrix::Bt709, "vp9"),
+        (zrzur_voice::Matrix::Bt601, "vp8"),
+    ] {
         let at = std::time::Instant::now();
         for _ in 0..20 {
             let _ = zrzur_voice::screen::bgra_to_i420(&bgra, w * 4, w, h, m);
         }
-        println!("{m:?}: {:.2} ms a frame to I420", at.elapsed().as_secs_f64() * 1000. / 20.);
+        println!(
+            "{m:?}: {:.2} ms a frame to I420",
+            at.elapsed().as_secs_f64() * 1000. / 20.
+        );
         let mut i420 = zrzur_voice::screen::bgra_to_i420(&bgra, w * 4, w, h, m).expect("i420");
         let (pw, ph, back) = zrzur_voice::video::to_bgra(&mut i420, w, m);
-        image::RgbaImage::from_raw(pw, ph, rgba(&back)).unwrap().save(out.join(format!("capture-preview-{name}.png")))?;
+        image::RgbaImage::from_raw(pw, ph, rgba(&back))
+            .unwrap()
+            .save(out.join(format!("capture-preview-{name}.png")))?;
     }
     println!("wrote {}", out.display());
     Ok(())

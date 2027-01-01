@@ -4,8 +4,9 @@
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement,
+    Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
+    prelude::FluentBuilder, px,
 };
 use gpui_component::{
     WindowExt as _,
@@ -31,7 +32,9 @@ pub const PUBLISHED: u32 = 1 << 5;
 /// The server is 27.1 or newer: it knows private threads, quiet times,
 /// following, the status of a voice room and reactions in calls
 pub fn known(s: &AppState) -> bool {
-    s.config.as_ref().is_some_and(|c| c.features.get("channel_follows").is_some())
+    s.config
+        .as_ref()
+        .is_some_and(|c| c.features.get("channel_follows").is_some())
 }
 
 /// A quiet time in words
@@ -51,7 +54,12 @@ fn channel_label(name: &str) -> String {
 
 // ------------------------------------------------- people of a thread
 
-pub fn open_thread_people(window: &mut Window, cx: &mut App, state: &Entity<AppState>, thread: &str) {
+pub fn open_thread_people(
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+    thread: &str,
+) {
     let view = cx.new(|cx| ThreadPeople::new(state.clone(), thread.to_owned(), window, cx));
     frame::open(window, cx, Size::Md, false, view.clone());
     super::dev_view(cx, &view, ThreadPeople::dev);
@@ -76,19 +84,35 @@ pub struct ThreadPeople {
 }
 
 impl ThreadPeople {
-    fn new(state: Entity<AppState>, thread: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(
+        state: Entity<AppState>,
+        thread: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let s = state.read(cx);
         let (server, owner) = match s.store.channels.get(&thread) {
-            Some(v0::Channel::TextChannel { server, thread: Some(info), .. }) => (server.clone(), Some(info.owner.clone())),
+            Some(v0::Channel::TextChannel {
+                server,
+                thread: Some(info),
+                ..
+            }) => (server.clone(), Some(info.owner.clone())),
             _ => (String::new(), None),
         };
-        let may = (owner.is_some() && owner == s.store.me) || perm::channel(s, &thread, P::ManageMessages);
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t("Search for users...").into_owned()));
-        let subs = vec![cx.subscribe_in(&search, window, |this: &mut Self, _, ev: &InputEvent, window, cx| {
-            if let InputEvent::Change = ev {
-                this.look(window, cx);
-            }
-        })];
+        let may = (owner.is_some() && owner == s.store.me)
+            || perm::channel(s, &thread, P::ManageMessages);
+        let search = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(t("Search for users...").into_owned())
+        });
+        let subs = vec![cx.subscribe_in(
+            &search,
+            window,
+            |this: &mut Self, _, ev: &InputEvent, window, cx| {
+                if let InputEvent::Change = ev {
+                    this.look(window, cx);
+                }
+            },
+        )];
         let mut this = Self {
             state,
             thread,
@@ -111,7 +135,9 @@ impl ThreadPeople {
     /// Development commands: `search <text>`, `add <user>`, `remove <user>`.
     pub fn dev(&mut self, cmd: &str, arg: &str, window: &mut Window, cx: &mut Context<Self>) {
         match cmd {
-            "search" => self.search.update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
+            "search" => self
+                .search
+                .update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
             "add" => self.change(arg.to_owned(), true, window, cx),
             "remove" => self.change(arg.to_owned(), false, window, cx),
             _ => {}
@@ -131,10 +157,18 @@ impl ThreadPeople {
                     Ok(mut people) => {
                         this.state.update(cx, |s, _| {
                             for u in &people {
-                                s.store.users.entry(u.id.clone()).or_insert_with(|| u.clone());
+                                s.store
+                                    .users
+                                    .entry(u.id.clone())
+                                    .or_insert_with(|| u.clone());
                             }
                         });
-                        people.sort_by_cached_key(|u| (Some(&u.id) != this.owner.as_ref(), u.username.to_lowercase()));
+                        people.sort_by_cached_key(|u| {
+                            (
+                                Some(&u.id) != this.owner.as_ref(),
+                                u.username.to_lowercase(),
+                            )
+                        });
                         this.people = people;
                     }
                     Err(e) => this.error = Some(e),
@@ -154,14 +188,22 @@ impl ThreadPeople {
             cx.notify();
             return;
         }
-        let Some(api) = self.state.read(cx).api.clone() else { return };
+        let Some(api) = self.state.read(cx).api.clone() else {
+            return;
+        };
         let server = self.server.clone();
         cx.spawn_in(window, async move |this, cx| {
-            cx.background_executor().timer(Duration::from_millis(250)).await;
-            if this.read_with(cx, |this, _| this.asked != mine).unwrap_or(true) {
+            cx.background_executor()
+                .timer(Duration::from_millis(250))
+                .await;
+            if this
+                .read_with(cx, |this, _| this.asked != mine)
+                .unwrap_or(true)
+            {
                 return;
             }
-            let answer = crate::runtime::run(async move { api.query_members(&server, &text).await }).await;
+            let answer =
+                crate::runtime::run(async move { api.query_members(&server, &text).await }).await;
             let _ = this.update(cx, |this, cx| {
                 if this.asked != mine {
                     return;
@@ -169,7 +211,10 @@ impl ThreadPeople {
                 if let Ok(Ok(found)) = answer {
                     this.state.update(cx, |s, _| {
                         for u in &found.users {
-                            s.store.users.entry(u.id.clone()).or_insert_with(|| u.clone());
+                            s.store
+                                .users
+                                .entry(u.id.clone())
+                                .or_insert_with(|| u.clone());
                         }
                     });
                     this.found = found.users;
@@ -193,7 +238,11 @@ impl ThreadPeople {
             window,
             cx,
             move |api| async move {
-                if add { api.add_thread_member(&thread, &user).await } else { api.remove_thread_member(&thread, &user).await }
+                if add {
+                    api.add_thread_member(&thread, &user).await
+                } else {
+                    api.remove_thread_member(&thread, &user).await
+                }
             },
             |this: &mut Self, r, window, cx| {
                 this.busy = false;
@@ -217,7 +266,12 @@ impl ThreadPeople {
             .h(px(48.))
             .gap(px(12.))
             .items_center()
-            .child(avatar(user_avatar(s, &user.id, Some(&self.server)), 32., &p, None))
+            .child(avatar(
+                user_avatar(s, &user.id, Some(&self.server)),
+                32.,
+                &p,
+                None,
+            ))
             .child(
                 div()
                     .flex_1()
@@ -229,14 +283,25 @@ impl ThreadPeople {
             )
             .when(owner, |d| {
                 d.child(
-                    div().flex_none().text_size(px(13.)).text_color(p.fg_muted).child(t("Started it").into_owned()),
+                    div()
+                        .flex_none()
+                        .text_size(px(13.))
+                        .text_color(p.fg_muted)
+                        .child(t("Started it").into_owned()),
                 )
             })
             .when(self.may && !owner, |d| {
                 let label = if add { t("Add") } else { t("Remove") }.into_owned();
                 d.child(
-                    parts::button(&p, SharedString::from(format!("thread-person-{id}")), label, Variant::Text)
-                        .on_click(cx.listener(move |this, _, window, cx| this.change(id.clone(), add, window, cx))),
+                    parts::button(
+                        &p,
+                        SharedString::from(format!("thread-person-{id}")),
+                        label,
+                        Variant::Text,
+                    )
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.change(id.clone(), add, window, cx)
+                    })),
                 )
             })
             .into_any_element()
@@ -257,7 +322,11 @@ impl Render for ThreadPeople {
         let rows: Vec<AnyElement> = if looking {
             found.iter().map(|u| self.person(u, true, cx)).collect()
         } else {
-            self.people.clone().iter().map(|u| self.person(u, false, cx)).collect()
+            self.people
+                .clone()
+                .iter()
+                .map(|u| self.person(u, false, cx))
+                .collect()
         };
         let empty = rows.is_empty();
         Frame::new("thread-people")
@@ -269,14 +338,21 @@ impl Render for ThreadPeople {
                 v_flex()
                     .w_full()
                     .gap(px(12.))
-                    .when(self.may, |d| d.child(frame::text_field(window, cx, None, &self.search, None)))
+                    .when(self.may, |d| {
+                        d.child(frame::text_field(window, cx, None, &self.search, None))
+                    })
                     .child(event_parts::own_list(
                         "thread-people-list",
                         320.,
                         v_flex().w_full().children(rows).when(empty, |d| {
                             d.child(event_parts::hint(
                                 &p,
-                                if self.loading { t("Loading…") } else { t("Nobody found.") }.into_owned(),
+                                if self.loading {
+                                    t("Loading…")
+                                } else {
+                                    t("Nobody found.")
+                                }
+                                .into_owned(),
                             ))
                         }),
                     )),
@@ -286,7 +362,12 @@ impl Render for ThreadPeople {
 
 // ------------------------------------------- follow an announcement channel
 
-pub fn open_follow_channel(window: &mut Window, cx: &mut App, state: &Entity<AppState>, origin: &str) {
+pub fn open_follow_channel(
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+    origin: &str,
+) {
     let view = cx.new(|_| FollowChannel {
         state: state.clone(),
         origin: origin.to_owned(),
@@ -312,7 +393,12 @@ pub struct FollowChannel {
 /// servers in which this person manages webhooks, by server. From a mature
 /// channel only into mature ones.
 fn places(s: &AppState, origin: &str) -> Vec<(String, String, Vec<(String, String)>)> {
-    let Some(v0::Channel::TextChannel { server: from, nsfw, .. }) = s.store.channels.get(origin) else { return vec![] };
+    let Some(v0::Channel::TextChannel {
+        server: from, nsfw, ..
+    }) = s.store.channels.get(origin)
+    else {
+        return vec![];
+    };
     let mature = *nsfw || s.store.servers.get(from).is_some_and(|sv| sv.nsfw);
     let mut out: Vec<(String, String, Vec<(String, String)>)> = s
         .store
@@ -326,8 +412,15 @@ fn places(s: &AppState, origin: &str) -> Vec<(String, String, Vec<(String, Strin
                 .into_iter()
                 .flat_map(|(_, list)| list)
                 .filter_map(|id| match s.store.channels.get(&id) {
-                    Some(v0::Channel::TextChannel { name, voice: None, forum: None, parent: None, nsfw, .. })
-                        if (!mature || *nsfw || sv.nsfw) && perm::channel(s, &id, P::ManageWebhooks) =>
+                    Some(v0::Channel::TextChannel {
+                        name,
+                        voice: None,
+                        forum: None,
+                        parent: None,
+                        nsfw,
+                        ..
+                    }) if (!mature || *nsfw || sv.nsfw)
+                        && perm::channel(s, &id, P::ManageWebhooks) =>
                     {
                         Some((id.clone(), name.clone()))
                     }
@@ -343,10 +436,18 @@ fn places(s: &AppState, origin: &str) -> Vec<(String, String, Vec<(String, Strin
 
 /// Whether the menu offers it: the server can do it and there is a place.
 pub fn can_follow(s: &AppState, channel: &str) -> bool {
-    s.config.as_ref().is_some_and(|c| c.feature("channel_follows"))
+    s.config
+        .as_ref()
+        .is_some_and(|c| c.feature("channel_follows"))
         && matches!(
             s.store.channels.get(channel),
-            Some(v0::Channel::TextChannel { announcement: true, voice: None, forum: None, parent: None, .. })
+            Some(v0::Channel::TextChannel {
+                announcement: true,
+                voice: None,
+                forum: None,
+                parent: None,
+                ..
+            })
         )
         && !places(s, channel).is_empty()
 }
@@ -364,7 +465,9 @@ impl FollowChannel {
     }
 
     fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (false, Some(channel)) = (self.busy, self.channel.clone()) else { return };
+        let (false, Some(channel)) = (self.busy, self.channel.clone()) else {
+            return;
+        };
         self.busy = true;
         self.error = None;
         cx.notify();
@@ -380,7 +483,8 @@ impl FollowChannel {
                     Ok(_) => {
                         window.close_dialog(cx);
                         crate::ui::kit::snackbar::notify(
-                            t("Followed. What is published there now arrives in your channel.").into_owned(),
+                            t("Followed. What is published there now arrives in your channel.")
+                                .into_owned(),
                             cx,
                         );
                     }
@@ -405,27 +509,46 @@ impl Render for FollowChannel {
         if self.server.is_none() && places.len() == 1 {
             self.server = Some(places[0].0.clone());
         }
-        let here = places.iter().find(|(id, ..)| Some(id) == self.server.as_ref()).cloned();
-        let rooms = here.as_ref().map(|(_, _, list)| list.clone()).unwrap_or_default();
-        let room = rooms.iter().find(|(id, _)| Some(id) == self.channel.as_ref()).cloned();
+        let here = places
+            .iter()
+            .find(|(id, ..)| Some(id) == self.server.as_ref())
+            .cloned();
+        let rooms = here
+            .as_ref()
+            .map(|(_, _, list)| list.clone())
+            .unwrap_or_default();
+        let room = rooms
+            .iter()
+            .find(|(id, _)| Some(id) == self.channel.as_ref())
+            .cloned();
         let (server_name, room_name) = (
-            here.map(|(_, name, _)| name).unwrap_or_else(|| t("Choose a server").into_owned()),
-            room.as_ref().map(|(_, name)| channel_label(name)).unwrap_or_else(|| t("Choose a channel").into_owned()),
+            here.map(|(_, name, _)| name)
+                .unwrap_or_else(|| t("Choose a server").into_owned()),
+            room.as_ref()
+                .map(|(_, name)| channel_label(name))
+                .unwrap_or_else(|| t("Choose a channel").into_owned()),
         );
         let (w1, w2, w3) = (cx.weak_entity(), cx.weak_entity(), cx.weak_entity());
-        let servers: Vec<(String, String)> = places.into_iter().map(|(id, name, _)| (id, name)).collect();
+        let servers: Vec<(String, String)> =
+            places.into_iter().map(|(id, name, _)| (id, name)).collect();
         let (server, channel) = (self.server.clone(), self.channel.clone());
         let chosen = room.is_some();
         Frame::new("follow-channel")
             .title(t("Follow channel").into_owned())
-            .description(tf("What is published in {0} arrives in a channel of your server.", &[arg(channel_label(&name))]))
+            .description(tf(
+                "What is published in {0} arrives in a channel of your server.",
+                &[arg(channel_label(&name))],
+            ))
             .disabled(self.busy)
             .error(self.error.clone())
             .action(Action::cancel())
             .action(
-                Action::new(t("Follow").into_owned()).disabled(!chosen).loading(self.busy).on_click(move |window, cx| {
-                    let _ = w3.update(cx, |this, cx| this.submit(window, cx));
-                }),
+                Action::new(t("Follow").into_owned())
+                    .disabled(!chosen)
+                    .loading(self.busy)
+                    .on_click(move |window, cx| {
+                        let _ = w3.update(cx, |this, cx| this.submit(window, cx));
+                    }),
             )
             .child(
                 v_flex()
@@ -467,8 +590,11 @@ impl Render for FollowChannel {
                             move |mut menu, _, _| {
                                 for (id, name) in rooms.iter().cloned() {
                                     let w = w2.clone();
-                                    menu = menu.item(
-                                        SelectItem::new(crate::ui::dir_text::auto_line(channel_label(&name)))
+                                    menu =
+                                        menu.item(
+                                            SelectItem::new(crate::ui::dir_text::auto_line(
+                                                channel_label(&name),
+                                            ))
                                             .checked(Some(&id) == channel.as_ref())
                                             .on_click(move |_, _, cx| {
                                                 let _ = w.update(cx, |this, cx| {
@@ -476,7 +602,7 @@ impl Render for FollowChannel {
                                                     cx.notify();
                                                 });
                                             }),
-                                    );
+                                        );
                                 }
                                 menu
                             },
@@ -488,7 +614,13 @@ impl Render for FollowChannel {
 
 // ------------------------------------------------------ publish a message
 
-pub fn open_publish_message(window: &mut Window, cx: &mut App, state: &Entity<AppState>, channel: &str, message: &str) {
+pub fn open_publish_message(
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+    channel: &str,
+    message: &str,
+) {
     let view = cx.new(|_| PublishMessage {
         state: state.clone(),
         channel: channel.to_owned(),

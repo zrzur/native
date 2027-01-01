@@ -8,15 +8,15 @@
 //! | `ApplyApplication.tsx`  | [`open_apply_application`]      |
 //! | `SteamGames.tsx`        | [`open_steam_games`]            |
 
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 #[allow(unused_imports)]
 use crate::ui::side::Side as _;
-use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::rc::Rc;
 
 use gpui::{
-    App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement,
-    Render, SharedString, StatefulInteractiveElement, Styled, StyledImage, Window, div, img, prelude::FluentBuilder,
-    px, relative,
+    App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ObjectFit,
+    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, StyledImage, Window,
+    div, img, prelude::FluentBuilder, px, relative,
 };
 use gpui_component::{Icon, WindowExt as _, input::InputState, v_flex};
 use gpui_kit_assets::IconName as L;
@@ -60,9 +60,13 @@ pub fn open_close_ticket(
     channel: &str,
 ) -> Entity<CloseTicket> {
     let (server, opener) = match state.read(cx).store.channels.get(channel) {
-        Some(v0::Channel::TextChannel { server, ticket, .. }) => {
-            (server.clone(), ticket.as_ref().map(|t| t.opener.clone()).unwrap_or_default())
-        }
+        Some(v0::Channel::TextChannel { server, ticket, .. }) => (
+            server.clone(),
+            ticket
+                .as_ref()
+                .map(|t| t.opener.clone())
+                .unwrap_or_default(),
+        ),
         _ => (String::new(), String::new()),
     };
     let mine = state.read(cx).store.me.as_deref() == Some(opener.as_str());
@@ -125,9 +129,13 @@ impl Render for CloseTicket {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let me = cx.entity();
         let description = if self.mine {
-            t("You will no longer see this ticket. The staff keep it and can open it again for you.")
+            t(
+                "You will no longer see this ticket. The staff keep it and can open it again for you.",
+            )
         } else {
-            t("The member who opened it will no longer see it. You can reopen it or delete it later.")
+            t(
+                "The member who opened it will no longer see it. You can reopen it or delete it later.",
+            )
         };
         Frame::new("close-ticket")
             .title(t("Close this ticket?").into_owned())
@@ -135,7 +143,11 @@ impl Render for CloseTicket {
             .error(self.error.clone())
             .disabled(self.busy)
             .action(Action::cancel())
-            .action(Action::new(t("Close ticket").into_owned()).loading(self.busy).on_click(act(&me, Self::close)))
+            .action(
+                Action::new(t("Close ticket").into_owned())
+                    .loading(self.busy)
+                    .on_click(act(&me, Self::close)),
+            )
     }
 }
 
@@ -158,7 +170,12 @@ pub fn open_open_ticket(
     server: &str,
     kind: Option<String>,
 ) -> Entity<OpenTicket> {
-    let tickets = state.read(cx).store.servers.get(server).and_then(|s| s.tickets.clone());
+    let tickets = state
+        .read(cx)
+        .store
+        .servers
+        .get(server)
+        .and_then(|s| s.tickets.clone());
     let kinds: Vec<TicketKind> = tickets
         .as_ref()
         .map(|t| {
@@ -213,7 +230,9 @@ impl OpenTicket {
                     self.kind = Some(k.id.clone());
                 }
             }
-            "type" => self.subject.update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
+            "type" => self
+                .subject
+                .update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
             "ok" => self.open(window, cx),
             _ => {}
         }
@@ -228,20 +247,28 @@ impl OpenTicket {
         let s = self.state.read(cx);
         let me = s.store.me.clone()?;
         let server = s.store.servers.get(&self.server)?;
-        server.channels.iter().find_map(|id| match s.store.channels.get(id) {
-            Some(v0::Channel::TextChannel { ticket: Some(t), .. }) if !t.closed && t.opener == me => Some(id.clone()),
-            _ => None,
-        })
+        server
+            .channels
+            .iter()
+            .find_map(|id| match s.store.channels.get(id) {
+                Some(v0::Channel::TextChannel {
+                    ticket: Some(t), ..
+                }) if !t.closed && t.opener == me => Some(id.clone()),
+                _ => None,
+            })
     }
 
     fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.busy || (self.kind.is_none() && !self.kinds.is_empty()) {
             return;
         }
-        let already = t("You already have an open ticket: here it is. Close it to open a new one.").into_owned();
+        let already = t("You already have an open ticket: here it is. Close it to open a new one.")
+            .into_owned();
         if let Some(channel) = self.existing(cx) {
             let server = self.server.clone();
-            self.state.update(cx, |s, cx| s.navigate(Route::Channel { server, channel }, cx));
+            self.state.update(cx, |s, cx| {
+                s.navigate(Route::Channel { server, channel }, cx)
+            });
             window.close_dialog(cx);
             crate::ui::kit::snackbar::notify(already.clone(), cx);
             return;
@@ -269,7 +296,11 @@ impl OpenTicket {
                 this.busy = false;
                 match r {
                     Ok(channel) => {
-                        let id = channel.get("_id").and_then(|v| v.as_str()).unwrap_or_default().to_owned();
+                        let id = channel
+                            .get("_id")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or_default()
+                            .to_owned();
                         // the server answers with the member's open ticket
                         // when they have one, made well before this request
                         let old = crate::ui::time::ulid_ms(&id) < asked - 60_000;
@@ -277,7 +308,15 @@ impl OpenTicket {
                             this.state.update(cx, |s, cx| s.upsert_channel(ch, cx));
                         }
                         let server = this.server.clone();
-                        this.state.update(cx, |s, cx| s.navigate(Route::Channel { server, channel: id }, cx));
+                        this.state.update(cx, |s, cx| {
+                            s.navigate(
+                                Route::Channel {
+                                    server,
+                                    channel: id,
+                                },
+                                cx,
+                            )
+                        });
                         window.close_dialog(cx);
                         if old {
                             crate::ui::kit::snackbar::notify(already.clone(), cx);
@@ -342,28 +381,40 @@ impl Render for OpenTicket {
                             .border_color(if checked { p.accent } else { p.fg_muted }),
                     )
                     .when_some(kind.emoji.clone(), |d, e| {
-                        d.child(div().flex_none().text_size(px(18.)).line_height(px(20.)).child(e))
+                        d.child(
+                            div()
+                                .flex_none()
+                                .text_size(px(18.))
+                                .line_height(px(20.))
+                                .child(e),
+                        )
                     })
-                    .child(v_flex().flex_1().min_w_0().child(div().child(kind.name.clone())).when_some(
-                        kind.description.clone(),
-                        |d, line| {
-                            d.child(
-                                div()
-                                    .text_size(px(12.))
-                                    .font_weight(FontWeight::NORMAL)
-                                    .text_color(p.fg_secondary)
-                                    .child(line),
-                            )
-                        },
-                    )),
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .child(div().child(kind.name.clone()))
+                            .when_some(kind.description.clone(), |d, line| {
+                                d.child(
+                                    div()
+                                        .text_size(px(12.))
+                                        .font_weight(FontWeight::NORMAL)
+                                        .text_color(p.fg_secondary)
+                                        .child(line),
+                                )
+                            }),
+                    ),
             );
         }
         let can_open = self.kind.is_some() || self.kinds.is_empty();
         // over the few words, under their own name
-        let kinds = frame::creation_room(f32::from(window.viewport_size().height)) - 28. - 16. - 72.;
+        let kinds =
+            frame::creation_room(f32::from(window.viewport_size().height)) - 28. - 16. - 72.;
         Frame::new("open-ticket")
             .title(t("Open a ticket").into_owned())
-            .description(t("A private channel between you and the staff of this server.").into_owned())
+            .description(
+                t("A private channel between you and the staff of this server.").into_owned(),
+            )
             .creation()
             .error(self.error.clone())
             .disabled(self.busy)
@@ -376,9 +427,11 @@ impl Render for OpenTicket {
                             v_flex()
                                 .w_full()
                                 .gap(px(8.))
-                                .child(
-                                    super::event_parts::label(&p, t("What is it about?").into_owned(), true),
-                                )
+                                .child(super::event_parts::label(
+                                    &p,
+                                    t("What is it about?").into_owned(),
+                                    true,
+                                ))
                                 // as many kinds as the server has: they scroll by themselves
                                 .child(super::event_parts::own_list("ticket-kinds", kinds, list)),
                         )
@@ -422,7 +475,13 @@ pub fn open_apply_application(
     server: &str,
     on_apply: Option<OnApply>,
 ) -> Entity<ApplyApplication> {
-    let view = cx.new(|_| ApplyApplication { state: state.clone(), on_apply, forms: None, chosen: None, error: None });
+    let view = cx.new(|_| ApplyApplication {
+        state: state.clone(),
+        on_apply,
+        forms: None,
+        chosen: None,
+        error: None,
+    });
     frame::open(window, cx, Size::Sm, false, view.clone());
     let server = server.to_owned();
     let st = state.clone();
@@ -435,15 +494,22 @@ pub fn open_apply_application(
             |this: &mut ApplyApplication, r, _, cx| {
                 match r {
                     Ok(v) => {
-                        let forms = v.get("forms").and_then(|f| f.as_array()).cloned().unwrap_or_default();
+                        let forms = v
+                            .get("forms")
+                            .and_then(|f| f.as_array())
+                            .cloned()
+                            .unwrap_or_default();
                         this.forms = Some(
                             forms
                                 .iter()
-                                .filter(|f| f.get("open").and_then(|o| o.as_bool()).unwrap_or(false))
+                                .filter(|f| {
+                                    f.get("open").and_then(|o| o.as_bool()).unwrap_or(false)
+                                })
                                 .map(|f| Form {
                                     id: s(f, "_id").to_owned(),
                                     title: s(f, "title").to_owned(),
-                                    description: Some(s(f, "description").to_owned()).filter(|d| !d.is_empty()),
+                                    description: Some(s(f, "description").to_owned())
+                                        .filter(|d| !d.is_empty()),
                                 })
                                 .collect(),
                         );
@@ -475,7 +541,11 @@ impl ApplyApplication {
     pub fn dev(&mut self, cmd: &str, arg: &str, window: &mut Window, cx: &mut Context<Self>) {
         match cmd {
             "choose" => {
-                if let Some(f) = arg.parse::<usize>().ok().and_then(|i| self.forms.as_ref()?.get(i)) {
+                if let Some(f) = arg
+                    .parse::<usize>()
+                    .ok()
+                    .and_then(|i| self.forms.as_ref()?.get(i))
+                {
                     self.chosen = Some(f.id.clone());
                 }
             }
@@ -486,7 +556,9 @@ impl ApplyApplication {
     }
 
     fn apply(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(form) = self.chosen.clone() else { return };
+        let Some(form) = self.chosen.clone() else {
+            return;
+        };
         window.close_dialog(cx);
         if let Some(f) = self.on_apply.clone() {
             f(form, window, cx);
@@ -504,7 +576,9 @@ impl Render for ApplyApplication {
                 .text_size(px(14.))
                 .line_height(px(20.))
                 .text_color(p.fg_secondary)
-                .child(crate::ui::dir_text::says(t("This server has no open forms right now.")))
+                .child(crate::ui::dir_text::says(t(
+                    "This server has no open forms right now.",
+                )))
                 .into_any_element(),
             Some(forms) => {
                 let card_hover = p.card_hover;
@@ -524,7 +598,11 @@ impl Render for ApplyApplication {
                             .items_center()
                             .rounded(px(12.))
                             .border_1()
-                            .border_color(if checked { p.accent } else { parts::card_border() })
+                            .border_color(if checked {
+                                p.accent
+                            } else {
+                                parts::card_border()
+                            })
                             .bg(if checked { p.field } else { p.card })
                             .when(!checked, |d| d.hover(move |d| d.bg(card_hover)))
                             .cursor_pointer()
@@ -546,7 +624,11 @@ impl Render for ApplyApplication {
                                     .items_center()
                                     .justify_center()
                                     // bare icon, no tile (Maher 2026-12-15)
-                                    .text_color(if checked { p.accent_text } else { p.fg_secondary })
+                                    .text_color(if checked {
+                                        p.accent_text
+                                    } else {
+                                        p.fg_secondary
+                                    })
                                     .child(Icon::new(L::FileText).size(px(20.))),
                             )
                             .child(
@@ -576,9 +658,17 @@ impl Render for ApplyApplication {
                                     .items_center()
                                     .justify_center()
                                     .border(px(1.5))
-                                    .border_color(if checked { p.accent } else { parts::field_border_hover() })
+                                    .border_color(if checked {
+                                        p.accent
+                                    } else {
+                                        parts::field_border_hover()
+                                    })
                                     .when(checked, |d| d.bg(p.accent))
-                                    .text_color(if checked { gpui::white() } else { gpui::transparent_black() })
+                                    .text_color(if checked {
+                                        gpui::white()
+                                    } else {
+                                        gpui::transparent_black()
+                                    })
                                     .child(Icon::new(L::Check).size(px(12.))),
                             )
                     }))
@@ -592,7 +682,9 @@ impl Render for ApplyApplication {
             .child(body)
             .action(Action::cancel())
             .action(
-                Action::new(t("Continue").into_owned()).disabled(self.chosen.is_none()).on_click(act(&me, Self::apply)),
+                Action::new(t("Continue").into_owned())
+                    .disabled(self.chosen.is_none())
+                    .on_click(act(&me, Self::apply)),
             )
     }
 }
@@ -607,9 +699,18 @@ pub(super) fn encode(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
         match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')' => {
-                out.push(b as char)
-            }
+            b'A'..=b'Z'
+            | b'a'..=b'z'
+            | b'0'..=b'9'
+            | b'-'
+            | b'_'
+            | b'.'
+            | b'!'
+            | b'~'
+            | b'*'
+            | b'\''
+            | b'('
+            | b')' => out.push(b as char),
             _ => out.push_str(&format!("%{b:02X}")),
         }
     }
@@ -654,7 +755,15 @@ fn steam_profile_url(url: &str) -> Option<String> {
 /// A `YYYY-MM-DD` day in the reader's language (`formatDay`, dateStyle medium).
 fn format_day(day: &str) -> String {
     match chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d") {
-        Ok(d) => crate::ui::dir_text::line(d.format_localized(&crate::ui::time::intl_pattern("%e %b %Y"), super::events::chrono_locale()).to_string().trim()).to_string(),
+        Ok(d) => crate::ui::dir_text::line(
+            d.format_localized(
+                &crate::ui::time::intl_pattern("%e %b %Y"),
+                super::events::chrono_locale(),
+            )
+            .to_string()
+            .trim(),
+        )
+        .to_string(),
         Err(_) => day.to_owned(),
     }
 }
@@ -671,7 +780,12 @@ fn number(n: f64) -> String {
 /// letter on the tile colour.
 fn steam_tile(url: Option<String>, name: &str, size: Option<f32>, cx: &App) -> gpui::Div {
     let p = colors(cx);
-    let letter = name.trim().chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_else(|| "?".into());
+    let letter = name
+        .trim()
+        .chars()
+        .next()
+        .map(|c| c.to_uppercase().to_string())
+        .unwrap_or_else(|| "?".into());
     let font = size.map(|s| (s * 0.45).round()).unwrap_or(28.);
     let base = div()
         .flex_none()
@@ -687,8 +801,18 @@ fn steam_tile(url: Option<String>, name: &str, size: Option<f32>, cx: &App) -> g
             None => d.w_full().h_full(),
         });
     match url {
-        Some(u) => base.child(img(SharedString::from(u)).size_full().rounded(px(8.)).object_fit(ObjectFit::Cover)),
-        None => base.child(div().text_size(px(font)).font_weight(FontWeight::SEMIBOLD).child(letter)),
+        Some(u) => base.child(
+            img(SharedString::from(u))
+                .size_full()
+                .rounded(px(8.))
+                .object_fit(ObjectFit::Cover),
+        ),
+        None => base.child(
+            div()
+                .text_size(px(font))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(letter),
+        ),
     }
 }
 
@@ -700,7 +824,11 @@ pub fn open_steam_games(
     state: &Entity<AppState>,
     games: Value,
 ) -> Entity<SteamGames> {
-    let view = cx.new(|_| SteamGames { state: state.clone(), games, game: None });
+    let view = cx.new(|_| SteamGames {
+        state: state.clone(),
+        games,
+        game: None,
+    });
     frame::open(window, cx, Size::Xl, false, view.clone());
     super::dev_view(cx, &view, SteamGames::dev);
     view
@@ -737,41 +865,62 @@ impl Render for SteamGames {
         let g = &self.games;
         let empty = vec![];
         let games = g.get("games").and_then(|x| x.as_array()).unwrap_or(&empty);
-        let achievements = g.get("achievements").and_then(|x| x.as_array()).unwrap_or(&empty);
+        let achievements = g
+            .get("achievements")
+            .and_then(|x| x.as_array())
+            .unwrap_or(&empty);
         let divider = crate::ui::frame::tok::current().float_divider;
         let name = s(g, "display_name").to_owned();
 
         // head: the account's letter, its name and facts, View on Steam
         let mut facts = format!(
             "{} · {}",
-            tf("{0} games", &[arg(number(n(g, "game_count").unwrap_or(0.)))]),
-            tf("{0} hours played", &[arg(number(n(g, "total_hours").unwrap_or(0.)))]),
+            tf(
+                "{0} games",
+                &[arg(number(n(g, "game_count").unwrap_or(0.)))]
+            ),
+            tf(
+                "{0} hours played",
+                &[arg(number(n(g, "total_hours").unwrap_or(0.)))]
+            ),
         );
         if !achievements.is_empty() {
             facts.push_str(" · ");
-            facts.push_str(&tf("{0} recent achievements", &[arg(number(achievements.len() as f64))]));
+            facts.push_str(&tf(
+                "{0} recent achievements",
+                &[arg(number(achievements.len() as f64))],
+            ));
         }
         let profile = steam_profile_url(s(g, "profile_url"));
-        let letter = name.trim().chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_else(|| "?".into());
+        let letter = name
+            .trim()
+            .chars()
+            .next()
+            .map(|c| c.to_uppercase().to_string())
+            .unwrap_or_else(|| "?".into());
         let head = hrow()
             .w_full()
             .items_center()
             .flex_wrap()
             .gap(px(12.))
             .child(
-                div().rounded_full().border_2().border_color(hex(0x66C0F4).opacity(0.45)).child(
-                    div()
-                        .size(px(48.))
-                        .rounded_full()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .bg(hex(0x2A475E))
-                        .text_color(hex(0xC7D5E0))
-                        .text_size(px(22.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(letter),
-                ),
+                div()
+                    .rounded_full()
+                    .border_2()
+                    .border_color(hex(0x66C0F4).opacity(0.45))
+                    .child(
+                        div()
+                            .size(px(48.))
+                            .rounded_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .bg(hex(0x2A475E))
+                            .text_color(hex(0xC7D5E0))
+                            .text_size(px(22.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(letter),
+                    ),
             )
             .child(
                 v_flex()
@@ -786,12 +935,23 @@ impl Render for SteamGames {
                             .text_color(p.fg_primary)
                             .child(name),
                     )
-                    .child(div().text_size(px(13.)).line_height(px(20.)).text_color(p.fg_secondary).child(facts)),
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .line_height(px(20.))
+                            .text_color(p.fg_secondary)
+                            .child(facts),
+                    ),
             )
             .when_some(profile, |d, url| {
                 d.child(
-                    parts::button(&p, "steam-profile", t("View on Steam").into_owned(), parts::Variant::Outlined)
-                        .on_click(move |_, window, cx| open_link(&url, window, cx)),
+                    parts::button(
+                        &p,
+                        "steam-profile",
+                        t("View on Steam").into_owned(),
+                        parts::Variant::Outlined,
+                    )
+                    .on_click(move |_, window, cx| open_link(&url, window, cx)),
                 )
             });
 
@@ -833,7 +993,9 @@ impl Render for SteamGames {
                     .bg(frame::box_bg())
                     .cursor_pointer()
                     .hover(move |d| d.bg(float_hover))
-                    .when_some(store, |d, url| d.on_click(move |_, window, cx| open_link(&url, window, cx)))
+                    .when_some(store, |d, url| {
+                        d.on_click(move |_, window, cx| open_link(&url, window, cx))
+                    })
                     .child(
                         div()
                             .relative()
@@ -917,7 +1079,10 @@ impl Render for SteamGames {
                                             .items_center()
                                             .gap(px(4.))
                                             .child(Icon::new(L::Clock).size(px(13.)))
-                                            .child(crate::ui::dir_text::says_line(tf("{0} h", &[arg(number(n(item, "hours").unwrap_or(0.)))]))),
+                                            .child(crate::ui::dir_text::says_line(tf(
+                                                "{0} h",
+                                                &[arg(number(n(item, "hours").unwrap_or(0.)))],
+                                            ))),
                                     ),
                             ),
                     );
@@ -989,7 +1154,11 @@ impl Render for SteamGames {
                                         .text_size(px(12.))
                                         .line_height(px(16.))
                                         .text_color(p.fg_secondary)
-                                        .child(format!("{} · {}", s(a, "game"), format_day(s(a, "unlocked_on")))),
+                                        .child(format!(
+                                            "{} · {}",
+                                            s(a, "game"),
+                                            format_day(s(a, "unlocked_on"))
+                                        )),
                                 ),
                         ),
                 );
@@ -1001,34 +1170,50 @@ impl Render for SteamGames {
         }
         let filter_label = match self.game {
             None => t("All games").into_owned(),
-            Some(id) => with_achievements.iter().find(|(g, _)| *g == id).map(|(_, n)| n.clone()).unwrap_or_default(),
+            Some(id) => with_achievements
+                .iter()
+                .find(|(g, _)| *g == id)
+                .map(|(_, n)| n.clone())
+                .unwrap_or_default(),
         };
         let me = cx.entity().downgrade();
         let options = with_achievements.clone();
-        let filter = v_flex().w(px(240.)).gap(px(8.)).child(frame::field_label(&p, t("Game").into_owned())).child(
-            parts::select(&p, "steam-game-filter", filter_label, 240., move |menu, _, _| {
-                let all = {
-                    let me = me.clone();
-                    SelectItem::new(t("All games").into_owned()).on_click(move |_, _, cx| {
-                        let _ = me.update(cx, |this, cx| {
-                            this.game = None;
-                            cx.notify();
-                        });
-                    })
-                };
-                let mut menu = menu.item(all);
-                for (id, name) in options.iter().cloned() {
-                    let me = me.clone();
-                    menu = menu.item(SelectItem::new(crate::ui::dir_text::auto_line(&name)).on_click(move |_, _, cx| {
-                        let _ = me.update(cx, |this, cx| {
-                            this.game = Some(id);
-                            cx.notify();
-                        });
-                    }));
-                }
-                menu
-            }),
-        );
+        let filter = v_flex()
+            .w(px(240.))
+            .gap(px(8.))
+            .child(frame::field_label(&p, t("Game").into_owned()))
+            .child(parts::select(
+                &p,
+                "steam-game-filter",
+                filter_label,
+                240.,
+                move |menu, _, _| {
+                    let all = {
+                        let me = me.clone();
+                        SelectItem::new(t("All games").into_owned()).on_click(move |_, _, cx| {
+                            let _ = me.update(cx, |this, cx| {
+                                this.game = None;
+                                cx.notify();
+                            });
+                        })
+                    };
+                    let mut menu = menu.item(all);
+                    for (id, name) in options.iter().cloned() {
+                        let me = me.clone();
+                        menu = menu.item(
+                            SelectItem::new(crate::ui::dir_text::auto_line(&name)).on_click(
+                                move |_, _, cx| {
+                                    let _ = me.update(cx, |this, cx| {
+                                        this.game = Some(id);
+                                        cx.notify();
+                                    });
+                                },
+                            ),
+                        );
+                    }
+                    menu
+                },
+            ));
 
         let body = v_flex()
             .w_full()
@@ -1066,7 +1251,9 @@ impl Render for SteamGames {
                     .text_color(p.fg_secondary)
                     .child(crate::ui::dir_text::says(t("From Steam. Steam is a trademark of Valve Corporation; Zrzur is not affiliated with Valve. Game pictures, achievement names and icons belong to their owners."))),
             );
-        Frame::new("steam-games").title(t("Games from Steam").into_owned()).child(body)
+        Frame::new("steam-games")
+            .title(t("Games from Steam").into_owned())
+            .child(body)
     }
 }
 
@@ -1075,7 +1262,13 @@ impl Render for SteamGames {
 /// `modal close-ticket <channel>`, `modal open-ticket <server> [kind]`,
 /// `modal apply <server>`, `modal steam-games <user>` (that user's
 /// profile games).
-pub fn dev_modal(name: &str, args: &[String], window: &mut Window, cx: &mut App, state: &Entity<AppState>) -> bool {
+pub fn dev_modal(
+    name: &str,
+    args: &[String],
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+) -> bool {
     let a = args.first().cloned().unwrap_or_default();
     match name {
         "close-ticket" => {
@@ -1088,8 +1281,14 @@ pub fn dev_modal(name: &str, args: &[String], window: &mut Window, cx: &mut App,
             open_apply_application(window, cx, state, &a, None);
         }
         "steam-games" => {
-            let Some(api) = state.read(cx).api.clone() else { return true };
-            let user = if a.is_empty() { state.read(cx).store.me.clone().unwrap_or_default() } else { a };
+            let Some(api) = state.read(cx).api.clone() else {
+                return true;
+            };
+            let user = if a.is_empty() {
+                state.read(cx).store.me.clone().unwrap_or_default()
+            } else {
+                a
+            };
             let state = state.clone();
             let handle = window.window_handle();
             cx.spawn(async move |cx| {

@@ -36,7 +36,10 @@ pub enum Step {
 pub enum Event {
     /// `/onboard/hello` answered (`Ok(onboarding)`) or failed, for the ask
     /// with this token (a late answer is ignored)
-    Hello { token: u64, answer: Result<bool, ()> },
+    Hello {
+        token: u64,
+        answer: Result<bool, ()>,
+    },
     /// The username was taken (`/onboard/complete` answered)
     UserCreated,
     /// The socket refused the session: `AgeNotDeclared`
@@ -56,7 +59,11 @@ pub enum Event {
 pub enum Effect {
     Nothing,
     /// Ask `/onboard/hello` after `after_ms`, answering with this token
-    Hello { token: u64, attempt: u32, after_ms: u64 },
+    Hello {
+        token: u64,
+        attempt: u32,
+        after_ms: u64,
+    },
     /// Open the events socket (the app follows)
     Connect,
     /// Close the events socket and keep the session (the age step waits)
@@ -87,7 +94,11 @@ impl SignIn {
     pub fn begin(&mut self) -> Effect {
         self.enter(Some(Step::LoggingIn));
         self.attempt = 0;
-        Effect::Hello { token: self.token, attempt: 0, after_ms: 0 }
+        Effect::Hello {
+            token: self.token,
+            attempt: 0,
+            after_ms: 0,
+        }
     }
 
     /// Forget every step (signed out, another account opened)
@@ -101,7 +112,8 @@ impl SignIn {
         use Event as E;
         use Step as S;
         match (self.step.clone(), event) {
-            (Some(S::LoggingIn), E::Hello { token, answer }) if token == self.token => match answer {
+            (Some(S::LoggingIn), E::Hello { token, answer }) if token == self.token => match answer
+            {
                 Ok(true) => {
                     self.enter(Some(S::Onboarding));
                     Effect::Nothing
@@ -120,7 +132,11 @@ impl SignIn {
                     self.attempt += 1;
                     self.token += 1;
                     let after = reconnect_delay(self.attempt, random) * 1e3;
-                    Effect::Hello { token: self.token, attempt: self.attempt, after_ms: after.max(0.) as u64 }
+                    Effect::Hello {
+                        token: self.token,
+                        attempt: self.attempt,
+                        after_ms: after.max(0.) as u64,
+                    }
                 }
             },
             (Some(S::Onboarding), E::UserCreated) | (Some(S::AgeRequired), E::AgeDeclared) => {
@@ -164,9 +180,11 @@ impl SignIn {
 /// `AgeNotDeclared` asks for the age step
 pub fn server_error_type(e: &zrzur_core::types::EventV1) -> Option<String> {
     match e {
-        zrzur_core::types::EventV1::Error { data } => {
-            serde_json::to_value(data).ok()?.get("type").and_then(serde_json::Value::as_str).map(str::to_owned)
-        }
+        zrzur_core::types::EventV1::Error { data } => serde_json::to_value(data)
+            .ok()?
+            .get("type")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned),
         _ => None,
     }
 }
@@ -178,22 +196,34 @@ mod tests {
     #[test]
     fn age_not_declared_from_the_socket() {
         let e: zrzur_core::types::EventV1 =
-            serde_json::from_str(r#"{"type":"Error","data":{"type":"AgeNotDeclared"}}"#).expect("an Error event");
+            serde_json::from_str(r#"{"type":"Error","data":{"type":"AgeNotDeclared"}}"#)
+                .expect("an Error event");
         assert_eq!(server_error_type(&e).as_deref(), Some("AgeNotDeclared"));
         let e: zrzur_core::types::EventV1 =
-            serde_json::from_str(r#"{"type":"Error","data":{"type":"InternalError"}}"#).expect("an Error event");
+            serde_json::from_str(r#"{"type":"Error","data":{"type":"InternalError"}}"#)
+                .expect("an Error event");
         assert_eq!(server_error_type(&e).as_deref(), Some("InternalError"));
     }
 
     fn hello(s: &SignIn, answer: Result<bool, ()>) -> Event {
-        Event::Hello { token: s.token, answer }
+        Event::Hello {
+            token: s.token,
+            answer,
+        }
     }
 
     #[test]
     fn new_account_chooses_a_username_then_connects() {
         let mut s = SignIn::default();
         assert_eq!(s.step(), None);
-        assert!(matches!(s.begin(), Effect::Hello { attempt: 0, after_ms: 0, .. }));
+        assert!(matches!(
+            s.begin(),
+            Effect::Hello {
+                attempt: 0,
+                after_ms: 0,
+                ..
+            }
+        ));
         assert_eq!(s.step(), Some(&Step::LoggingIn));
         assert_eq!(s.on(hello(&s, Ok(true)), 0.5), Effect::Nothing);
         assert_eq!(s.step(), Some(&Step::Onboarding));
@@ -215,7 +245,11 @@ mod tests {
         s.begin();
         for attempt in 1..=HELLO_RETRIES {
             match s.on(hello(&s, Err(())), 0.5) {
-                Effect::Hello { attempt: a, after_ms, .. } => {
+                Effect::Hello {
+                    attempt: a,
+                    after_ms,
+                    ..
+                } => {
                     assert_eq!(a, attempt);
                     assert!(after_ms > 0);
                 }
@@ -248,7 +282,11 @@ mod tests {
         // a kept session (no hello), or right after the username
         assert_eq!(s.on(Event::AgeMissing, 0.5), Effect::Disconnect);
         assert_eq!(s.step(), Some(&Step::AgeRequired));
-        assert_eq!(s.on(Event::UserCreated, 0.5), Effect::Nothing, "not on this step");
+        assert_eq!(
+            s.on(Event::UserCreated, 0.5),
+            Effect::Nothing,
+            "not on this step"
+        );
         assert_eq!(s.on(Event::AgeDeclared, 0.5), Effect::Connect);
         assert_eq!(s.step(), None);
     }

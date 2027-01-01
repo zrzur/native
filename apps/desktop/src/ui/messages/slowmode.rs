@@ -44,7 +44,12 @@ pub fn seconds_left(retry_after: u64, received: Instant, now: Instant) -> u64 {
 /// Seconds `channel` still has to wait.
 pub fn left(channel: &str) -> u64 {
     let now = Instant::now();
-    WAITS.with(|w| w.borrow().get(channel).map(|(retry, at)| seconds_left(*retry, *at, now)).unwrap_or(0))
+    WAITS.with(|w| {
+        w.borrow()
+            .get(channel)
+            .map(|(retry, at)| seconds_left(*retry, *at, now))
+            .unwrap_or(0)
+    })
 }
 
 /// A wait is running in `channel` (or just ended): the view redraws once a
@@ -68,14 +73,20 @@ pub fn every(store: &zrzur_core::Store, channel: &str) -> u64 {
 
 /// The message box may not send yet: slowmode, not immune, a wait running.
 pub fn blocked(store: &zrzur_core::Store, channel: &str) -> bool {
-    every(store, channel) > 0 && !can(store, channel, Permission::BypassSlowmode) && left(channel) > 0
+    every(store, channel) > 0
+        && !can(store, channel, Permission::BypassSlowmode)
+        && left(channel) > 0
 }
 
 /// `durationFormat(…, { style: "digital" })`: `m:ss`, or `h:mm:ss`; Latin
 /// digits, as the web's counter.
 pub fn digital(seconds: u64) -> String {
     let (h, m, s) = (seconds / 3600, (seconds % 3600) / 60, seconds % 60);
-    if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m}:{s:02}")
+    }
 }
 
 /// The channel's rule in words ("1 minute, 30 seconds"): each unit as the
@@ -84,15 +95,23 @@ pub fn wait_words(seconds: u64) -> String {
     let (h, m, s) = (seconds / 3600, (seconds % 3600) / 60, seconds % 60);
     let mut parts = Vec::new();
     if h > 0 {
-        parts.push(crate::ui::settings::server::channel::duration::duration(h * 3600));
+        parts.push(crate::ui::settings::server::channel::duration::duration(
+            h * 3600,
+        ));
     }
     if m > 0 {
-        parts.push(crate::ui::settings::server::channel::duration::duration(m * 60));
+        parts.push(crate::ui::settings::server::channel::duration::duration(
+            m * 60,
+        ));
     }
     if s > 0 || parts.is_empty() {
         parts.push(crate::ui::settings::server::channel::duration::duration(s));
     }
-    parts.join(if zrzur_i18n::locale().code() == "ar" { "، " } else { ", " })
+    parts.join(if zrzur_i18n::locale().code() == "ar" {
+        "، "
+    } else {
+        ", "
+    })
 }
 
 /// What the line above the box says, and its tooltip; `None` without slowmode.
@@ -109,7 +128,10 @@ pub fn label(store: &zrzur_core::Store, channel: &str) -> Option<(String, String
             n => digital(n),
         }
     };
-    let tip = crate::ui::tf("Members can send one message every {0}.", &[crate::ui::arg(wait_words(every))]);
+    let tip = crate::ui::tf(
+        "Members can send one message every {0}.",
+        &[crate::ui::arg(wait_words(every))],
+    );
     Some((text, tip))
 }
 

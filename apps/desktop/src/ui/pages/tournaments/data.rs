@@ -30,18 +30,26 @@ pub fn id(v: &Value) -> &str {
 }
 
 pub fn list<'a>(v: &'a Value, key: &str) -> Vec<&'a Value> {
-    v.get(key).and_then(Value::as_array).map(|a| a.iter().collect()).unwrap_or_default()
+    v.get(key)
+        .and_then(Value::as_array)
+        .map(|a| a.iter().collect())
+        .unwrap_or_default()
 }
 
 pub fn strs(v: &Value, key: &str) -> Vec<String> {
-    list(v, key).into_iter().filter_map(|x| x.as_str().map(str::to_owned)).collect()
+    list(v, key)
+        .into_iter()
+        .filter_map(|x| x.as_str().map(str::to_owned))
+        .collect()
 }
 
 /// `stampMs`: ISO 8601 or milliseconds; `None` when there is none.
 pub fn stamp_ms(v: Option<&Value>) -> Option<i64> {
     match v? {
         Value::Number(x) => x.as_i64().or_else(|| x.as_f64().map(|f| f as i64)),
-        Value::String(t) => chrono::DateTime::parse_from_rfc3339(t).ok().map(|d| d.timestamp_millis()),
+        Value::String(t) => chrono::DateTime::parse_from_rfc3339(t)
+            .ok()
+            .map(|d| d.timestamp_millis()),
         _ => None,
     }
 }
@@ -59,7 +67,11 @@ pub fn list_of(answer: &Value, key: &str) -> Vec<Value> {
     if let Some(a) = answer.as_array() {
         return a.clone();
     }
-    answer.get(key).and_then(Value::as_array).cloned().unwrap_or_default()
+    answer
+        .get(key)
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default()
 }
 
 /// `TournamentView` (`viewOf`): the tournament plus what the viewer may do.
@@ -133,12 +145,24 @@ impl Fail {
             zrzur_core::ApiError::Server { error, .. } => serde_json::to_value(error).ok(),
             _ => None,
         };
-        let get = |k: &str| body.as_ref().and_then(|b| b.get(k).or_else(|| b.get("type").and_then(|t| t.get(k))));
+        let get = |k: &str| {
+            body.as_ref()
+                .and_then(|b| b.get(k).or_else(|| b.get("type").and_then(|t| t.get(k))))
+        };
         let kind = e.kind();
         let sget = |k: &str| get(k).and_then(Value::as_str);
         let text = kind
             .as_deref()
-            .and_then(|k| tournament_error(k, sget("reason"), sget("field"), get("level").and_then(Value::as_i64), get("max").and_then(Value::as_i64), get("instance").and_then(Value::as_bool) == Some(true)))
+            .and_then(|k| {
+                tournament_error(
+                    k,
+                    sget("reason"),
+                    sget("field"),
+                    get("level").and_then(Value::as_i64),
+                    get("max").and_then(Value::as_i64),
+                    get("instance").and_then(Value::as_bool) == Some(true),
+                )
+            })
             .unwrap_or_else(|| crate::ui::modals::error_message(e));
         Fail {
             text,
@@ -162,7 +186,14 @@ pub const TOP_LEVEL: i64 = 3;
 
 /// (lane tourney) `TranslatedError` for the errors of server levels and
 /// tournaments (components/i18n/errors.tsx, "not in the SDK's error list yet").
-fn tournament_error(kind: &str, reason: Option<&str>, field: Option<&str>, level: Option<i64>, max: Option<i64>, instance: bool) -> Option<String> {
+fn tournament_error(
+    kind: &str,
+    reason: Option<&str>,
+    field: Option<&str>,
+    level: Option<i64>,
+    max: Option<i64>,
+    instance: bool,
+) -> Option<String> {
     use zrzur_i18n::{t, t_args};
     let s = |k: &str| t(k).into_owned();
     Some(match kind {
@@ -170,7 +201,9 @@ fn tournament_error(kind: &str, reason: Option<&str>, field: Option<&str>, level
             "This needs a server at level {level}. Supercharge the server with Wings to unlock it.",
             &[("level", level.unwrap_or(TOP_LEVEL).into())],
         ),
-        "CommentaryRoomFull" if instance => s("Zrzur's live rooms are full right now. Try again later."),
+        "CommentaryRoomFull" if instance => {
+            s("Zrzur's live rooms are full right now. Try again later.")
+        }
         "CommentaryRoomFull" => s("The commentary room is full. Try again in a moment."),
         "TournamentsDisabled" => s("Tournaments are turned off in this server."),
         "TooManyTournaments" => match max {
@@ -178,7 +211,9 @@ fn tournament_error(kind: &str, reason: Option<&str>, field: Option<&str>, level
                 "This server already has {0, plural, one {# tournament} other {# tournaments}} that are not over. Finish or cancel one first.",
                 &[("0", m.into())],
             ),
-            _ => s("This server has as many tournaments as it can run at once. Finish or cancel one first."),
+            _ => s(
+                "This server has as many tournaments as it can run at once. Finish or cancel one first.",
+            ),
         },
         "TournamentIneligible" => s(match reason {
             Some("members_only") => "Only members of this server can take part.",
@@ -201,9 +236,13 @@ fn tournament_error(kind: &str, reason: Option<&str>, field: Option<&str>, level
             Some("no_veto") => "This tournament has no map veto.",
             Some("busy") => "Someone else changed this tournament just now. Try again.",
             Some("match_in_play") => "Swap players between matches, not while one is being played.",
-            Some("no_room") => "The commentary room isn't there any more, so the broadcast can't be reopened.",
+            Some("no_room") => {
+                "The commentary room isn't there any more, so the broadcast can't be reopened."
+            }
             Some("commentary_off") => "The commentary room is turned off for this tournament.",
-            Some("daily_limit") => "The broadcast time for today is used up; it opens again tomorrow. Level 3 has no limit.",
+            Some("daily_limit") => {
+                "The broadcast time for today is used up; it opens again tomorrow. Level 3 has no limit."
+            }
             Some("instance_busy") => "Zrzur is busy right now. Try again later.",
             Some("decided") => "This match already has a result.",
             Some("already_voted") => "You already voted. A vote can't be changed.",
@@ -211,36 +250,48 @@ fn tournament_error(kind: &str, reason: Option<&str>, field: Option<&str>, level
             Some("captain") => "The captain can't leave the team. Withdraw the entry instead.",
             Some("no_checkin") => "This tournament has no check-in.",
             Some("full") => "The waitlist is full.",
-            Some("own_match") => "You play in this match, so another referee or organiser has to decide it.",
-            Some("too_many_invites") => "The team has as many open invitations as it can have. Withdraw one first.",
+            Some("own_match") => {
+                "You play in this match, so another referee or organiser has to decide it."
+            }
+            Some("too_many_invites") => {
+                "The team has as many open invitations as it can have. Withdraw one first."
+            }
             _ => "This can't be done at this stage of the tournament.",
         }),
-        "TournamentInvalid" => s(match (field.unwrap_or_default(), reason.unwrap_or_default()) {
-            ("accept_rules", "required") => "Accept the rules to register.",
-            ("answers", "required") => "Answer the required questions to register.",
-            ("answers", "too_long") => "An answer can be 100 characters at most.",
-            ("at", "past") => "Pick a time that hasn't passed yet.",
-            ("at", "out_of_round") => "Pick a time inside this round's days.",
-            ("user", "yourself") => "You can't vote for yourself.",
-            ("user" | "out", "not_a_player") => "They didn't play in this tournament.",
-            ("user", "not_a_member") => "They're not a member of this server.",
-            ("in", "not_a_substitute") => "They're not one of the team's substitutes.",
-            ("map", "unknown") => "That map is already gone from the veto.",
-            ("starts_at", "out_of_range") => "Pick a start time that hasn't passed and isn't too far ahead.",
-            ("registration_closes_at", "order") => "Registration has to close after it opens and before the start.",
-            ("team_name", "empty") => "Give the team a name.",
-            ("url", "not_https") => "Use a link that starts with https://.",
-            ("commentators", "out_of_range") => "Choose one or two commentators.",
-            ("commentators", "too_many") => "This server's level allows fewer commentators.",
-            ("commentators", "not_a_member") => "Commentators have to be members of this server.",
-            ("max_participants", "channel_budget") => {
-                "The match rooms for this many places wouldn't fit in the server's channel limit. Choose fewer places or turn the match rooms off."
-            }
-            ("winner", "not_a_side") => "The winner has to be one of the two sides.",
-            ("score", "score") => "The winner needs the higher score, within the series.",
-            ("reason", "empty") => "Write a reason.",
-            _ => "Something you entered isn't valid. Check it and try again.",
-        }),
+        "TournamentInvalid" => s(
+            match (field.unwrap_or_default(), reason.unwrap_or_default()) {
+                ("accept_rules", "required") => "Accept the rules to register.",
+                ("answers", "required") => "Answer the required questions to register.",
+                ("answers", "too_long") => "An answer can be 100 characters at most.",
+                ("at", "past") => "Pick a time that hasn't passed yet.",
+                ("at", "out_of_round") => "Pick a time inside this round's days.",
+                ("user", "yourself") => "You can't vote for yourself.",
+                ("user" | "out", "not_a_player") => "They didn't play in this tournament.",
+                ("user", "not_a_member") => "They're not a member of this server.",
+                ("in", "not_a_substitute") => "They're not one of the team's substitutes.",
+                ("map", "unknown") => "That map is already gone from the veto.",
+                ("starts_at", "out_of_range") => {
+                    "Pick a start time that hasn't passed and isn't too far ahead."
+                }
+                ("registration_closes_at", "order") => {
+                    "Registration has to close after it opens and before the start."
+                }
+                ("team_name", "empty") => "Give the team a name.",
+                ("url", "not_https") => "Use a link that starts with https://.",
+                ("commentators", "out_of_range") => "Choose one or two commentators.",
+                ("commentators", "too_many") => "This server's level allows fewer commentators.",
+                ("commentators", "not_a_member") => {
+                    "Commentators have to be members of this server."
+                }
+                ("max_participants", "channel_budget") => {
+                    "The match rooms for this many places wouldn't fit in the server's channel limit. Choose fewer places or turn the match rooms off."
+                }
+                ("winner", "not_a_side") => "The winner has to be one of the two sides.",
+                ("score", "score") => "The winner needs the higher score, within the series.",
+                ("reason", "empty") => "Write a reason.",
+                _ => "Something you entered isn't valid. Check it and try again.",
+            },
+        ),
         _ => return None,
     })
 }
@@ -259,7 +310,12 @@ pub fn call<V: 'static>(
     call: TournamentCall,
     done: impl FnOnce(&mut V, Result<Value, Fail>, &mut Context<V>) + 'static,
 ) {
-    fetch(state, cx, move |api| async move { api.tournament(&call).await }, done)
+    fetch(
+        state,
+        cx,
+        move |api| async move { api.tournament(&call).await },
+        done,
+    )
 }
 
 /// Another API call of the tournament pages (perks, a server, a user),
@@ -272,21 +328,25 @@ pub fn fetch<V: 'static, Fut>(
 ) where
     Fut: std::future::Future<Output = zrzur_core::api::Result<Value>> + Send + 'static,
 {
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     let fut = ask(api);
-    cx.spawn(async move |this: gpui::WeakEntity<V>, cx: &mut gpui::AsyncApp| {
-        let result = match crate::runtime::run(fut).await {
-            Ok(Ok(v)) => Ok(v),
-            Ok(Err(e)) => Err(Fail::of(&e)),
-            Err(e) => Err(Fail {
-                text: e.to_string(),
-                kind: None,
-                level: None,
-                reason: None,
-            }),
-        };
-        let _ = this.update(cx, |view, cx| done(view, result, cx));
-    })
+    cx.spawn(
+        async move |this: gpui::WeakEntity<V>, cx: &mut gpui::AsyncApp| {
+            let result = match crate::runtime::run(fut).await {
+                Ok(Ok(v)) => Ok(v),
+                Ok(Err(e)) => Err(Fail::of(&e)),
+                Err(e) => Err(Fail {
+                    text: e.to_string(),
+                    kind: None,
+                    level: None,
+                    reason: None,
+                }),
+            };
+            let _ = this.update(cx, |view, cx| done(view, result, cx));
+        },
+    )
     .detach();
 }
 
@@ -297,25 +357,29 @@ pub fn get_all<V: 'static>(
     calls: Vec<TournamentCall>,
     done: impl FnOnce(&mut V, Vec<Result<Value, Fail>>, &mut Context<V>) + 'static,
 ) {
-    let Some(api) = state.read(cx).api.clone() else { return };
-    cx.spawn(async move |this: gpui::WeakEntity<V>, cx: &mut gpui::AsyncApp| {
-        let mut out = vec![];
-        for call in calls {
-            let api = api.clone();
-            let fut = async move { api.tournament(&call).await };
-            out.push(match crate::runtime::run(fut).await {
-                Ok(Ok(v)) => Ok(v),
-                Ok(Err(e)) => Err(Fail::of(&e)),
-                Err(e) => Err(Fail {
-                    text: e.to_string(),
-                    kind: None,
-                    level: None,
-                    reason: None,
-                }),
-            });
-        }
-        let _ = this.update(cx, |view, cx| done(view, out, cx));
-    })
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
+    cx.spawn(
+        async move |this: gpui::WeakEntity<V>, cx: &mut gpui::AsyncApp| {
+            let mut out = vec![];
+            for call in calls {
+                let api = api.clone();
+                let fut = async move { api.tournament(&call).await };
+                out.push(match crate::runtime::run(fut).await {
+                    Ok(Ok(v)) => Ok(v),
+                    Ok(Err(e)) => Err(Fail::of(&e)),
+                    Err(e) => Err(Fail {
+                        text: e.to_string(),
+                        kind: None,
+                        level: None,
+                        reason: None,
+                    }),
+                });
+            }
+            let _ = this.update(cx, |view, cx| done(view, out, cx));
+        },
+    )
     .detach();
 }
 
@@ -328,48 +392,53 @@ pub fn all_pages<V: 'static>(
     size: usize,
     done: impl FnOnce(&mut V, Result<Vec<Value>, Fail>, &mut Context<V>) + 'static,
 ) {
-    let Some(api) = state.read(cx).api.clone() else { return };
-    cx.spawn(async move |this: gpui::WeakEntity<V>, cx: &mut gpui::AsyncApp| {
-        let mut out: Vec<Value> = vec![];
-        let mut seen = HashSet::new();
-        let mut cursor: Option<String> = None;
-        let mut failed = None;
-        for _ in 0..40 {
-            let api = api.clone();
-            let c = page_call(cursor.as_deref());
-            let page = match crate::runtime::run(async move { api.tournament(&c).await }).await {
-                Ok(Ok(v)) => list_of(&v, key),
-                Ok(Err(e)) => {
-                    failed = Some(Fail::of(&e));
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
+    cx.spawn(
+        async move |this: gpui::WeakEntity<V>, cx: &mut gpui::AsyncApp| {
+            let mut out: Vec<Value> = vec![];
+            let mut seen = HashSet::new();
+            let mut cursor: Option<String> = None;
+            let mut failed = None;
+            for _ in 0..40 {
+                let api = api.clone();
+                let c = page_call(cursor.as_deref());
+                let page = match crate::runtime::run(async move { api.tournament(&c).await }).await
+                {
+                    Ok(Ok(v)) => list_of(&v, key),
+                    Ok(Err(e)) => {
+                        failed = Some(Fail::of(&e));
+                        break;
+                    }
+                    Err(e) => {
+                        failed = Some(Fail {
+                            text: e.to_string(),
+                            kind: None,
+                            level: None,
+                            reason: None,
+                        });
+                        break;
+                    }
+                };
+                let count = page.len();
+                cursor = page.last().map(|v| id(v).to_owned());
+                for item in page {
+                    if seen.insert(id(&item).to_owned()) {
+                        out.push(item);
+                    }
+                }
+                if count < size || count == 0 {
                     break;
                 }
-                Err(e) => {
-                    failed = Some(Fail {
-                        text: e.to_string(),
-                        kind: None,
-                        level: None,
-                        reason: None,
-                    });
-                    break;
-                }
+            }
+            let result = match failed {
+                Some(f) if out.is_empty() => Err(f),
+                _ => Ok(out),
             };
-            let count = page.len();
-            cursor = page.last().map(|v| id(v).to_owned());
-            for item in page {
-                if seen.insert(id(&item).to_owned()) {
-                    out.push(item);
-                }
-            }
-            if count < size || count == 0 {
-                break;
-            }
-        }
-        let result = match failed {
-            Some(f) if out.is_empty() => Err(f),
-            _ => Ok(out),
-        };
-        let _ = this.update(cx, |view, cx| done(view, result, cx));
-    })
+            let _ = this.update(cx, |view, cx| done(view, result, cx));
+        },
+    )
     .detach();
 }
 
@@ -378,7 +447,14 @@ pub const PARTICIPANT_PAGE: usize = 100;
 pub const LOG_PAGE: usize = 100;
 
 pub const OPEN_STATUSES: [&str; 4] = ["Draft", "Registration", "CheckIn", "Running"];
-const SHOWN_STATUSES: [&str; 6] = ["Registered", "CheckedIn", "Waitlisted", "Eliminated", "Disqualified", "Withdrawn"];
+const SHOWN_STATUSES: [&str; 6] = [
+    "Registered",
+    "CheckedIn",
+    "Waitlisted",
+    "Eliminated",
+    "Disqualified",
+    "Withdrawn",
+];
 
 /// The participant lists `allParticipants` asks for: one for referees, else
 /// one per status shown.
@@ -430,30 +506,52 @@ pub fn registration_open(t: &Value, now: i64) -> bool {
     at(t, "registration_closes_at").is_none_or(|c| now < c)
 }
 
-const ACTIVE: [&str; 6] = ["Pending", "Registered", "Waitlisted", "CheckedIn", "Eliminated", "Disqualified"];
+const ACTIVE: [&str; 6] = [
+    "Pending",
+    "Registered",
+    "Waitlisted",
+    "CheckedIn",
+    "Eliminated",
+    "Disqualified",
+];
 
 /// `entryOf`
 pub fn entry_of<'a>(participants: &'a [Value], me: Option<&str>) -> Option<&'a Value> {
     let me = me?;
-    participants
-        .iter()
-        .find(|p| ACTIVE.contains(&s(p, "status").unwrap_or_default()) && (s(p, "captain") == Some(me) || strs(p, "members").iter().any(|m| m == me)))
+    participants.iter().find(|p| {
+        ACTIVE.contains(&s(p, "status").unwrap_or_default())
+            && (s(p, "captain") == Some(me) || strs(p, "members").iter().any(|m| m == me))
+    })
 }
 
 /// `ownEntry`
-pub fn own_entry(participants: &[Value], view_entry: Option<&Value>, me: Option<&str>) -> Option<Value> {
+pub fn own_entry(
+    participants: &[Value],
+    view_entry: Option<&Value>,
+    me: Option<&str>,
+) -> Option<Value> {
     entry_of(participants, me).cloned().or_else(|| {
         let me = me?;
-        view_entry.filter(|e| strs(e, "members").iter().any(|m| m == me)).cloned()
+        view_entry
+            .filter(|e| strs(e, "members").iter().any(|m| m == me))
+            .cloned()
     })
 }
 
 /// `withInvitingTeam`
-pub fn with_inviting_team(participants: &[Value], view_entry: Option<&Value>, me: Option<&str>) -> Vec<Value> {
+pub fn with_inviting_team(
+    participants: &[Value],
+    view_entry: Option<&Value>,
+    me: Option<&str>,
+) -> Vec<Value> {
     let mut out = participants.to_vec();
     if let (Some(me), Some(e)) = (me, view_entry) {
-        let invited = strs(e, "invited").iter().any(|x| x == me) || strs(e, "invited_substitutes").iter().any(|x| x == me);
-        if !strs(e, "members").iter().any(|x| x == me) && invited && !participants.iter().any(|p| id(p) == id(e)) {
+        let invited = strs(e, "invited").iter().any(|x| x == me)
+            || strs(e, "invited_substitutes").iter().any(|x| x == me);
+        if !strs(e, "members").iter().any(|x| x == me)
+            && invited
+            && !participants.iter().any(|p| id(p) == id(e))
+        {
             out.push(e.clone());
         }
     }
@@ -463,9 +561,10 @@ pub fn with_inviting_team(participants: &[Value], view_entry: Option<&Value>, me
 /// `substituteFor`
 pub fn substitute_for<'a>(participants: &'a [Value], me: Option<&str>) -> Option<&'a Value> {
     let me = me?;
-    participants
-        .iter()
-        .find(|p| strs(p, "substitutes").iter().any(|x| x == me) && !strs(p, "members").iter().any(|x| x == me))
+    participants.iter().find(|p| {
+        strs(p, "substitutes").iter().any(|x| x == me)
+            && !strs(p, "members").iter().any(|x| x == me)
+    })
 }
 
 /// `invitesFor`
@@ -474,7 +573,9 @@ pub fn invites_for<'a>(participants: &'a [Value], me: Option<&str>) -> Vec<&'a V
     participants
         .iter()
         .filter(|p| {
-            ACTIVE.contains(&s(p, "status").unwrap_or_default()) && strs(p, "invited").iter().any(|x| x == me) && !strs(p, "members").iter().any(|x| x == me)
+            ACTIVE.contains(&s(p, "status").unwrap_or_default())
+                && strs(p, "invited").iter().any(|x| x == me)
+                && !strs(p, "members").iter().any(|x| x == me)
         })
         .collect()
 }
@@ -495,7 +596,10 @@ pub fn substitute_invites_for<'a>(participants: &'a [Value], me: Option<&str>) -
 /// `waitlistPosition`
 pub fn waitlist_position(participants: &[Value], entry: Option<&Value>) -> Option<usize> {
     let entry = entry.filter(|e| s(e, "status") == Some("Waitlisted"))?;
-    let mut queue: Vec<&Value> = participants.iter().filter(|p| s(p, "status") == Some("Waitlisted")).collect();
+    let mut queue: Vec<&Value> = participants
+        .iter()
+        .filter(|p| s(p, "status") == Some("Waitlisted"))
+        .collect();
     queue.sort_by(|a, b| {
         at(a, "waitlist_at")
             .unwrap_or(0)
@@ -509,13 +613,20 @@ pub fn waitlist_position(participants: &[Value], entry: Option<&Value>) -> Optio
 pub fn places_taken(participants: &[Value]) -> i64 {
     participants
         .iter()
-        .filter(|p| matches!(s(p, "status"), Some("Pending" | "Registered" | "CheckedIn" | "Eliminated")))
+        .filter(|p| {
+            matches!(
+                s(p, "status"),
+                Some("Pending" | "Registered" | "CheckedIn" | "Eliminated")
+            )
+        })
         .count() as i64
 }
 
 /// `awaitingApproval`
 pub fn awaiting_approval(t: &Value, participants: &[Value]) -> Vec<Value> {
-    let required = t.get("eligibility").is_some_and(|e| b(e, "approval_required"));
+    let required = t
+        .get("eligibility")
+        .is_some_and(|e| b(e, "approval_required"));
     if !required {
         return vec![];
     }
@@ -534,13 +645,22 @@ pub fn has_final(format: &str) -> bool {
 /// `countdown`: days, hours, minutes, seconds.
 pub fn countdown(ms: i64) -> (i64, i64, i64, i64) {
     let left = (ms / 1000).max(0);
-    (left / 86_400, (left % 86_400) / 3600, (left % 3600) / 60, left % 60)
+    (
+        left / 86_400,
+        (left % 86_400) / 3600,
+        (left % 3600) / 60,
+        left % 60,
+    )
 }
 
 /// `clock`
 pub fn clock(ms: i64) -> String {
     let (d, h, m, sec) = countdown(ms);
-    if d > 0 { format!("{h:02}:{m:02}") } else { format!("{h:02}:{m:02}:{sec:02}") }
+    if d > 0 {
+        format!("{h:02}:{m:02}")
+    } else {
+        format!("{h:02}:{m:02}:{sec:02}")
+    }
 }
 
 /// `canSetResult`: a played match can be changed while the matches it fed
@@ -552,7 +672,12 @@ pub fn can_set_result(m: &Value, matches: &[Value]) -> bool {
     ["next_win", "next_lose"]
         .iter()
         .filter_map(|k| m.get(*k).and_then(|x| s(x, "match")))
-        .all(|next| matches.iter().find(|x| id(x) == next).is_none_or(|x| s(x, "status") != Some("Done")))
+        .all(|next| {
+            matches
+                .iter()
+                .find(|x| id(x) == next)
+                .is_none_or(|x| s(x, "status") != Some("Done"))
+        })
 }
 
 /// `nextSteps`: the state changes an organiser may make now.
@@ -605,27 +730,46 @@ fn kind_of(name: &str) -> Kind {
 
 /// `bracketOf`: every way a bracket may arrive in JSON.
 pub fn bracket_of(raw: Option<&Value>) -> Part {
-    let winners = Part { kind: Kind::Winners, index: 0 };
+    let winners = Part {
+        kind: Kind::Winners,
+        index: 0,
+    };
     match raw {
         Some(Value::String(t)) => {
             if let Some(rest) = t.strip_prefix("Group") {
                 let digits = rest.trim_start_matches([' ', ':', '_', '-']);
                 if let Ok(i) = digits.parse::<i64>() {
-                    return Part { kind: Kind::Group, index: i };
+                    return Part {
+                        kind: Kind::Group,
+                        index: i,
+                    };
                 }
             }
             match t.as_str() {
-                "Winners" | "Losers" | "GrandFinal" | "League" => Part { kind: kind_of(t), index: 0 },
+                "Winners" | "Losers" | "GrandFinal" | "League" => Part {
+                    kind: kind_of(t),
+                    index: 0,
+                },
                 _ => winners,
             }
         }
         Some(Value::Object(o)) => {
             if let Some(inner) = o.get("Group") {
-                let index = inner.as_i64().or_else(|| inner.get("index").and_then(Value::as_i64)).unwrap_or(0);
-                return Part { kind: Kind::Group, index };
+                let index = inner
+                    .as_i64()
+                    .or_else(|| inner.get("index").and_then(Value::as_i64))
+                    .unwrap_or(0);
+                return Part {
+                    kind: Kind::Group,
+                    index,
+                };
             }
             if let Some(t) = o.get("type").and_then(Value::as_str) {
-                let kind = if t == "Group" { Kind::Group } else { bracket_of(Some(&json!(t))).kind };
+                let kind = if t == "Group" {
+                    Kind::Group
+                } else {
+                    bracket_of(Some(&json!(t))).kind
+                };
                 return Part {
                     kind,
                     index: o.get("index").and_then(Value::as_i64).unwrap_or(0),
@@ -773,12 +917,19 @@ pub fn layout_tree(rounds: &[Vec<Value>]) -> Tree {
             y = y.max(floor);
             floor = y + step;
             placed.insert(id(m).to_owned(), (c, x, y));
-            nodes.push(Node { m: m.clone(), column: c, x, y });
+            nodes.push(Node {
+                m: m.clone(),
+                column: c,
+                x,
+                y,
+            });
         }
     }
     let mut edges = vec![];
     for (from, to) in &into {
-        let (Some(a), Some(b)) = (placed.get(from), placed.get(to)) else { continue };
+        let (Some(a), Some(b)) = (placed.get(from), placed.get(to)) else {
+            continue;
+        };
         if b.0 <= a.0 {
             continue;
         }
@@ -792,7 +943,11 @@ pub fn layout_tree(rounds: &[Vec<Value>]) -> Tree {
     }
     let columns = rounds.len() as f32;
     Tree {
-        width: if columns > 0. { columns * CARD + (columns - 1.) * GAP_X } else { 0. },
+        width: if columns > 0. {
+            columns * CARD + (columns - 1.) * GAP_X
+        } else {
+            0.
+        },
         height: nodes.iter().map(|nd| nd.y + CARD_H).fold(0., f32::max),
         nodes,
         edges,
@@ -930,7 +1085,12 @@ pub fn standings(matches: &[Value], names: impl Fn(&str) -> String) -> Vec<Row> 
     let idx = |rows: &Vec<Row>, p: &str| rows.iter().position(|r| r.participant == p);
     let mut done: Vec<&Value> = matches
         .iter()
-        .filter(|m| s(m, "status") == Some("Done") && m.get("result").is_some_and(|r| r.is_object()) && s(m, "a").is_some() && s(m, "b").is_some())
+        .filter(|m| {
+            s(m, "status") == Some("Done")
+                && m.get("result").is_some_and(|r| r.is_object())
+                && s(m, "a").is_some()
+                && s(m, "b").is_some()
+        })
         .collect();
     done.sort_by_key(|m| (n(m, "round"), n(m, "position")));
     for m in &done {
@@ -939,7 +1099,9 @@ pub fn standings(matches: &[Value], names: impl Fn(&str) -> String) -> Vec<Row> 
             continue;
         }
         let (a, bb) = (s(m, "a").unwrap_or_default(), s(m, "b").unwrap_or_default());
-        let (Some(ia), Some(ib)) = (idx(&rows, a), idx(&rows, bb)) else { continue };
+        let (Some(ia), Some(ib)) = (idx(&rows, a), idx(&rows, bb)) else {
+            continue;
+        };
         let (sa, sb) = (n(r, "score_a"), n(r, "score_b"));
         let a_won = s(r, "winner") == Some(a);
         rows[ia].played += 1;
@@ -966,7 +1128,9 @@ pub fn standings(matches: &[Value], names: impl Fn(&str) -> String) -> Vec<Row> 
             .filter(|m| {
                 let r = &m["result"];
                 let (a, bb) = (s(m, "a").unwrap_or_default(), s(m, "b").unwrap_or_default());
-                s(r, "winner") == Some(p) && (a == p || bb == p) && group.iter().any(|g| g == if a == p { bb } else { a })
+                s(r, "winner") == Some(p)
+                    && (a == p || bb == p)
+                    && group.iter().any(|g| g == if a == p { bb } else { a })
             })
             .count()
     };
@@ -995,7 +1159,8 @@ pub fn standings(matches: &[Value], names: impl Fn(&str) -> String) -> Vec<Row> 
             bf.won == r.won
                 && bf.diff == r.diff
                 && bf.score_for == r.score_for
-                && head(&bf.participant, std::slice::from_ref(&r.participant)) == head(&r.participant, std::slice::from_ref(&bf.participant))
+                && head(&bf.participant, std::slice::from_ref(&r.participant))
+                    == head(&r.participant, std::slice::from_ref(&bf.participant))
         };
         ranked[k].rank = if level { ranked[k - 1].rank } else { k + 1 };
     }
@@ -1025,7 +1190,12 @@ pub struct FinalTable {
 }
 
 /// `finalStandings`
-pub fn final_standings(champion: Option<&str>, participants: &[Value], table: &[Value], names: impl Fn(&str) -> String) -> Vec<FinalTable> {
+pub fn final_standings(
+    champion: Option<&str>,
+    participants: &[Value],
+    table: &[Value],
+    names: impl Fn(&str) -> String,
+) -> Vec<FinalTable> {
     let tables: Vec<(usize, &Vec<Value>)> = table
         .iter()
         .enumerate()
@@ -1052,7 +1222,10 @@ pub fn final_standings(champion: Option<&str>, participants: &[Value], table: &[
     }
     let mut played: Vec<&Value> = participants
         .iter()
-        .filter(|p| Some(id(p)) != champion && !matches!(s(p, "status"), Some("Pending" | "Waitlisted" | "Withdrawn")))
+        .filter(|p| {
+            Some(id(p)) != champion
+                && !matches!(s(p, "status"), Some("Pending" | "Waitlisted" | "Withdrawn"))
+        })
         .collect();
     played.sort_by(|a, bb| {
         (s(a, "status") == Some("Disqualified"))
@@ -1080,12 +1253,17 @@ pub fn final_standings(champion: Option<&str>, participants: &[Value], table: &[
         won: None,
         lost: None,
     }));
-    if rows.is_empty() { vec![] } else { vec![FinalTable { group: None, rows }] }
+    if rows.is_empty() {
+        vec![]
+    } else {
+        vec![FinalTable { group: None, rows }]
+    }
 }
 
 /// A match given by a bye (`isBye` of the match list).
 pub fn is_bye(m: &Value) -> bool {
-    m.get("result").and_then(|r| s(r, "decided")) == Some("Bye") || (s(m, "status") == Some("Done") && !(s(m, "a").is_some() && s(m, "b").is_some()))
+    m.get("result").and_then(|r| s(r, "decided")) == Some("Bye")
+        || (s(m, "status") == Some("Done") && !(s(m, "a").is_some() && s(m, "b").is_some()))
 }
 
 /// `upsert`
@@ -1158,14 +1336,22 @@ pub fn game_pictures(state: &AppState, t: &Value, prefer_cover: bool) -> Vec<Str
     let r = t.get("game_ref");
     // (privacy lane) catalogue pictures live on other sites: https only, and
     // only through the media proxy (`proxyFile`)
-    let outside = |u: &str| u.starts_with("https://").then(|| crate::ui::avatar::proxy_file(state, u)).flatten();
+    let outside = |u: &str| {
+        u.starts_with("https://")
+            .then(|| crate::ui::avatar::proxy_file(state, u))
+            .flatten()
+    };
     let cover = r.and_then(|g| s(g, "cover")).and_then(outside);
     let icon = r.and_then(|g| s(g, "icon")).and_then(outside);
     let uploaded = t
         .get("game")
         .and_then(|g| g.get("icon"))
         .and_then(|f| crate::ui::home_kit::file_url_of(state, f, "icons"));
-    let list = if prefer_cover { [cover, icon, uploaded] } else { [icon, cover, uploaded] };
+    let list = if prefer_cover {
+        [cover, icon, uploaded]
+    } else {
+        [icon, cover, uploaded]
+    };
     list.into_iter()
         .flatten()
         .filter(|u| u.starts_with("https://") || u.starts_with("http://"))

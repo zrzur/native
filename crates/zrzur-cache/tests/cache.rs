@@ -569,7 +569,13 @@ fn big_snapshot(label: &str, open: impl Fn(&std::path::Path) -> Cache) {
 }
 
 fn sealed(dir: &std::path::Path, key: &[u8; 32]) -> Cache {
-    Cache::open_with(dir, ACCOUNT, Options::default(), Box::new(XChaCha::new(key))).unwrap()
+    Cache::open_with(
+        dir,
+        ACCOUNT,
+        Options::default(),
+        Box::new(XChaCha::new(key)),
+    )
+    .unwrap()
 }
 
 fn raw_bytes(path: &std::path::Path) -> Vec<u8> {
@@ -593,16 +599,32 @@ fn xchacha_round_trip_and_nothing_readable_on_disk() {
     msg.content = Some(secret.into());
     cache.replace_messages(&ch, &[msg.clone()]).unwrap();
     cache
-        .save_draft(&ch, &Draft { text: "half typed secret draft".into(), replies: vec![] })
+        .save_draft(
+            &ch,
+            &Draft {
+                text: "half typed secret draft".into(),
+                replies: vec![],
+            },
+        )
         .unwrap();
     cache
-        .outbox_put(&OutboxEntry { id: "n1".into(), channel: ch.clone(), payload: json!({"content": "queued secret outbox"}) })
+        .outbox_put(&OutboxEntry {
+            id: "n1".into(),
+            channel: ch.clone(),
+            payload: json!({"content": "queued secret outbox"}),
+        })
         .unwrap();
     let path = cache.path().to_owned();
     drop(cache);
 
     let bytes = raw_bytes(&path);
-    for needle in [secret, "half typed secret draft", "queued secret outbox", "Person number", "Text channels"] {
+    for needle in [
+        secret,
+        "half typed secret draft",
+        "queued secret outbox",
+        "Person number",
+        "Text channels",
+    ] {
         assert!(
             !bytes.windows(needle.len()).any(|w| w == needle.as_bytes()),
             "{needle:?} is readable in the file"
@@ -612,7 +634,10 @@ fn xchacha_round_trip_and_nothing_readable_on_disk() {
     let cache = sealed(dir.path(), &key);
     assert_eq!(cache.load_snapshot().unwrap().unwrap().snapshot, snapshot);
     assert_eq!(cache.load_messages(&ch, 10).unwrap(), vec![msg]);
-    assert_eq!(cache.load_draft(&ch).unwrap().unwrap().text, "half typed secret draft");
+    assert_eq!(
+        cache.load_draft(&ch).unwrap().unwrap().text,
+        "half typed secret draft"
+    );
     assert_eq!(cache.outbox_load().unwrap().len(), 1);
 }
 
@@ -631,7 +656,10 @@ fn plain_cache_is_wiped_when_encryption_starts() {
     let path = cache.path().to_owned();
     drop(cache);
     let bytes = raw_bytes(&path);
-    assert!(!bytes.windows(9).any(|w| w == b"plain-era"), "old plain rows are gone");
+    assert!(
+        !bytes.windows(9).any(|w| w == b"plain-era"),
+        "old plain rows are gone"
+    );
 }
 
 #[test]

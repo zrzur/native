@@ -41,7 +41,9 @@ mod tests {
     ];
 
     fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
-        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
         for e in entries.flatten() {
             let p = e.path();
             if p.is_dir() {
@@ -60,12 +62,18 @@ mod tests {
         files.sort();
         let mut out = Vec::new();
         for f in files {
-            let rel = f.strip_prefix(ui).unwrap_or(&f).to_string_lossy().replace('\\', "/");
+            let rel = f
+                .strip_prefix(ui)
+                .unwrap_or(&f)
+                .to_string_lossy()
+                .replace('\\', "/");
             // this file names the patterns
             if rel == "no_http.rs" {
                 continue;
             }
-            let Ok(text) = std::fs::read_to_string(&f) else { continue };
+            let Ok(text) = std::fs::read_to_string(&f) else {
+                continue;
+            };
             for (i, line) in text.lines().enumerate() {
                 let code = line.trim_start();
                 if code.starts_with("//") {
@@ -102,7 +110,10 @@ mod tests {
             .map(|d| d.flatten().map(|e| e.path()).collect())
             .unwrap_or_default();
         out.retain(|p| {
-            let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let name = p
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
             name.starts_with("zrzur-ui-") || name == "zrzur-design"
         });
         out.sort();
@@ -112,14 +123,21 @@ mod tests {
     #[test]
     fn ui_crates_hold_no_http() {
         let crates = ui_crates();
-        assert!(crates.iter().any(|c| c.ends_with("zrzur-ui-kit")), "the UI crates are found: {crates:?}");
+        assert!(
+            crates.iter().any(|c| c.ends_with("zrzur-ui-kit")),
+            "the UI crates are found: {crates:?}"
+        );
         let mut found_all = Vec::new();
         for c in &crates {
             let name = c.file_name().unwrap().to_string_lossy().into_owned();
             found_all.extend(found(&c.join("src"), &format!("crates/{name}/src")));
             // what a UI crate may build on: no HTTP crate, no API client
             let manifest = std::fs::read_to_string(c.join("Cargo.toml")).unwrap_or_default();
-            for line in manifest.lines().map(str::trim).filter(|l| !l.starts_with('#')) {
+            for line in manifest
+                .lines()
+                .map(str::trim)
+                .filter(|l| !l.starts_with('#'))
+            {
                 let dep = line.split(['=', ' ', '.']).next().unwrap_or("");
                 if ["reqwest", "hyper", "ureq", "isahc", "zrzur-core", "zrzur"].contains(&dep) {
                     found_all.push(format!("crates/{name}/Cargo.toml: depends on {dep}"));

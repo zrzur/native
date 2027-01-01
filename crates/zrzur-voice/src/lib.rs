@@ -20,10 +20,10 @@
 //! microphone test, and DeepFilterNet's model is loaded only when chosen.
 
 pub mod audio;
-pub mod colour;
 mod call;
 #[cfg(feature = "camera")]
 pub mod camera;
+pub mod colour;
 // (lane e2ee) end-to-end encrypted calls (0029)
 pub mod e2ee;
 #[cfg(windows)]
@@ -34,9 +34,9 @@ pub mod keys;
 pub mod loopback;
 // (fixU) rejoining a dropped call, and what a failed join says
 pub mod rejoin;
-pub mod session;
 #[cfg(feature = "screen")]
 pub mod screen;
+pub mod session;
 pub mod sound;
 pub mod stats;
 pub mod video;
@@ -47,7 +47,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub use audio::Shared;
-pub use call::{Bitrate, Call, CallEncryption, CallEvent, Person, Signal, encryption_of, screen_audio_key};
+pub use call::{
+    Bitrate, Call, CallEncryption, CallEvent, Person, Signal, encryption_of, screen_audio_key,
+};
 pub use colour::Matrix;
 pub use video::{Picture, VideoSource, Videos};
 
@@ -70,7 +72,12 @@ pub enum Suppression {
 }
 
 impl Suppression {
-    pub const ALL: [Suppression; 4] = [Suppression::Off, Suppression::Standard, Suppression::Rnnoise, Suppression::Deep];
+    pub const ALL: [Suppression; 4] = [
+        Suppression::Off,
+        Suppression::Standard,
+        Suppression::Rnnoise,
+        Suppression::Deep,
+    ];
 }
 
 /// The person's sound settings. Device names are cpal's; empty is the
@@ -247,7 +254,11 @@ impl Voice {
     /// The volumes changed for people, without the sounds of shared screens
     /// (those are turned off and on by watching)
     pub fn people_volumes(&self) -> std::collections::BTreeMap<&str, f32> {
-        self.volumes.iter().filter(|(id, v)| **v != 1. && !id.contains('#')).map(|(id, v)| (id.as_str(), *v)).collect()
+        self.volumes
+            .iter()
+            .filter(|(id, v)| **v != 1. && !id.contains('#'))
+            .map(|(id, v)| (id.as_str(), *v))
+            .collect()
     }
 
     pub fn volume(&self, user: &str) -> f32 {
@@ -256,7 +267,8 @@ impl Voice {
 
     /// New settings; devices are reopened only when they changed.
     pub fn set_settings(&mut self, settings: Settings) {
-        let devices = settings.input != self.settings.input || settings.output != self.settings.output;
+        let devices =
+            settings.input != self.settings.input || settings.output != self.settings.output;
         let processing = settings.suppression != self.settings.suppression
             || settings.echo_cancellation != self.settings.echo_cancellation
             || settings.auto_gain != self.settings.auto_gain;
@@ -275,7 +287,9 @@ impl Voice {
                 self.start_mic_test();
             }
         }
-        if self.settings.suppression == Suppression::Deep && (self.call.is_some() || self.test.is_some()) {
+        if self.settings.suppression == Suppression::Deep
+            && (self.call.is_some() || self.test.is_some())
+        {
             self.shared.load_deep();
         }
     }
@@ -288,7 +302,12 @@ impl Voice {
         }
         // the frames are not sent anywhere: the receiver is dropped
         let (tx, _rx) = tokio::sync::mpsc::channel(1);
-        self.test = Some(audio::start(self.shared.clone(), self.settings.input.clone(), self.settings.output.clone(), tx));
+        self.test = Some(audio::start(
+            self.shared.clone(),
+            self.settings.input.clone(),
+            self.settings.output.clone(),
+            tx,
+        ));
         self.sync_flags();
     }
 
@@ -311,18 +330,22 @@ impl Voice {
     fn apply_processing(&mut self) {
         let s = &self.settings;
         let webrtc_noise = matches!(s.suppression, Suppression::Standard | Suppression::Rnnoise);
-        self.shared.set_processing(s.echo_cancellation, webrtc_noise, s.auto_gain);
+        self.shared
+            .set_processing(s.echo_cancellation, webrtc_noise, s.auto_gain);
         self.sync_flags();
     }
 
     fn sync_flags(&mut self) {
         let s = &self.settings;
         self.shared.set_volumes(s.input_volume, s.output_volume);
-        self.shared.set_listening(s.even_voices, s.voices_over_streams);
+        self.shared
+            .set_listening(s.even_voices, s.voices_over_streams);
         let in_test = self.test.is_some() && self.call.is_none();
         let send = in_test || (!self.muted && !self.deafened && self.can_speak);
         self.shared.transmit.store(send, Ordering::Relaxed);
-        self.shared.deafened.store(self.deafened && !in_test, Ordering::Relaxed);
+        self.shared
+            .deafened
+            .store(self.deafened && !in_test, Ordering::Relaxed);
         let strong = matches!(s.suppression, Suppression::Rnnoise | Suppression::Deep);
         self.shared.rnnoise.store(strong, Ordering::Relaxed);
         self.shared.gate.store(strong, Ordering::Relaxed);
@@ -393,9 +416,9 @@ impl Joining {
         let answer = match self.given.take() {
             // (fixU) a move: the event's room and token (`voice.connect(channel,
             // { url, token })`), never an encrypted chat's call
-            Some((url, token)) => serde_json::from_value::<zrzur_core::models::CreateVoiceUserResponse>(
-                serde_json::json!({ "token": token, "url": url }),
-            )?,
+            Some((url, token)) => serde_json::from_value::<
+                zrzur_core::models::CreateVoiceUserResponse,
+            >(serde_json::json!({ "token": token, "url": url }))?,
             None => {
                 let data = zrzur_core::models::DataJoinCall {
                     node: self.node.clone(),
@@ -410,7 +433,10 @@ impl Joining {
                     Err(e)
                         if self.previous_session.is_some()
                             && !e.is_network()
-                            && !matches!(e.kind().as_deref(), Some("RateLimited" | "AlreadyConnected")) =>
+                            && !matches!(
+                                e.kind().as_deref(),
+                                Some("RateLimited" | "AlreadyConnected")
+                            ) =>
                     {
                         anyhow::bail!("VoiceRejoinRefused")
                     }
@@ -421,7 +447,9 @@ impl Joining {
         // (lane e2ee) an encrypted chat's call: never a plain call instead,
         // no key, no join
         let keys = if crate::e2ee::join_says_encrypted(&answer) {
-            let Some(source) = self.e2ee else { anyhow::bail!("E2eeCallNotReady") };
+            let Some(source) = self.e2ee else {
+                anyhow::bail!("E2eeCallNotReady")
+            };
             let first = source().await.map_err(|e| anyhow::anyhow!("{e}"))?;
             Some(crate::e2ee::CallKeys::new(first))
         } else if zrzur_core::known_encrypted::has(&self.channel) {
@@ -436,7 +464,10 @@ impl Joining {
         if !call_url_allowed(&answer.url) {
             anyhow::bail!("CallServerNotSecure");
         }
-        let _ = events.send(CallEvent::Answer { video: answer.video, screen_cap: answer.screen_quality });
+        let _ = events.send(CallEvent::Answer {
+            video: answer.video,
+            screen_cap: answer.screen_quality,
+        });
         let connecting = Call::connect(
             self.channel,
             me,
@@ -464,14 +495,27 @@ mod tests {
         let mut v = Voice::new(Settings::default());
         let flags = |v: &Voice| {
             let s = v.shared();
-            (s.rnnoise.load(Ordering::Relaxed), s.gate.load(Ordering::Relaxed), s.deep.load(Ordering::Relaxed))
+            (
+                s.rnnoise.load(Ordering::Relaxed),
+                s.gate.load(Ordering::Relaxed),
+                s.deep.load(Ordering::Relaxed),
+            )
         };
         assert_eq!(flags(&v), (false, false, false));
-        v.set_settings(Settings { suppression: Suppression::Rnnoise, ..Settings::default() });
+        v.set_settings(Settings {
+            suppression: Suppression::Rnnoise,
+            ..Settings::default()
+        });
         assert_eq!(flags(&v), (true, true, false));
-        v.set_settings(Settings { suppression: Suppression::Deep, ..Settings::default() });
+        v.set_settings(Settings {
+            suppression: Suppression::Deep,
+            ..Settings::default()
+        });
         assert_eq!(flags(&v), (true, true, true));
-        v.set_settings(Settings { suppression: Suppression::Off, ..Settings::default() });
+        v.set_settings(Settings {
+            suppression: Suppression::Off,
+            ..Settings::default()
+        });
         assert_eq!(flags(&v), (false, false, false));
     }
 

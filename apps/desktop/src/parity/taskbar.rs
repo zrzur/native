@@ -117,7 +117,11 @@ pub fn dev_badge(n: usize) {
 
 /// The badge's text: the count, "9+" past nine
 pub fn badge_text(n: usize) -> String {
-    if n > 9 { "9+".to_owned() } else { n.to_string() }
+    if n > 9 {
+        "9+".to_owned()
+    } else {
+        n.to_string()
+    }
 }
 
 /// (lane icons) The desktop app's badge (repos/desktop `src-tauri/src/badge.rs`):
@@ -184,10 +188,17 @@ pub fn badge_rgba(n: usize, side: u32) -> Vec<u8> {
             blend(&mut rgba, i, PINK, coverage(x, y, c, c, c - 1.0));
         }
     }
-    let glyphs: Vec<usize> = badge_text(n).chars().map(|ch| ch.to_digit(10).map(|d| d as usize).unwrap_or(10)).collect();
+    let glyphs: Vec<usize> = badge_text(n)
+        .chars()
+        .map(|ch| ch.to_digit(10).map(|d| d as usize).unwrap_or(10))
+        .collect();
     // as large as fits: one figure 7 rows tall in about 60 % of the circle
     let scale = ((size as f32 * 0.6) / 7.0).floor().max(1.0) as u32;
-    let scale = if glyphs.len() > 1 { (((size as f32 * 0.78) / 11.0).floor().max(1.0) as u32).min(scale) } else { scale };
+    let scale = if glyphs.len() > 1 {
+        (((size as f32 * 0.78) / 11.0).floor().max(1.0) as u32).min(scale)
+    } else {
+        scale
+    };
     let width = glyphs.len() as u32 * 5 * scale + (glyphs.len() as u32).saturating_sub(1) * scale;
     let left = size.saturating_sub(width).div_ceil(2);
     let top = size.saturating_sub(7 * scale).div_ceil(2);
@@ -221,8 +232,8 @@ mod imp {
     use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
     use windows::Win32::UI::Shell::{ITaskbarList3, TaskbarList};
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateIconFromResourceEx, DestroyIcon, FLASHW_TIMERNOFG, FLASHW_TRAY, FLASHWINFO, FlashWindowEx, GetForegroundWindow, HICON,
-        LR_DEFAULTCOLOR,
+        CreateIconFromResourceEx, DestroyIcon, FLASHW_TIMERNOFG, FLASHW_TRAY, FLASHWINFO,
+        FlashWindowEx, GetForegroundWindow, HICON, LR_DEFAULTCOLOR,
     };
     use windows::core::PCWSTR;
 
@@ -274,7 +285,9 @@ mod imp {
         // (lane icons) at the size the taskbar shows it (the small icon
         // size: drawn larger, Windows shrank the figures away)
         let side = unsafe {
-            windows::Win32::UI::WindowsAndMessaging::GetSystemMetrics(windows::Win32::UI::WindowsAndMessaging::SM_CXSMICON)
+            windows::Win32::UI::WindowsAndMessaging::GetSystemMetrics(
+                windows::Win32::UI::WindowsAndMessaging::SM_CXSMICON,
+            )
         }
         .clamp(16, 64) as u32;
         let rgba = super::badge_rgba(n, side);
@@ -283,7 +296,17 @@ mod imp {
             .write_image(&rgba, side, side, image::ExtendedColorType::Rgba8)
             .ok()?;
         // a PNG is a valid icon resource since Windows Vista
-        unsafe { CreateIconFromResourceEx(&png, true, 0x0003_0000, side as i32, side as i32, LR_DEFAULTCOLOR).ok() }
+        unsafe {
+            CreateIconFromResourceEx(
+                &png,
+                true,
+                0x0003_0000,
+                side as i32,
+                side as i32,
+                LR_DEFAULTCOLOR,
+            )
+            .ok()
+        }
     }
 
     use image::ImageEncoder as _;
@@ -292,7 +315,14 @@ mod imp {
         TASKBAR.with(|cell| {
             let mut slot = cell.borrow_mut();
             if slot.is_none() {
-                let list: Option<ITaskbarList3> = unsafe { CoCreateInstance(&TaskbarList, None::<&windows::core::IUnknown>, CLSCTX_INPROC_SERVER).ok() };
+                let list: Option<ITaskbarList3> = unsafe {
+                    CoCreateInstance(
+                        &TaskbarList,
+                        None::<&windows::core::IUnknown>,
+                        CLSCTX_INPROC_SERVER,
+                    )
+                    .ok()
+                };
                 let Some(list) = list else { return };
                 if unsafe { list.HrInit() }.is_err() {
                     return;
@@ -310,7 +340,13 @@ mod imp {
             return;
         }
         with_list(|list, _| {
-            let done = unsafe { if on { list.AddTab(hwnd(h)) } else { list.DeleteTab(hwnd(h)) } };
+            let done = unsafe {
+                if on {
+                    list.AddTab(hwnd(h))
+                } else {
+                    list.DeleteTab(hwnd(h))
+                }
+            };
             if let Err(e) = done {
                 log::warn!("taskbar button: {e}");
             }
@@ -323,8 +359,13 @@ mod imp {
         }
         with_list(|list, current| {
             let next = if n == 0 { None } else { icon(n) };
-            let label: Vec<u16> = super::badge_text(n).encode_utf16().chain(std::iter::once(0)).collect();
-            let shown = unsafe { list.SetOverlayIcon(hwnd(h), next.unwrap_or_default(), PCWSTR(label.as_ptr())) };
+            let label: Vec<u16> = super::badge_text(n)
+                .encode_utf16()
+                .chain(std::iter::once(0))
+                .collect();
+            let shown = unsafe {
+                list.SetOverlayIcon(hwnd(h), next.unwrap_or_default(), PCWSTR(label.as_ptr()))
+            };
             if shown.is_err() {
                 log::warn!("taskbar badge not set: {shown:?}");
             }
@@ -348,10 +389,19 @@ mod imp {
     pub fn button(_: isize, _: bool) {}
     pub fn badge(_: isize, n: usize) {
         let props = format!("{{'count': <int64 {n}>, 'count-visible': <{}>}}", n > 0);
-        let app = format!("application://{}.desktop", crate::platform::identity::APP_ID);
+        let app = format!(
+            "application://{}.desktop",
+            crate::platform::identity::APP_ID
+        );
         std::thread::spawn(move || {
             let _ = std::process::Command::new("gdbus")
-                .args(["emit", "--session", "--object-path", "/cc/zrzur/ZrzurNative", "--signal"])
+                .args([
+                    "emit",
+                    "--session",
+                    "--object-path",
+                    "/cc/zrzur/ZrzurNative",
+                    "--signal",
+                ])
                 .args(["com.canonical.Unity.LauncherEntry.Update", &app, &props])
                 .output();
         });

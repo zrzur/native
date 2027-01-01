@@ -22,14 +22,23 @@ const YOUTUBE_HOSTS: [&str; 9] = [
 
 /// The moment everybody is at, in the server's clock.
 pub fn moment(w: &WatchState, server_now: u64) -> u64 {
-    w.position_ms + if w.playing { server_now.saturating_sub(w.at) } else { 0 }
+    w.position_ms
+        + if w.playing {
+            server_now.saturating_sub(w.at)
+        } else {
+            0
+        }
 }
 
 /// `1:02:03`, `2:03`
 pub fn clock(ms: u64) -> String {
     let s = ms / 1000;
     let (h, m, s) = (s / 3600, s / 60 % 60, s % 60);
-    if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m}:{s:02}")
+    }
 }
 
 pub fn title(item: &WatchItem) -> String {
@@ -44,26 +53,48 @@ pub fn title(item: &WatchItem) -> String {
 
 /// A YouTube id, letter by letter: it becomes part of an address.
 fn plain_id(id: &str) -> bool {
-    id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    id.len() == 11
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 /// `<id>/<name>` on the file server and nothing else.
 fn plain_path(media: &str) -> bool {
-    let Some((id, name)) = media.split_once('/') else { return false };
+    let Some((id, name)) = media.split_once('/') else {
+        return false;
+    };
     !id.is_empty()
-        && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
         && !name.is_empty()
         && name != "."
         && name != ".."
-        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.~%!*'()+,;=:@&$".contains(&b))
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_.~%!*'()+,;=:@&$".contains(&b))
 }
 
 /// The state as the page gets it (`null`: nothing is on).
-pub fn for_page(w: &WatchState, server_now: u64, may_steer: bool, files: Option<&str>, language: &str, volume: f32) -> Value {
+pub fn for_page(
+    w: &WatchState,
+    server_now: u64,
+    may_steer: bool,
+    files: Option<&str>,
+    language: &str,
+    volume: f32,
+) -> Value {
     let on = w.current.as_ref().and_then(|c| {
         let address = match c.source {
             WatchSource::Youtube => plain_id(&c.media).then(|| c.media.clone())?,
-            WatchSource::File => plain_path(&c.media).then(|| format!("{}/attachments/{}", files.unwrap_or_default().trim_end_matches('/'), c.media))?,
+            WatchSource::File => plain_path(&c.media).then(|| {
+                format!(
+                    "{}/attachments/{}",
+                    files.unwrap_or_default().trim_end_matches('/'),
+                    c.media
+                )
+            })?,
         };
         Some(json!({
             "id": c.id, "youtube": c.source == WatchSource::Youtube, "address": address,
@@ -94,9 +125,18 @@ pub fn heard(raw: &str) -> Option<Said> {
         return None;
     }
     let v: Value = serde_json::from_str(raw).ok()?;
-    let id = || v["id"].as_str().filter(|s| !s.is_empty() && s.len() <= 64).map(str::to_owned);
+    let id = || {
+        v["id"]
+            .as_str()
+            .filter(|s| !s.is_empty() && s.len() <= 64)
+            .map(str::to_owned)
+    };
     // a day is the longest
-    let ms = |k: &str| v[k].as_f64().filter(|n| (0.0..=86_400.).contains(n)).map(|n| (n * 1000.) as u64);
+    let ms = |k: &str| {
+        v[k].as_f64()
+            .filter(|n| (0.0..=86_400.).contains(n))
+            .map(|n| (n * 1000.) as u64)
+    };
     Some(match v["t"].as_str()? {
         "ready" => Said::Ready,
         "length" => Said::Length(id()?, ms("s")?),
@@ -104,7 +144,9 @@ pub fn heard(raw: &str) -> Option<Said> {
         "pause" => Said::Pause(ms("s")?),
         "ended" => Said::Ended(id()?),
         "failed" => Said::Failed(id()?),
-        "drift" => Said::Drift((v["s"].as_f64().filter(|n| n.is_finite())?.clamp(-1e5, 1e5) * 1000.) as i64),
+        "drift" => Said::Drift(
+            (v["s"].as_f64().filter(|n| n.is_finite())?.clamp(-1e5, 1e5) * 1000.) as i64,
+        ),
         _ => return None,
     })
 }
@@ -118,7 +160,11 @@ fn random() -> u64 {
 /// A plain name: it goes into the engine's start line and into rules of the
 /// page, where a comma, a quote or a semicolon would mean something else.
 pub fn plain_host(host: &str) -> bool {
-    !host.is_empty() && host.len() <= 253 && host.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.')
+    !host.is_empty()
+        && host.len() <= 253
+        && host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.')
 }
 
 /// The host as the engine itself reads the address; empty when there is
@@ -135,8 +181,13 @@ pub fn host_of(address: &str) -> String {
 pub fn page(files: Option<&str>) -> (String, String, Vec<String>) {
     let nonce = format!("{:016x}{:016x}", random(), random());
     // the file server's origin only, for the rules
-    let files = files.and_then(|f| url::Url::parse(f).ok()).filter(|u| matches!(u.scheme(), "https" | "http") && !host_of(u.as_str()).is_empty());
-    let origin = files.as_ref().map(|u| u.origin().ascii_serialization()).unwrap_or_else(|| "'none'".into());
+    let files = files
+        .and_then(|f| url::Url::parse(f).ok())
+        .filter(|u| matches!(u.scheme(), "https" | "http") && !host_of(u.as_str()).is_empty());
+    let origin = files
+        .as_ref()
+        .map(|u| u.origin().ascii_serialization())
+        .unwrap_or_else(|| "'none'".into());
     let csp = format!(
         "default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; frame-src {YOUTUBE}; media-src {origin}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     );
@@ -146,7 +197,11 @@ pub fn page(files: Option<&str>) -> (String, String, Vec<String>) {
          <body><script nonce=\"{nonce}\">{}</script></body></html>",
         include_str!("watch.js")
     );
-    let hosts = YOUTUBE_HOSTS.iter().map(|h| (*h).to_owned()).chain(files.and_then(|u| u.host_str().map(str::to_owned))).collect();
+    let hosts = YOUTUBE_HOSTS
+        .iter()
+        .map(|h| (*h).to_owned())
+        .chain(files.and_then(|u| u.host_str().map(str::to_owned)))
+        .collect();
     (html, csp, hosts)
 }
 
@@ -155,8 +210,20 @@ mod tests {
     use super::*;
 
     fn state(source: WatchSource, media: &str) -> WatchState {
-        let item = WatchItem { id: "i".into(), source, media: media.into(), title: None, added_by: String::new() };
-        WatchState { current: Some(item), playing: true, position_ms: 5000, at: 1000, ..Default::default() }
+        let item = WatchItem {
+            id: "i".into(),
+            source,
+            media: media.into(),
+            title: None,
+            added_by: String::new(),
+        };
+        WatchState {
+            current: Some(item),
+            playing: true,
+            position_ms: 5000,
+            at: 1000,
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -166,14 +233,40 @@ mod tests {
         assert_eq!(moment(&w, 500), 5000, "a clock that runs behind");
         w.playing = false;
         assert_eq!(moment(&w, 99999), 5000);
-        assert_eq!((clock(0), clock(123_000), clock(3_723_999)), ("0:00".into(), "2:03".into(), "1:02:03".into()));
+        assert_eq!(
+            (clock(0), clock(123_000), clock(3_723_999)),
+            ("0:00".into(), "2:03".into(), "1:02:03".into())
+        );
     }
 
     #[test]
     fn addresses_are_made_here() {
-        let on = |s, m: &str| for_page(&state(s, m), 1000, true, Some("https://files.example/"), "ar", 1.)["on"].clone();
-        assert_eq!(on(WatchSource::File, "AbC/my%20film.mp4")["address"], "https://files.example/attachments/AbC/my%20film.mp4");
-        for bad in ["../x", "a/../b", "a/..", "a", "a/b/c", "a/b?c", "a/\"b", "//evil.example/x", "a/"] {
+        let on = |s, m: &str| {
+            for_page(
+                &state(s, m),
+                1000,
+                true,
+                Some("https://files.example/"),
+                "ar",
+                1.,
+            )["on"]
+                .clone()
+        };
+        assert_eq!(
+            on(WatchSource::File, "AbC/my%20film.mp4")["address"],
+            "https://files.example/attachments/AbC/my%20film.mp4"
+        );
+        for bad in [
+            "../x",
+            "a/../b",
+            "a/..",
+            "a",
+            "a/b/c",
+            "a/b?c",
+            "a/\"b",
+            "//evil.example/x",
+            "a/",
+        ] {
             assert!(on(WatchSource::File, bad).is_null(), "{bad}");
         }
         for bad in ["dQw4w9WgXc", "dQw4w9WgXcQ&x=1", "dQw4w9WgX\"Q"] {
@@ -184,8 +277,19 @@ mod tests {
     #[test]
     fn the_page_says_only_this() {
         assert_eq!(heard(r#"{"t":"pause","s":4.5}"#), Some(Said::Pause(4500)));
-        assert_eq!(heard(r#"{"t":"ended","id":"i"}"#), Some(Said::Ended("i".into())));
-        for bad in ["", "[]", r#"{"t":"pause"}"#, r#"{"t":"pause","s":-1}"#, r#"{"t":"pause","s":1e9}"#, r#"{"t":"ended","id":""}"#, r#"{"t":"open"}"#] {
+        assert_eq!(
+            heard(r#"{"t":"ended","id":"i"}"#),
+            Some(Said::Ended("i".into()))
+        );
+        for bad in [
+            "",
+            "[]",
+            r#"{"t":"pause"}"#,
+            r#"{"t":"pause","s":-1}"#,
+            r#"{"t":"pause","s":1e9}"#,
+            r#"{"t":"ended","id":""}"#,
+            r#"{"t":"open"}"#,
+        ] {
             assert_eq!(heard(bad), None, "{bad}");
         }
     }
@@ -193,9 +297,16 @@ mod tests {
     #[test]
     fn the_rules_name_two_places() {
         let (html, csp, hosts) = page(Some("http://localhost:14704/x"));
-        assert!(csp.contains("media-src http://localhost:14704;") && csp.contains("frame-src https://www.youtube-nocookie.com;"));
+        assert!(
+            csp.contains("media-src http://localhost:14704;")
+                && csp.contains("frame-src https://www.youtube-nocookie.com;")
+        );
         assert!(hosts.contains(&"localhost".to_owned()) && !html.contains("{nonce}"));
         assert!(page(None).1.contains("media-src 'none'"));
-        assert!(page(Some("https://x.example; script-src *")).1.contains("media-src 'none'"));
+        assert!(
+            page(Some("https://x.example; script-src *"))
+                .1
+                .contains("media-src 'none'")
+        );
     }
 }

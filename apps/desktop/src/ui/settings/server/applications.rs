@@ -311,7 +311,8 @@ impl Render for ApplicationsPage {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = colors(cx);
         // `LimitHint` under the forms (`formLimit()`), its lock to Wings
-        let forms_hint = super::wings_limit_hint(&self.state, &self.server, "application_forms", false, cx);
+        let forms_hint =
+            super::wings_limit_hint(&self.state, &self.server, "application_forms", false, cx);
         let s = self.state.read(cx);
         let needs = missing(s, &self.server, Need::ManageServer);
         let can = have(s, &self.server, bits::MANAGE_SERVER);

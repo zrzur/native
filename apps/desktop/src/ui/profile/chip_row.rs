@@ -4,7 +4,10 @@
 
 use std::rc::Rc;
 
-use gpui::{App, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div, px};
+use gpui::{
+    App, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, px,
+};
 
 /// `GAP`
 pub const GAP: f32 = 8.;
@@ -41,8 +44,20 @@ pub fn fits(widths: &[f32], room: f32) -> Option<usize> {
 pub fn text_width(window: &Window, text: &str, weight: FontWeight) -> f32 {
     let mut font = window.text_style().font();
     font.weight = weight;
-    let run = gpui::TextRun { len: text.len(), font, color: gpui::black(), background_color: None, underline: None, strikethrough: None };
-    let line = window.text_system().shape_line(SharedString::from(text.replace('\n', " ")), px(12.), &[run], None);
+    let run = gpui::TextRun {
+        len: text.len(),
+        font,
+        color: gpui::black(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let line = window.text_system().shape_line(
+        SharedString::from(text.replace('\n', " ")),
+        px(12.),
+        &[run],
+        None,
+    );
     f32::from(line.width)
 }
 
@@ -53,7 +68,10 @@ pub fn more(id: &'static str, hidden: usize, on_more: Rc<dyn Fn(&mut App)>) -> g
         .cursor_pointer()
         .hover(|d| d.bg(super::tone::nav_hover()))
         .on_click(move |_, _, cx| on_more(cx))
-        .child(div().child(crate::ui::dir_text::says_line(crate::ui::tf("+{0} more", &[zrzur_i18n::Arg::Int(hidden as i64)]))))
+        .child(div().child(crate::ui::dir_text::says_line(crate::ui::tf(
+            "+{0} more",
+            &[zrzur_i18n::Arg::Int(hidden as i64)],
+        ))))
         .into_any_element()
 }
 

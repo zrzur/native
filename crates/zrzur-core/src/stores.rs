@@ -23,10 +23,11 @@ use zrzur_logic::state::account_settings::AccountTarget;
 use zrzur_logic::state::store::{Disk, StoreKind, WriteQueue, hydrate, to_value};
 use zrzur_logic::state::sync::{Sync, SyncStore, SyncTarget};
 use zrzur_logic::state::{
-    calendar::Calendar, collectibles::Collectibles, draft::Draft, experiments::Experiments, keybinds::Keybinds,
-    layout::Layout, link_safety::LinkSafety, lobby_steps::LobbySteps, locale::Locale, motion::Motion,
-    notification_options::NotificationOptions, ordering::Ordering, pins::Pins, release_notes::ReleaseNotes,
-    server_folders::ServerFolders, settings::Settings, sounds::Sounds, tabs::Tabs, theme::Theme,
+    calendar::Calendar, collectibles::Collectibles, draft::Draft, experiments::Experiments,
+    keybinds::Keybinds, layout::Layout, link_safety::LinkSafety, lobby_steps::LobbySteps,
+    locale::Locale, motion::Motion, notification_options::NotificationOptions, ordering::Ordering,
+    pins::Pins, release_notes::ReleaseNotes, server_folders::ServerFolders, settings::Settings,
+    sounds::Sounds, tabs::Tabs, theme::Theme,
 };
 
 /// Stores holding what the person writes (drafts and unsent messages):
@@ -103,7 +104,10 @@ macro_rules! with_store {
 }
 
 fn now_ms() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 impl Stores {
@@ -312,8 +316,16 @@ static STORES: OnceLock<Mutex<Stores>> = OnceLock::new();
 /// The app's stores (one set per device, like the web's per browser;
 /// `accountSettings` swaps the synced part when switching accounts),
 /// loaded on first use from `<paths.data_dir()>/state`.
-pub fn global_or_init(paths: &dyn crate::platform::Paths, languages: impl FnOnce() -> Vec<String>) -> &'static Mutex<Stores> {
-    STORES.get_or_init(|| Mutex::new(Stores::load(Disk::new(paths.data_dir().join("state")), &languages())))
+pub fn global_or_init(
+    paths: &dyn crate::platform::Paths,
+    languages: impl FnOnce() -> Vec<String>,
+) -> &'static Mutex<Stores> {
+    STORES.get_or_init(|| {
+        Mutex::new(Stores::load(
+            Disk::new(paths.data_dir().join("state")),
+            &languages(),
+        ))
+    })
 }
 
 /// The stores, if the app loaded them ([`global_or_init`]).
@@ -323,7 +335,10 @@ pub fn global() -> Option<&'static Mutex<Stores>> {
 
 /// `SyncWorker`, REMOTE->LOCAL on connect: fetch every synced key.
 pub async fn initial_sync(stores: &Mutex<Stores>, api: &crate::Api) {
-    match api.fetch_settings(zrzur_logic::state::store::SYNCED_KEYS).await {
+    match api
+        .fetch_settings(zrzur_logic::state::store::SYNCED_KEYS)
+        .await
+    {
         Ok(response) => {
             let response = serde_json::to_value(response).unwrap_or(Value::Null);
             stores.lock().initial_sync(&response);
@@ -355,7 +370,12 @@ mod tests {
         // a synced store changed: written to disk now, and waiting to sync
         s.update("pins", |_| ());
         s.flush_all();
-        assert!(dir.join("pins.json").exists() || std::fs::read_dir(&dir).map(|d| d.count() > 0).unwrap_or(false));
+        assert!(
+            dir.join("pins.json").exists()
+                || std::fs::read_dir(&dir)
+                    .map(|d| d.count() > 0)
+                    .unwrap_or(false)
+        );
         assert!(s.take_sync_payload().is_some());
         // an unsynced store does not go up
         s.update("draft", |_| ());
@@ -366,7 +386,8 @@ mod tests {
     #[test]
     fn drafts_never_in_a_plain_file() {
         use std::sync::Arc;
-        let dir = std::env::temp_dir().join(format!("zrzur-core-stores-private-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("zrzur-core-stores-private-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         // an older version left a plain draft file
         let disk = Disk::new(dir.clone());
@@ -388,7 +409,12 @@ mod tests {
             |_| None,
         );
         assert!(!dir.join("draft.json").exists());
-        assert!(saved.lock().as_ref().is_some_and(|v| v.to_string().contains("hello")));
+        assert!(
+            saved
+                .lock()
+                .as_ref()
+                .is_some_and(|v| v.to_string().contains("hello"))
+        );
         s.update("draft", |_| ());
         s.flush_all();
         assert!(!dir.join("draft.json").exists());

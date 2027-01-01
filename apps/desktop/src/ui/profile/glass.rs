@@ -17,8 +17,8 @@
 //!   profile's inks ([`float_look`]).
 
 use gpui::{
-    App, BoxShadow, Hsla, IntoElement, ParentElement, Styled, Window, div, linear_color_stop, linear_gradient, point,
-    prelude::FluentBuilder, px,
+    App, BoxShadow, Hsla, IntoElement, ParentElement, Styled, Window, div, linear_color_stop,
+    linear_gradient, point, prelude::FluentBuilder, px,
 };
 use gpui::{InteractiveElement, StatefulInteractiveElement};
 use gpui_component::h_flex;
@@ -32,12 +32,24 @@ pub fn hairline(line: Hsla) -> gpui::Div {
         .w_full()
         .h(px(1.))
         .flex_none()
-        .child(div().flex_1().h_full().bg(linear_gradient(90., linear_color_stop(clear, 0.), linear_color_stop(line, 0.6))))
-        .child(div().flex_1().h_full().bg(linear_gradient(90., linear_color_stop(line, 0.4), linear_color_stop(clear, 1.))))
+        .child(div().flex_1().h_full().bg(linear_gradient(
+            90.,
+            linear_color_stop(clear, 0.),
+            linear_color_stop(line, 0.6),
+        )))
+        .child(div().flex_1().h_full().bg(linear_gradient(
+            90.,
+            linear_color_stop(line, 0.4),
+            linear_color_stop(clear, 1.),
+        )))
 }
 
 /// `cornerButton`: white on the web's dark glass, a rounded square
-pub fn corner_button(id: &'static str, icon: &'static str, tip: String) -> gpui::Stateful<gpui::Div> {
+pub fn corner_button(
+    id: &'static str,
+    icon: &'static str,
+    tip: String,
+) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .size(px(32.))
@@ -63,7 +75,9 @@ pub const BUBBLE: f32 = 0.56;
 
 /// The status's dark glass: black [`BUBBLE`] see-through, a 1 px white 18 % edge
 fn dark_glass(d: gpui::Div) -> gpui::Div {
-    d.border_1().border_color(gpui::white().opacity(0.18)).bg(gpui::black().opacity(BUBBLE))
+    d.border_1()
+        .border_color(gpui::white().opacity(0.18))
+        .bg(gpui::black().opacity(BUBBLE))
 }
 
 /// `Bubble`: the custom status across the banner's edge, as wide as its
@@ -74,7 +88,9 @@ fn dark_glass(d: gpui::Div) -> gpui::Div {
 /// as if the person is thinking the words. `under` is kept for the callers.
 pub fn status_bubble(text: String, under: Option<Hsla>, rtl: bool) -> gpui::Div {
     let _ = under;
-    let dot = |size: f32, lift: f32| dark_glass(div().flex_none().size(px(size)).rounded_full().mb(px(lift)));
+    let dot = |size: f32, lift: f32| {
+        dark_glass(div().flex_none().size(px(size)).rounded_full().mb(px(lift)))
+    };
     // hrow: the first child sits at the start, next to the picture
     crate::ui::kit::hrow()
         .flex_none()
@@ -152,8 +168,20 @@ pub fn float_sheet(look: FloatLook, radius: f32) -> gpui::Div {
         .bg(look.fill)
         .text_color(look.ink)
         .shadow(vec![
-            BoxShadow { color: gpui::white().opacity(0.06), offset: point(px(0.), px(1.)), blur_radius: px(0.), spread_radius: px(0.), inset: true },
-            BoxShadow { color: gpui::black().opacity(0.45), offset: point(px(0.), px(12.)), blur_radius: px(14.), spread_radius: px(-8.), inset: false },
+            BoxShadow {
+                color: gpui::white().opacity(0.06),
+                offset: point(px(0.), px(1.)),
+                blur_radius: px(0.),
+                spread_radius: px(0.),
+                inset: true,
+            },
+            BoxShadow {
+                color: gpui::black().opacity(0.45),
+                offset: point(px(0.), px(12.)),
+                blur_radius: px(14.),
+                spread_radius: px(-8.),
+                inset: false,
+            },
         ])
 }
 
@@ -198,20 +226,32 @@ impl gpui::Render for GlassTip {
                 .anchor(gpui::Anchor::BottomCenter)
                 .offset(point(px(0.), px(-crate::ui::kit::tooltip::TIP_GAP)))
                 .snap_to_window_with_margin(px(8.))
-                .child(crate::ui::kit::motion::enter(card, ("glass-tip", self.serial), crate::ui::kit::motion::MotionArea::Tooltips, cx)),
+                .child(crate::ui::kit::motion::enter(
+                    card,
+                    ("glass-tip", self.serial),
+                    crate::ui::kit::motion::MotionArea::Tooltips,
+                    cx,
+                )),
         )
     }
 }
 
 /// `.tooltip(..)` inside a profile: in its tinted glass; elsewhere the kit's.
-pub fn tooltip(text: impl Into<gpui::SharedString>) -> impl Fn(&mut Window, &mut App) -> gpui::AnyView + 'static {
+pub fn tooltip(
+    text: impl Into<gpui::SharedString>,
+) -> impl Fn(&mut Window, &mut App) -> gpui::AnyView + 'static {
     let text: gpui::SharedString = text.into();
     let look = float_look();
     let kit = crate::ui::kit::tooltip::tooltip(text.clone());
     move |window, cx| match look {
         Some(look) => {
             let serial = TIP_SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            gpui::AppContext::new(cx, |_| GlassTip { text: text.clone(), look, serial }).into()
+            gpui::AppContext::new(cx, |_| GlassTip {
+                text: text.clone(),
+                look,
+                serial,
+            })
+            .into()
         }
         None => kit(window, cx),
     }

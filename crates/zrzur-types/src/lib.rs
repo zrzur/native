@@ -9,11 +9,11 @@
 mod client_message;
 pub mod discord_move;
 pub mod embed_progress;
-pub mod role_name_style;
-pub mod thread_extra;
-pub mod room_app;
-pub mod room_activity;
 mod events;
+pub mod role_name_style;
+pub mod room_activity;
+pub mod room_app;
+pub mod thread_extra;
 
 pub use client_message::ClientMessage;
 pub use events::*;
@@ -56,7 +56,10 @@ pub fn parse_frame(text: &str) -> Result<(EventV1, Option<u64>), FrameError> {
     }
     match serde_json::from_value::<EventV1>(value) {
         Ok(event) => Ok((event, seq)),
-        Err(e) => Err(FrameError::Unknown { kind, error: e.to_string() }),
+        Err(e) => Err(FrameError::Unknown {
+            kind,
+            error: e.to_string(),
+        }),
     }
 }
 
@@ -100,7 +103,11 @@ mod tests {
 
     #[test]
     fn client_messages_serialise_like_the_server_expects() {
-        let m = ClientMessage::Authenticate { token: "t".into(), intents: None, resumable: true };
+        let m = ClientMessage::Authenticate {
+            token: "t".into(),
+            intents: None,
+            resumable: true,
+        };
         let v: serde_json::Value = serde_json::to_value(&m).unwrap();
         assert_eq!(v["type"], "Authenticate");
         assert_eq!(v["resumable"], true);

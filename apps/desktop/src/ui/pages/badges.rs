@@ -9,8 +9,9 @@ use std::sync::Arc;
 
 use chrono::TimeZone;
 use gpui::{
-    AnyElement, Context, Entity, FontWeight, Image, ImageFormat, InteractiveElement, IntoElement, ParentElement, Render,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, img, prelude::FluentBuilder, px,
+    AnyElement, Context, Entity, FontWeight, Image, ImageFormat, InteractiveElement, IntoElement,
+    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div, img,
+    prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 use zrzur_i18n::t;
@@ -28,7 +29,11 @@ pub struct BadgeGuide {
 
 impl BadgeGuide {
     pub fn new(state: Entity<AppState>, _window: &mut Window, _cx: &mut Context<Self>) -> Self {
-        Self { state, open: None, art: HashMap::new() }
+        Self {
+            state,
+            open: None,
+            art: HashMap::new(),
+        }
     }
 
     pub fn open_badge(&mut self, badge: Option<String>, cx: &mut Context<Self>) {
@@ -55,7 +60,11 @@ impl BadgeGuide {
 
 /// The badge's shared texts: (name, description, earn, how).
 fn text(id: &str) -> (&'static str, &'static str, &'static str, &'static str) {
-    TEXTS.iter().find(|r| r.0 == id).map(|r| (r.1, r.2, r.3, r.4)).unwrap_or(("", "", "", "none"))
+    TEXTS
+        .iter()
+        .find(|r| r.0 == id)
+        .map(|r| (r.1, r.2, r.3, r.4))
+        .unwrap_or(("", "", "", "none"))
 }
 
 fn how_label(how: &str) -> String {
@@ -70,12 +79,23 @@ fn how_label(how: &str) -> String {
 
 /// A `disc` list: bullets and lines, the bullet 20 px in from the start.
 fn bullets(lines: Vec<String>, size: f32, line: f32, gap: f32, color: gpui::Hsla) -> gpui::Div {
-    let mut col = v_flex().gap(px(gap)).text_size(px(size)).line_height(px(line)).text_color(color);
+    let mut col = v_flex()
+        .gap(px(gap))
+        .text_size(px(size))
+        .line_height(px(line))
+        .text_color(color);
     for l in lines {
         col = col.child(
             hrow()
                 .items_start()
-                .child(div().w(px(20.)).flex_none().flex().justify_center().child("•"))
+                .child(
+                    div()
+                        .w(px(20.))
+                        .flex_none()
+                        .flex()
+                        .justify_center()
+                        .child("•"),
+                )
                 .child(start(div().flex_1().min_w_0()).child(crate::ui::dir_text::says(l))),
         );
     }
@@ -84,13 +104,19 @@ fn bullets(lines: Vec<String>, size: f32, line: f32, gap: f32, color: gpui::Hsla
 
 /// `--z-box-*`: radius 16, the card border and background.
 fn boxed() -> gpui::Div {
-    v_flex().bg(tok::box_bg()).border_1().border_color(tok::card_border()).rounded(px(crate::ui::kit::shape::card()))
+    v_flex()
+        .bg(tok::box_bg())
+        .border_1()
+        .border_color(tok::card_border())
+        .rounded(px(crate::ui::kit::shape::card()))
 }
 
 /// `Intl.DateTimeFormat(locale, { dateStyle: "long" })`.
 fn long_date(y: i32, m: u32, d: u32) -> String {
     use chrono::Locale as C;
-    let Some(date) = chrono::Utc.with_ymd_and_hms(y, m, d, 0, 0, 0).single() else { return String::new() };
+    let Some(date) = chrono::Utc.with_ymd_and_hms(y, m, d, 0, 0, 0).single() else {
+        return String::new();
+    };
     let (pattern, locale) = match zrzur_i18n::locale().code() {
         "ar" => ("%-d %B %Y", C::ar_SA),
         "de" => ("%-d. %B %Y", C::de_DE),
@@ -107,18 +133,31 @@ impl Render for BadgeGuide {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         let ar = zrzur_i18n::locale().code() == "ar";
 
-        let section_title =
-            |s: String| start(div()).text_size(px(20.)).line_height(px(28.)).font_weight(FontWeight::SEMIBOLD).child(s);
+        let section_title = |s: String| {
+            start(div())
+                .text_size(px(20.))
+                .line_height(px(28.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(s)
+        };
 
         let head = v_flex()
             .gap(px(8.))
-            .child(start(div()).text_size(px(28.)).line_height(px(36.)).font_weight(FontWeight::BOLD).child(t("Zrzur badges").into_owned()))
+            .child(
+                start(div())
+                    .text_size(px(28.))
+                    .line_height(px(36.))
+                    .font_weight(FontWeight::BOLD)
+                    .child(t("Zrzur badges").into_owned()),
+            )
             .child(
                 start(div())
                     .text_size(px(16.))
                     .line_height(px(24.))
                     .text_color(tok::fg_secondary())
-                    .child(crate::ui::dir_text::says(t("What each badge means and how it is earned."))),
+                    .child(crate::ui::dir_text::says(t(
+                        "What each badge means and how it is earned.",
+                    ))),
             );
 
         let rules = boxed()
@@ -132,14 +171,26 @@ impl Render for BadgeGuide {
                 ),
             );
 
-        let mut column =
-            v_flex().w_full().max_w(px(880.)).mx_auto().pt(px(40.)).px(px(32.)).pb(px(64.)).gap(px(32.)).child(head).child(rules);
+        let mut column = v_flex()
+            .w_full()
+            .max_w(px(880.))
+            .mx_auto()
+            .pt(px(40.))
+            .px(px(32.))
+            .pb(px(64.))
+            .gap(px(32.))
+            .child(head)
+            .child(rules);
 
         for (sid, title, entries) in SECTIONS {
             let mut list = v_flex().gap(px(12.));
             for (badge, own_name, details) in entries.iter() {
                 let (name, description, earn, how) = text(badge);
-                let name = if own_name.is_empty() { t(name).into_owned() } else { t(own_name).into_owned() };
+                let name = if own_name.is_empty() {
+                    t(name).into_owned()
+                } else {
+                    t(own_name).into_owned()
+                };
                 let mut lines = vec![];
                 if !earn.is_empty() {
                     lines.push(t(earn).into_owned());
@@ -185,9 +236,20 @@ impl Render for BadgeGuide {
                             ),
                     )
                     .when(!description.is_empty(), |d| {
-                        d.child(start(div()).text_size(px(15.)).line_height(px(if ar { 28. } else { 24. })).child(crate::ui::dir_text::says(t(description))))
+                        d.child(
+                            start(div())
+                                .text_size(px(15.))
+                                .line_height(px(if ar { 28. } else { 24. }))
+                                .child(crate::ui::dir_text::says(t(description))),
+                        )
                     })
-                    .child(bullets(lines, 14., if ar { 26. } else { 20. }, 4., tok::fg_secondary()));
+                    .child(bullets(
+                        lines,
+                        14.,
+                        if ar { 26. } else { 20. },
+                        4.,
+                        tok::fg_secondary(),
+                    ));
                 let highlighted = self.open.as_deref() == Some(*badge);
                 let mark = self.mark(badge);
                 list = list.child(
@@ -200,7 +262,15 @@ impl Render for BadgeGuide {
                         .py(px(20.))
                         .px(px(24.))
                         .when(highlighted, |d| d.border_color(tok::accent()))
-                        .child(div().size(px(48.)).flex_none().flex().items_center().justify_center().child(mark))
+                        .child(
+                            div()
+                                .size(px(48.))
+                                .flex_none()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(mark),
+                        )
                         .child(body),
                 );
             }
@@ -219,14 +289,28 @@ impl Render for BadgeGuide {
                 .text_size(px(13.))
                 .line_height(px(20.))
                 .text_color(tok::fg_secondary())
-                .child(start(div()).child(crate::ui::dir_text::says(t("Retired badges are not listed here; people who have one keep it."))))
-                .child(start(div()).child(crate::ui::dir_text::says_line(crate::ui::tf("Criteria last changed on {0}.", &[crate::ui::arg(long_date(2026, 11, 24))])))),
+                .child(start(div()).child(crate::ui::dir_text::says(t(
+                    "Retired badges are not listed here; people who have one keep it.",
+                ))))
+                .child(
+                    start(div()).child(crate::ui::dir_text::says_line(crate::ui::tf(
+                        "Criteria last changed on {0}.",
+                        &[crate::ui::arg(long_date(2026, 11, 24))],
+                    ))),
+                ),
         );
 
         v_flex()
             .size_full()
             .bg(super::super::frame::tok::bg_frame())
             .text_color(tok::fg_primary())
-            .child(div().id("badge-guide-scroll").flex_1().min_h_0().overflow_y_scroll().child(column))
+            .child(
+                div()
+                    .id("badge-guide-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .child(column),
+            )
     }
 }

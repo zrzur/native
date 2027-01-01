@@ -22,13 +22,19 @@ use crate::state::{AppState, DevCommand, Route};
 mod bot_token;
 
 pub fn start(state: Entity<AppState>, cx: &mut App) {
-    let Ok(path) = std::env::var("ZRZUR_DEV_COMMANDS") else { return };
+    let Ok(path) = std::env::var("ZRZUR_DEV_COMMANDS") else {
+        return;
+    };
     let path = PathBuf::from(path);
     log::warn!("dev commands enabled from {}", path.display());
     cx.spawn(async move |cx: &mut AsyncApp| {
         loop {
-            cx.background_executor().timer(Duration::from_millis(300)).await;
-            let Ok(text) = std::fs::read_to_string(&path) else { continue };
+            cx.background_executor()
+                .timer(Duration::from_millis(300))
+                .await;
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
             if text.trim().is_empty() {
                 continue;
             }
@@ -92,7 +98,12 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                 // (the open one when none is given)
                 #[cfg(windows)]
                 if cmd == "toast-test" {
-                    let channel = if rest.is_empty() { cx.update(|cx| state.read(cx).current_channel()).unwrap_or_default() } else { rest };
+                    let channel = if rest.is_empty() {
+                        cx.update(|cx| state.read(cx).current_channel())
+                            .unwrap_or_default()
+                    } else {
+                        rest
+                    };
                     log::warn!("dev toast-test: {channel}");
                     crate::parity::toast::show_test(&channel);
                     continue;
@@ -102,9 +113,21 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                 // its buttons do nothing
                 #[cfg(windows)]
                 if cmd == "call-toast-test" {
-                    let channel = if rest.is_empty() { cx.update(|cx| state.read(cx).current_channel()).unwrap_or_default() } else { rest };
-                    let title = cx.update(|cx| state.read(cx).store.me().map(|u| u.username.clone())).unwrap_or_default();
-                    crate::parity::toast::show_call(&channel, title, zrzur_i18n::t("is calling you").into_owned(), None);
+                    let channel = if rest.is_empty() {
+                        cx.update(|cx| state.read(cx).current_channel())
+                            .unwrap_or_default()
+                    } else {
+                        rest
+                    };
+                    let title = cx
+                        .update(|cx| state.read(cx).store.me().map(|u| u.username.clone()))
+                        .unwrap_or_default();
+                    crate::parity::toast::show_call(
+                        &channel,
+                        title,
+                        zrzur_i18n::t("is calling you").into_owned(),
+                        None,
+                    );
                     continue;
                 }
                 if cmd == "overlay" {
@@ -116,7 +139,10 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                 // server); a message id that is not loaded shows the gone line
                 if cmd == "reminder-due" {
                     let mut words = rest.split_whitespace();
-                    let (channel, message) = (words.next().unwrap_or_default().to_owned(), words.next().unwrap_or_default().to_owned());
+                    let (channel, message) = (
+                        words.next().unwrap_or_default().to_owned(),
+                        words.next().unwrap_or_default().to_owned(),
+                    );
                     let event = serde_json::json!({
                         "type": "MessageReminderDue",
                         "reminder": {
@@ -125,25 +151,35 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                         }
                     });
                     if let Ok(e) = serde_json::from_value::<zrzur_core::types::EventV1>(event) {
-                        let _ = cx.update(|cx| crate::ui::messages::reminders::on_gateway(&e, &state, cx));
+                        let _ = cx.update(|cx| {
+                            crate::ui::messages::reminders::on_gateway(&e, &state, cx)
+                        });
                     }
                     continue;
                 }
                 // (lane polish3) `link-open <url> <shown text>`: as a click on a
                 // message link (the link warning for a look-alike link)
                 if cmd == "link-open" {
-                    let (url, shown) = rest.split_once(' ').unwrap_or((rest.as_str(), rest.as_str()));
+                    let (url, shown) = rest
+                        .split_once(' ')
+                        .unwrap_or((rest.as_str(), rest.as_str()));
                     let (url, shown) = (url.to_owned(), shown.to_owned());
                     let _ = cx.update(|cx| {
-                        if let Some(w) = cx.active_window().or_else(|| cx.windows().first().copied()) {
-                            let _ = w.update(cx, |_, window, cx| crate::ui::link_open::open_user_link(&url, &shown, window, cx));
+                        if let Some(w) =
+                            cx.active_window().or_else(|| cx.windows().first().copied())
+                        {
+                            let _ = w.update(cx, |_, window, cx| {
+                                crate::ui::link_open::open_user_link(&url, &shown, window, cx)
+                            });
                         }
                     });
                     continue;
                 }
                 // a bot's form with every field kind: `bot-form [channel]`
                 if cmd == "bot-form" {
-                    let _ = cx.update(|cx| crate::ui::interactions::modal::dev_form(&state, rest.trim(), cx));
+                    let _ = cx.update(|cx| {
+                        crate::ui::interactions::modal::dev_form(&state, rest.trim(), cx)
+                    });
                     continue;
                 }
                 // the design kit (ui/kit): `kit [section]`, `kit-theme <preset>`,
@@ -158,7 +194,10 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                     let _ = cx.update(|cx| {
                         if cmd == "clip-test" {
                             let src = rest.clone();
-                            open_preview(move |_: &mut gpui::Context<ClipPreview>| ClipPreview { src }, cx)
+                            open_preview(
+                                move |_: &mut gpui::Context<ClipPreview>| ClipPreview { src },
+                                cx,
+                            )
                         } else {
                             crate::ui::messages::media::dev_state(cx)
                         }
@@ -171,7 +210,9 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                         if cmd == "viewer-test" {
                             viewer_preview(&state, cx)
                         } else if let Some(w) = cx.windows().last().copied() {
-                            let _ = w.update(cx, |_, window, _| crate::ui::image_viewer::dev(&rest, window));
+                            let _ = w.update(cx, |_, window, _| {
+                                crate::ui::image_viewer::dev(&rest, window)
+                            });
                         }
                     });
                     continue;
@@ -207,7 +248,9 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                         // (fixK) the share picker with nothing behind its Start
                         // button; `dlg tab window|screen|devices`, `dlg settings`,
                         // `dlg mode custom`, `dlg hd on` drive it
-                        "voice-picker-preview" => crate::ui::voice::screen::open_preview(&state, cx),
+                        "voice-picker-preview" => {
+                            crate::ui::voice::screen::open_preview(&state, cx)
+                        }
                         // (fixK) `voice-fake <channel> [people] [chat]`: the call view of
                         // a made-up call in a window of its own (nothing is joined);
                         // (fixL) `voice-fake <channel> [people] float`: the room's chat
@@ -218,9 +261,14 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                             zrzur_voice::screen::Kind::Screen,
                             None,
                             {
-                                let n: Vec<u32> = rest.split_whitespace().filter_map(|x| x.parse().ok()).collect();
+                                let n: Vec<u32> = rest
+                                    .split_whitespace()
+                                    .filter_map(|x| x.parse().ok())
+                                    .collect();
                                 match n[..] {
-                                    [width, height, fps] => zrzur_voice::screen::Limit { width, height, fps },
+                                    [width, height, fps] => {
+                                        zrzur_voice::screen::Limit { width, height, fps }
+                                    }
                                     _ => zrzur_voice::screen::Limit::BASIC,
                                 }
                             },
@@ -241,7 +289,11 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                             let emoji = it.next().unwrap_or("👍").to_owned();
                             let seat = crate::voice::get(cx).and_then(|v| {
                                 let v = v.read(cx);
-                                let who = if n == 0 { v.me.clone() } else { v.people.get(n - 1).map(|p| p.id.clone()) };
+                                let who = if n == 0 {
+                                    v.me.clone()
+                                } else {
+                                    v.people.get(n - 1).map(|p| p.id.clone())
+                                };
                                 v.channel.clone().zip(who)
                             });
                             if let Some((channel, who)) = seat {
@@ -253,7 +305,13 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                         "voice-status" => {
                             let text = rest.clone();
                             state.update(cx, |s, cx| {
-                                let rooms: Vec<String> = s.store.voice.iter().filter(|(_, l)| !l.is_empty()).map(|(id, _)| id.clone()).collect();
+                                let rooms: Vec<String> = s
+                                    .store
+                                    .voice
+                                    .iter()
+                                    .filter(|(_, l)| !l.is_empty())
+                                    .map(|(id, _)| id.clone())
+                                    .collect();
                                 for room in rooms {
                                     s.store.voice_status.insert(room, text.clone());
                                 }
@@ -266,24 +324,46 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                             let mut who = it.next().unwrap_or_default().to_owned();
                             // (lane voicex) `me`: your own tile
                             if who == "me" {
-                                who = crate::voice::get(cx).and_then(|v| v.read(cx).me.clone()).unwrap_or_default();
+                                who = crate::voice::get(cx)
+                                    .and_then(|v| v.read(cx).me.clone())
+                                    .unwrap_or_default();
                             }
                             // `share`: the shared screen of the call
                             if who == "share" {
-                                let id = crate::voice::get(cx).and_then(|v| v.read(cx).media.iter().find(|(_, m)| m.screen).map(|(id, _)| id.clone()));
-                                crate::voice::set_focus(id.map(|id| (id, zrzur_voice::VideoSource::Screen)), cx);
+                                let id = crate::voice::get(cx).and_then(|v| {
+                                    v.read(cx)
+                                        .media
+                                        .iter()
+                                        .find(|(_, m)| m.screen)
+                                        .map(|(id, _)| id.clone())
+                                });
+                                crate::voice::set_focus(
+                                    id.map(|id| (id, zrzur_voice::VideoSource::Screen)),
+                                    cx,
+                                );
                                 return;
                             }
-                            let src = if it.next() == Some("screen") { zrzur_voice::VideoSource::Screen } else { zrzur_voice::VideoSource::Camera };
+                            let src = if it.next() == Some("screen") {
+                                zrzur_voice::VideoSource::Screen
+                            } else {
+                                zrzur_voice::VideoSource::Camera
+                            };
                             // (lane perffix) sets the focus (a screen that starts is
                             // already focused by itself, so a toggle took it away);
                             // `voice-focus off`: the grid again
-                            crate::voice::set_focus((who != "off" && !who.is_empty()).then_some((who, src)), cx)
+                            crate::voice::set_focus(
+                                (who != "off" && !who.is_empty()).then_some((who, src)),
+                                cx,
+                            )
                         }
                         // (lane perffix) `voice-screen-full <user>|off`: a shared screen alone (the tile's second click)
                         "voice-screen-full" => {
                             let who = rest.trim().to_owned();
-                            crate::voice::toggle_screen_full((who != "off" && !who.is_empty()).then_some((who, zrzur_voice::VideoSource::Screen)), cx)
+                            crate::voice::toggle_screen_full(
+                                (who != "off" && !who.is_empty())
+                                    .then_some((who, zrzur_voice::VideoSource::Screen)),
+                                cx,
+                            )
                         }
                         "voice-sounds" => crate::ui::voice::soundboard::toggle(&state, cx),
                         "voice-call" => crate::voice::start_call(&state, &rest, cx),
@@ -307,7 +387,11 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                             let s = state.read(cx);
                             for id in s.store.channels.keys() {
                                 if crate::ui::voice_channel::is_voice(s, id) {
-                                    log::warn!("dev win-rooms: {id} {}", crate::ui::tabs::label(s, &format!("/channel/{id}"), false).name);
+                                    log::warn!(
+                                        "dev win-rooms: {id} {}",
+                                        crate::ui::tabs::label(s, &format!("/channel/{id}"), false)
+                                            .name
+                                    );
                                 }
                             }
                         } else {
@@ -329,7 +413,9 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                     let _ = cx.update(|cx| match cmd {
                         "tabs" => crate::ui::tabs::dev(&rest, cx),
                         // `screen-parts gallery`, `screen-parts set <n>` (what part n shows)
-                        _ if rest == "gallery" || rest == "shut" || rest.starts_with("set ") => crate::ui::screen_parts::gallery::dev(&state, &rest, cx),
+                        _ if rest == "gallery" || rest == "shut" || rest.starts_with("set ") => {
+                            crate::ui::screen_parts::gallery::dev(&state, &rest, cx)
+                        }
                         _ => crate::ui::screen_parts::dev(&rest, cx),
                     });
                     continue;
@@ -339,11 +425,27 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                 // mentions|saved|reminders` opens the box; `home-preview
                 // home|discover|teams` opens the page in a window of its own
                 // (until the shell routes to it)
-                if matches!(cmd, "home" | "discover" | "teams" | "inbox" | "home-preview" | "team" | "team-wings" | "team-manage" | "team-edit" | "team-new") {
+                if matches!(
+                    cmd,
+                    "home"
+                        | "discover"
+                        | "teams"
+                        | "inbox"
+                        | "home-preview"
+                        | "team"
+                        | "team-wings"
+                        | "team-manage"
+                        | "team-edit"
+                        | "team-new"
+                ) {
                     let _ = cx.update(|cx| match cmd {
                         "inbox" => {
-                            if let Some(w) = cx.active_window().or_else(|| cx.windows().first().copied()) {
-                                let _ = w.update(cx, |_, window, cx| crate::ui::inbox::dev(cmd, &rest, window, cx, &state));
+                            if let Some(w) =
+                                cx.active_window().or_else(|| cx.windows().first().copied())
+                            {
+                                let _ = w.update(cx, |_, window, cx| {
+                                    crate::ui::inbox::dev(cmd, &rest, window, cx, &state)
+                                });
                             }
                         }
                         "home-preview" => home_preview(state.clone(), rest.clone(), cx),
@@ -387,7 +489,8 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                 // lane setx (ui/settings/setx_dev.rs): `setx-age`, `setx-program <program> [target]`,
                 // `setx-discovery`, `settings-scroll <px|bottom|top>`
                 if cmd.starts_with("setx-") || cmd == "settings-scroll" {
-                    let _ = cx.update(|cx| crate::ui::settings::setx_dev::dev(&state, cmd, &rest, cx));
+                    let _ =
+                        cx.update(|cx| crate::ui::settings::setx_dev::dev(&state, cmd, &rest, cx));
                     continue;
                 }
                 // lane select (ui/selection_dev.rs): `sel-drag`, `sel-click`, `sel-right`, `sel-copy`, `sel-spell`
@@ -408,25 +511,60 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                 // look at names in chat and the member list
                 if cmd == "role-style-fake" || cmd == "role-style-off" {
                     let mut parts = rest.splitn(3, ' ');
-                    let (a, b, c) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+                    let (a, b, c) = (
+                        parts.next().unwrap_or(""),
+                        parts.next().unwrap_or(""),
+                        parts.next().unwrap_or(""),
+                    );
                     let (a, b, c) = (a.to_owned(), b.to_owned(), c.to_owned());
                     let off = cmd == "role-style-off";
                     let _ = cx.update(|cx| {
                         // `here`: the server on screen
-                        let a = if a == "here" { state.read(cx).current_server().map(str::to_owned).unwrap_or_default() } else { a };
+                        let a = if a == "here" {
+                            state
+                                .read(cx)
+                                .current_server()
+                                .map(str::to_owned)
+                                .unwrap_or_default()
+                        } else {
+                            a
+                        };
                         if off {
                             zrzur_core::role_name_style::set_switched_off(&a, b == "on");
                         } else {
                             // `all`: every role; else a role id or a role name
-                            let known = state.read(cx).store.servers.get(&a).map(|s| s.roles.iter().map(|(id, r)| (id.clone(), r.name.clone())).collect::<Vec<_>>()).unwrap_or_default();
+                            let known = state
+                                .read(cx)
+                                .store
+                                .servers
+                                .get(&a)
+                                .map(|s| {
+                                    s.roles
+                                        .iter()
+                                        .map(|(id, r)| (id.clone(), r.name.clone()))
+                                        .collect::<Vec<_>>()
+                                })
+                                .unwrap_or_default();
                             let roles: Vec<String> = if b == "all" {
                                 known.into_iter().map(|(id, _)| id).collect()
                             } else {
-                                let named: Vec<String> = known.into_iter().filter(|(_, n)| n.eq_ignore_ascii_case(&b)).map(|(id, _)| id).collect();
-                                if named.is_empty() { vec![b.clone()] } else { named }
+                                let named: Vec<String> = known
+                                    .into_iter()
+                                    .filter(|(_, n)| n.eq_ignore_ascii_case(&b))
+                                    .map(|(id, _)| id)
+                                    .collect();
+                                if named.is_empty() {
+                                    vec![b.clone()]
+                                } else {
+                                    named
+                                }
                             };
                             for role in roles {
-                                zrzur_core::role_name_style::set_role_style(&a, &role, serde_json::from_str(&c).ok());
+                                zrzur_core::role_name_style::set_role_style(
+                                    &a,
+                                    &role,
+                                    serde_json::from_str(&c).ok(),
+                                );
                             }
                         }
                         cx.refresh_windows();
@@ -448,7 +586,9 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                     "go" => {
                         // `/server/./lobby`: the server on screen
                         let path = match &s.route {
-                            Route::Channel { server, .. } => rest.replace("/./", &format!("/{server}/")),
+                            Route::Channel { server, .. } => {
+                                rest.replace("/./", &format!("/{server}/"))
+                            }
                             _ => rest.clone(),
                         };
                         s.navigate(crate::ui::tabs::path_route(&path), cx)
@@ -457,7 +597,9 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                     // `saved`: the Saved Notes conversation
                     "saved" => {
                         let found = s.store.channels.values().find_map(|c| match c {
-                            zrzur_core::models::Channel::SavedMessages { id, .. } => Some(id.clone()),
+                            zrzur_core::models::Channel::SavedMessages { id, .. } => {
+                                Some(id.clone())
+                            }
                             _ => None,
                         });
                         if let Some(id) = found {
@@ -470,10 +612,15 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                         let want = rest.trim().to_lowercase();
                         let found = s.store.conversations().into_iter().find_map(|c| {
                             let (id, name) = match c {
-                                zrzur_core::models::Channel::Group { id, name, .. } => (id.clone(), name.clone()),
+                                zrzur_core::models::Channel::Group { id, name, .. } => {
+                                    (id.clone(), name.clone())
+                                }
                                 zrzur_core::models::Channel::DirectMessage { id, .. } => (
                                     id.clone(),
-                                    s.store.dm_partner(c).map(|u| s.store.display_name(&u.id, None)).unwrap_or_default(),
+                                    s.store
+                                        .dm_partner(c)
+                                        .map(|u| s.store.display_name(&u.id, None))
+                                        .unwrap_or_default(),
                                 ),
                                 _ => return None,
                             };
@@ -486,9 +633,16 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                     "server" => s.open_server(&rest, cx),
                     // `first-channel <server name>`: that server's first text channel
                     "first-channel" => {
-                        let found = s.store.servers.values().find(|v| v.name == rest.trim()).map(|v| v.id.clone());
+                        let found = s
+                            .store
+                            .servers
+                            .values()
+                            .find(|v| v.name == rest.trim())
+                            .map(|v| v.id.clone());
                         if let Some(server) = found
-                            && let Some(channel) = crate::ui::sidebar::visible_channels(s, &server).into_iter().next()
+                            && let Some(channel) = crate::ui::sidebar::visible_channels(s, &server)
+                                .into_iter()
+                                .next()
                         {
                             s.navigate(Route::Channel { server, channel }, cx);
                         }
@@ -496,7 +650,13 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                     "channel" => {
                         let mut it = rest.split_whitespace();
                         if let (Some(server), Some(channel)) = (it.next(), it.next()) {
-                            s.navigate(Route::Channel { server: server.into(), channel: channel.into() }, cx);
+                            s.navigate(
+                                Route::Channel {
+                                    server: server.into(),
+                                    channel: channel.into(),
+                                },
+                                cx,
+                            );
                         }
                     }
                     "send" => {
@@ -504,7 +664,13 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                             s.send_message(&c, &rest, vec![], cx);
                         }
                     }
-                    other => s.dev(DevCommand { name: other.to_owned(), arg: rest }, cx),
+                    other => s.dev(
+                        DevCommand {
+                            name: other.to_owned(),
+                            arg: rest,
+                        },
+                        cx,
+                    ),
                 });
             }
         }
@@ -518,20 +684,59 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
 struct AlivePreview;
 
 impl gpui::Render for AlivePreview {
-    fn render(&mut self, _window: &mut gpui::Window, _cx: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
-        use gpui::{ParentElement as _, Styled as _};
+    fn render(
+        &mut self,
+        _window: &mut gpui::Window,
+        _cx: &mut gpui::Context<Self>,
+    ) -> impl gpui::IntoElement {
         use crate::ui::voice::room::{Tone, control};
+        use gpui::{ParentElement as _, Styled as _};
         let none = |_: &mut App| {};
         crate::ui::kit::hrow()
             .size_full()
             .gap(gpui::px(8.))
             .justify_center()
             .bg(crate::ui::voice::tok::bg_frame())
-            .child(control("vc-mic", "call-mic", "Mute".into(), Tone::Neutral, false, none))
-            .child(control("vc-deafen", "call-headphones-off", "Undeafen".into(), Tone::Off, false, none))
-            .child(control("vc-camera", "call-camera-off", "Start camera".into(), Tone::Neutral, false, none))
-            .child(control("vc-share", "call-share", "Stop sharing".into(), Tone::On, false, none))
-            .child(control("vc-leave", "call-end", "Disconnect".into(), Tone::Danger, false, none))
+            .child(control(
+                "vc-mic",
+                "call-mic",
+                "Mute".into(),
+                Tone::Neutral,
+                false,
+                none,
+            ))
+            .child(control(
+                "vc-deafen",
+                "call-headphones-off",
+                "Undeafen".into(),
+                Tone::Off,
+                false,
+                none,
+            ))
+            .child(control(
+                "vc-camera",
+                "call-camera-off",
+                "Start camera".into(),
+                Tone::Neutral,
+                false,
+                none,
+            ))
+            .child(control(
+                "vc-share",
+                "call-share",
+                "Stop sharing".into(),
+                Tone::On,
+                false,
+                none,
+            ))
+            .child(control(
+                "vc-leave",
+                "call-end",
+                "Disconnect".into(),
+                Tone::Danger,
+                false,
+                none,
+            ))
     }
 }
 
@@ -548,20 +753,37 @@ struct VoicePreview {
 }
 
 impl gpui::Render for VoicePreview {
-    fn render(&mut self, _window: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+    fn render(
+        &mut self,
+        _window: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) -> impl gpui::IntoElement {
         use gpui::{ParentElement as _, Styled as _};
         let p = crate::ui::colors(cx);
         let side = gpui_component::v_flex()
             .w(gpui::px(crate::theme::sizes::SIDEBAR))
             .h_full()
             .bg(p.bg_sidebar)
-            .child(gpui::div().flex_1().p_2().children(crate::ui::voice_channel::sidebar_participants(&self.state, &self.channel, cx)))
+            .child(gpui::div().flex_1().p_2().children(
+                crate::ui::voice_channel::sidebar_participants(&self.state, &self.channel, cx),
+            ))
             .children(crate::ui::voice_panel::render(&self.state, cx));
         gpui_component::h_flex() // ltr-ok: dev preview window
             .size_full()
             .text_color(p.fg_primary)
             .child(side)
-            .child(gpui::div().flex_1().h_full().child(crate::ui::voice_channel::render(&self.state, &self.channel, None, _window, cx)))
+            .child(
+                gpui::div()
+                    .flex_1()
+                    .h_full()
+                    .child(crate::ui::voice_channel::render(
+                        &self.state,
+                        &self.channel,
+                        None,
+                        _window,
+                        cx,
+                    )),
+            )
     }
 }
 
@@ -574,11 +796,21 @@ struct ClipPreview {
 
 #[cfg(debug_assertions)]
 impl gpui::Render for ClipPreview {
-    fn render(&mut self, _window: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+    fn render(
+        &mut self,
+        _window: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) -> impl gpui::IntoElement {
         use gpui::{ParentElement as _, Styled as _};
         let p = crate::ui::colors(cx);
         let original = Some((self.src.clone(), "holiday.mp4".to_owned()));
-        gpui::div().size_full().bg(p.bg_chat).p(gpui::px(40.)).child(crate::ui::messages::media::video_player_with(&self.src, 520., 292., original, &p, cx))
+        gpui::div()
+            .size_full()
+            .bg(p.bg_chat)
+            .p(gpui::px(40.))
+            .child(crate::ui::messages::media::video_player_with(
+                &self.src, 520., 292., original, &p, cx,
+            ))
     }
 }
 
@@ -591,25 +823,48 @@ struct ViewerPreview {
 
 #[cfg(debug_assertions)]
 impl gpui::Render for ViewerPreview {
-    fn render(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+    fn render(
+        &mut self,
+        window: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) -> impl gpui::IntoElement {
         use gpui::{ParentElement as _, Styled as _};
         let p = crate::ui::colors(cx);
-        gpui::div().size_full().bg(p.bg_chat).child(crate::ui::image_viewer::render(&self.viewer, &self.focus, &p, window, |window, _| window.remove_window()))
+        gpui::div()
+            .size_full()
+            .bg(p.bg_chat)
+            .child(crate::ui::image_viewer::render(
+                &self.viewer,
+                &self.focus,
+                &p,
+                window,
+                |window, _| window.remove_window(),
+            ))
     }
 }
 
 #[cfg(debug_assertions)]
 fn viewer_preview(state: &Entity<AppState>, cx: &mut App) {
     let s = state.read(cx);
-    let Some(viewer) = s.store.me().and_then(|u| u.avatar.as_ref()).and_then(|f| crate::ui::image_viewer::Viewer::file(s, f, None)) else {
+    let Some(viewer) = s
+        .store
+        .me()
+        .and_then(|u| u.avatar.as_ref())
+        .and_then(|f| crate::ui::image_viewer::Viewer::file(s, f, None))
+    else {
         return log::warn!("viewer-test: no avatar");
     };
     // the viewer holds the keys, as in the app
     let focus = cx.focus_handle();
     let held = focus.clone();
-    open_preview(move |_: &mut gpui::Context<ViewerPreview>| ViewerPreview { viewer, focus }, cx);
+    open_preview(
+        move |_: &mut gpui::Context<ViewerPreview>| ViewerPreview { viewer, focus },
+        cx,
+    );
     cx.spawn(async move |cx| {
-        cx.background_executor().timer(std::time::Duration::from_millis(600)).await;
+        cx.background_executor()
+            .timer(std::time::Duration::from_millis(600))
+            .await;
         cx.update(|cx| {
             if let Some(w) = cx.windows().last().copied() {
                 let _ = w.update(cx, |_, window, cx| held.focus(window, cx));
@@ -619,11 +874,17 @@ fn viewer_preview(state: &Entity<AppState>, cx: &mut App) {
     .detach();
 }
 
-fn open_preview<V: 'static + gpui::Render>(build: impl FnOnce(&mut gpui::Context<V>) -> V + 'static, cx: &mut App) {
+fn open_preview<V: 'static + gpui::Render>(
+    build: impl FnOnce(&mut gpui::Context<V>) -> V + 'static,
+    cx: &mut App,
+) {
     use gpui::AppContext as _;
     use gpui::prelude::*;
     let bounds = gpui::Bounds::centered(None, gpui::size(gpui::px(1000.), gpui::px(640.)), cx);
-    let options = gpui::WindowOptions { window_bounds: Some(gpui::WindowBounds::Windowed(bounds)), ..Default::default() };
+    let options = gpui::WindowOptions {
+        window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),
+        ..Default::default()
+    };
     cx.open_window(options, move |window, cx| {
         let view = cx.new(build);
         cx.new(|cx| gpui_component::Root::new(view, window, cx))
@@ -660,7 +921,11 @@ struct VoiceFake {
 }
 
 impl gpui::Render for VoiceFake {
-    fn render(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+    fn render(
+        &mut self,
+        window: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) -> impl gpui::IntoElement {
         use gpui::{IntoElement as _, ParentElement as _, Styled as _};
         let p = crate::ui::colors(cx);
         let name = match self.state.read(cx).store.channels.get(&self.channel) {
@@ -676,18 +941,47 @@ impl gpui::Render for VoiceFake {
             .gap(gpui::px(8.))
             .rounded(gpui::px(8.))
             .bg(crate::ui::voice::tok::nav_selected())
-            .child(crate::ui::voice::icon("speaker-high", 20., crate::ui::voice::tok::presence_online()))
-            .child(gpui::div().flex_1().min_w_0().truncate().text_size(gpui::px(15.)).child(name.clone()))
-            .child(crate::ui::voice::preview::timer_text(self.opened.elapsed().as_millis() as u64 + 18_000));
-        let side = gpui_component::v_flex().w(gpui::px(crate::theme::sizes::SIDEBAR)).h_full().bg(p.bg_sidebar).text_color(tok).child(row);
+            .child(crate::ui::voice::icon(
+                "speaker-high",
+                20.,
+                crate::ui::voice::tok::presence_online(),
+            ))
+            .child(
+                gpui::div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(gpui::px(15.))
+                    .child(name.clone()),
+            )
+            .child(crate::ui::voice::preview::timer_text(
+                self.opened.elapsed().as_millis() as u64 + 18_000,
+            ));
+        let side = gpui_component::v_flex()
+            .w(gpui::px(crate::theme::sizes::SIDEBAR))
+            .h_full()
+            .bg(p.bg_sidebar)
+            .text_color(tok)
+            .child(row);
         let chat = self.chat.then(|| {
             gpui_component::v_flex()
                 .size_full()
                 .justify_end()
                 .p(gpui::px(16.))
                 .gap(gpui::px(6.))
-                .child(gpui::div().text_size(gpui::px(24.)).font_weight(gpui::FontWeight::BOLD).text_color(p.fg_primary).child(name.clone()))
-                .child(gpui::div().text_size(gpui::px(14.)).text_color(tok).child("(the room's chat)"))
+                .child(
+                    gpui::div()
+                        .text_size(gpui::px(24.))
+                        .font_weight(gpui::FontWeight::BOLD)
+                        .text_color(p.fg_primary)
+                        .child(name.clone()),
+                )
+                .child(
+                    gpui::div()
+                        .text_size(gpui::px(14.))
+                        .text_color(tok)
+                        .child("(the room's chat)"),
+                )
                 .into_any_element()
         });
         let page = if self.float {
@@ -696,13 +990,30 @@ impl gpui::Render for VoiceFake {
                 .size_full()
                 .children(chat)
                 .child(crate::ui::voice::float::area_probe())
-                .child(crate::ui::voice::float::card(&self.state, &self.call, window, cx))
+                .child(crate::ui::voice::float::card(
+                    &self.state,
+                    &self.call,
+                    window,
+                    cx,
+                ))
                 // its menus (sizes, More) open here too
                 .child(crate::ui::menus::overlay(cx))
                 .into_any_element()
         } else {
-            let call = crate::ui::voice_channel::render_with(&self.state, &self.channel, chat, Some(&self.call), window, cx);
-            gpui::div().relative().size_full().child(call).child(crate::ui::menus::overlay(cx)).into_any_element()
+            let call = crate::ui::voice_channel::render_with(
+                &self.state,
+                &self.channel,
+                chat,
+                Some(&self.call),
+                window,
+                cx,
+            );
+            gpui::div()
+                .relative()
+                .size_full()
+                .child(call)
+                .child(crate::ui::menus::overlay(cx))
+                .into_any_element()
         };
         let page = gpui::div().flex_1().min_w_0().h_full().child(page);
         let row = gpui_component::h_flex() // ltr-ok: dev preview window, mirrored by hand
@@ -710,7 +1021,11 @@ impl gpui::Render for VoiceFake {
             .bg(crate::ui::voice::tok::bg_frame())
             .text_color(p.fg_primary)
             .font_family(crate::ui::reading::ui_font());
-        if crate::ui::is_rtl() { row.child(page).child(side) } else { row.child(side).child(page) }
+        if crate::ui::is_rtl() {
+            row.child(page).child(side)
+        } else {
+            row.child(side).child(page)
+        }
     }
 }
 
@@ -726,12 +1041,24 @@ fn voice_fake_preview(state: Entity<AppState>, rest: String, cx: &mut App) {
             .store
             .channels
             .keys()
-            .filter(|c| crate::ui::voice_channel::is_voice(s, c) && zrzur_core::permissions::can(&s.store, c, zrzur_core::permissions::Permission::InviteOthers))
+            .filter(|c| {
+                crate::ui::voice_channel::is_voice(s, c)
+                    && zrzur_core::permissions::can(
+                        &s.store,
+                        c,
+                        zrzur_core::permissions::Permission::InviteOthers,
+                    )
+            })
             .collect();
         ids.sort();
         // the server whose members are loaded first: the call has people then
         let known = |c: &String| match s.store.channels.get(c) {
-            Some(zrzur_core::models::Channel::TextChannel { server, .. }) => s.store.members.keys().filter(|(sv, _)| sv == server).count(),
+            Some(zrzur_core::models::Channel::TextChannel { server, .. }) => s
+                .store
+                .members
+                .keys()
+                .filter(|(sv, _)| sv == server)
+                .count(),
             _ => 0,
         };
         ids.sort_by_key(|c| std::cmp::Reverse(known(c)));
@@ -739,7 +1066,11 @@ fn voice_fake_preview(state: Entity<AppState>, rest: String, cx: &mut App) {
         log::info!("voice-fake: channel {channel}");
     }
     *FAKE_CALL.lock() = channel.clone();
-    let count: usize = words.next().and_then(|n| n.parse().ok()).unwrap_or(1).clamp(1, 200);
+    let count: usize = words
+        .next()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(1)
+        .clamp(1, 200);
     let third = words.next();
     let chat = third != Some("nochat");
     let float = third == Some("float");
@@ -750,13 +1081,24 @@ fn voice_fake_preview(state: Entity<AppState>, rest: String, cx: &mut App) {
             Some(zrzur_core::models::Channel::TextChannel { server, .. }) => server.clone(),
             _ => String::new(),
         };
-        let mut ids: Vec<String> = s.store.members.keys().filter(|(sv, u)| *sv == server && *u != me).map(|(_, u)| u.clone()).collect();
+        let mut ids: Vec<String> = s
+            .store
+            .members
+            .keys()
+            .filter(|(sv, u)| *sv == server && *u != me)
+            .map(|(_, u)| u.clone())
+            .collect();
         ids.sort();
         // a full room: the same people again when the server has fewer (an
         // unknown id draws as a person not loaded yet)
         let real = ids.len();
         for n in real..count - 1 {
-            ids.push(format!("{}-{n}", ids.get(n % real.max(1)).map(String::as_str).unwrap_or("person")));
+            ids.push(format!(
+                "{}-{n}",
+                ids.get(n % real.max(1))
+                    .map(String::as_str)
+                    .unwrap_or("person")
+            ));
         }
         ids.truncate(count - 1);
         (me, ids)
@@ -780,9 +1122,19 @@ fn voice_fake_preview(state: Entity<AppState>, rest: String, cx: &mut App) {
         _ => {}
     }
     let bounds = gpui::Bounds::centered(None, gpui::size(gpui::px(1440.), gpui::px(860.)), cx);
-    let options = gpui::WindowOptions { window_bounds: Some(gpui::WindowBounds::Windowed(bounds)), ..Default::default() };
+    let options = gpui::WindowOptions {
+        window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),
+        ..Default::default()
+    };
     cx.open_window(options, move |window, cx| {
-        let view = cx.new(|_| VoiceFake { state, channel, call, chat, float, opened: std::time::Instant::now() });
+        let view = cx.new(|_| VoiceFake {
+            state,
+            channel,
+            call,
+            chat,
+            float,
+            opened: std::time::Instant::now(),
+        });
         cx.new(|cx| gpui_component::Root::new(view, window, cx))
     })
     .detach_and_log_err(cx);
@@ -791,10 +1143,19 @@ fn voice_fake_preview(state: Entity<AppState>, rest: String, cx: &mut App) {
 fn voice_settings_preview(state: Entity<AppState>, cx: &mut App) {
     struct Page(Entity<crate::ui::voice_settings::VoiceSettingsPage>);
     impl gpui::Render for Page {
-        fn render(&mut self, _w: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+        fn render(
+            &mut self,
+            _w: &mut gpui::Window,
+            cx: &mut gpui::Context<Self>,
+        ) -> impl gpui::IntoElement {
             use gpui::{ParentElement as _, Styled as _};
             let p = crate::ui::colors(cx);
-            gpui::div().size_full().p_8().bg(p.bg_chat).text_color(p.fg_primary).child(self.0.clone())
+            gpui::div()
+                .size_full()
+                .p_8()
+                .bg(p.bg_chat)
+                .text_color(p.fg_primary)
+                .child(self.0.clone())
         }
     }
     open_preview(
@@ -811,12 +1172,21 @@ fn voice_settings_preview(state: Entity<AppState>, cx: &mut App) {
 fn home_preview(state: Entity<AppState>, page: String, cx: &mut App) {
     use gpui::AppContext as _;
     let bounds = gpui::Bounds::centered(None, gpui::size(gpui::px(948.), gpui::px(770.)), cx);
-    let options = gpui::WindowOptions { window_bounds: Some(gpui::WindowBounds::Windowed(bounds)), ..Default::default() };
+    let options = gpui::WindowOptions {
+        window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),
+        ..Default::default()
+    };
     let _ = cx.open_window(options, move |window, cx| {
         let view: gpui::AnyView = match page.as_str() {
-            "discover" => cx.new(|cx| crate::ui::discover::DiscoverView::new(state.clone(), window, cx)).into(),
-            "teams" => cx.new(|cx| crate::ui::teams::TeamsView::new(state.clone(), window, cx)).into(),
-            _ => cx.new(|cx| crate::ui::home::HomeView::new(state.clone(), window, cx)).into(),
+            "discover" => cx
+                .new(|cx| crate::ui::discover::DiscoverView::new(state.clone(), window, cx))
+                .into(),
+            "teams" => cx
+                .new(|cx| crate::ui::teams::TeamsView::new(state.clone(), window, cx))
+                .into(),
+            _ => cx
+                .new(|cx| crate::ui::home::HomeView::new(state.clone(), window, cx))
+                .into(),
         };
         cx.new(|cx| gpui_component::Root::new(view, window, cx))
     });

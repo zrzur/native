@@ -16,7 +16,8 @@ impl Api {
 
     /// `DELETE /oauth2/authorized/:application`: end an app's access.
     pub async fn oauth_revoke(&self, application: &str) -> Result<()> {
-        self.delete(&format!("/oauth2/authorized/{}", seg(application))).await
+        self.delete(&format!("/oauth2/authorized/{}", seg(application)))
+            .await
     }
 
     /// `GET /users/@me/privacy`
@@ -36,12 +37,17 @@ impl Api {
 
     /// `PATCH /badges/@me/:badge`: show or hide a badge on your profile.
     pub async fn badge_set_hidden(&self, badge: &str, hidden: bool) -> Result<Value> {
-        self.patch(&format!("/badges/@me/{}", seg(badge)), &json!({ "hidden": hidden })).await
+        self.patch(
+            &format!("/badges/@me/{}", seg(badge)),
+            &json!({ "hidden": hidden }),
+        )
+        .await
     }
 
     /// `POST /beta/@me/{request|accept|leave}`
     pub async fn beta_action(&self, action: &str) -> Result<Value> {
-        self.post(&format!("/beta/@me/{}", seg(action)), &json!({})).await
+        self.post(&format!("/beta/@me/{}", seg(action)), &json!({}))
+            .await
     }
 
     /// `POST /bugs/`: a bug, security or feedback report.

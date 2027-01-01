@@ -750,21 +750,17 @@ pub fn frame(
         .child({
             // (scrolling) the panel's scrollbar (ui/scrolling.rs)
             let handle = crate::ui::scrolling::handle(&format!("{id}-body"));
-            div()
-                .relative()
-                .flex_1()
-                .min_h_0()
-                .child(
-                    div()
-                        .id(SharedString::from(format!("{id}-body")))
-                        .size_full()
-                        .overflow_y_scroll()
-                        .overflow_x_hidden()
-                        .track_scroll(&handle)
-                        .child(body),
-                )
-                // (fixI) no scrollbar on the panel itself: a thread's chat
-                // inside draws its own (ui/scrolling.rs, chat and members only)
+            div().relative().flex_1().min_h_0().child(
+                div()
+                    .id(SharedString::from(format!("{id}-body")))
+                    .size_full()
+                    .overflow_y_scroll()
+                    .overflow_x_hidden()
+                    .track_scroll(&handle)
+                    .child(body),
+            )
+            // (fixI) no scrollbar on the panel itself: a thread's chat
+            // inside draws its own (ui/scrolling.rs, chat and members only)
         })
 }
 
@@ -784,7 +780,11 @@ pub fn empty_state(
         .text_size(px(14.))
         .text_color(color)
         .child(icon(glyph, size, icon_color))
-        .children(lines.into_iter().map(|l| div().text_center().child(crate::ui::dir_text::says(l))))
+        .children(
+            lines
+                .into_iter()
+                .map(|l| div().text_center().child(crate::ui::dir_text::says(l))),
+        )
 }
 
 /// The box a notice sits in (`Reason`, `Notice`, `ThreadNotice`): box
@@ -841,7 +841,9 @@ pub fn message_link(
     // (lane people: never the id)
     let name = match crate::ui::people::carried_name(m) {
         Some(n) => n,
-        None if m.webhook.is_some() => crate::ui::people::message_name(&s.store, m, server.as_deref()),
+        None if m.webhook.is_some() => {
+            crate::ui::people::message_name(&s.store, m, server.as_deref())
+        }
         None => crate::ui::people::name(s, &m.author, server.as_deref()),
     };
     let picture = super::avatar::message_avatar(s, m, server.as_deref());
@@ -901,22 +903,28 @@ pub fn message_link(
                     row()
                         .gap(px(8.))
                         .items_center()
-                        .child(
-                            div()
-                                .text_size(px(15.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(colour)
-                                .truncate()
-                                .child(name),
-                        )
+                        .child(crate::ui::profile::name_style::name_in_look(
+                            name,
+                            crate::ui::profile::name_style::author_look(s, server.as_deref(), m),
+                            15.,
+                            20.,
+                            FontWeight::SEMIBOLD,
+                            colour,
+                        ))
                         // Message.tsx: the webhook mark beside a webhook's name
                         .when(m.webhook.is_some(), |d| {
                             d.child(
                                 div()
                                     .id(SharedString::from(format!("result-webhook-{}", m.id)))
                                     .flex_none()
-                                    .tooltip(crate::ui::kit::tooltip::tooltip(t("Webhook").into_owned()))
-                                    .child(crate::ui::menus::icons::filled("webhook", 16., z::fg_muted())),
+                                    .tooltip(crate::ui::kit::tooltip::tooltip(
+                                        t("Webhook").into_owned(),
+                                    ))
+                                    .child(crate::ui::menus::icons::filled(
+                                        "webhook",
+                                        16.,
+                                        z::fg_muted(),
+                                    )),
                             )
                         })
                         .child(
@@ -955,17 +963,37 @@ pub fn role_colour(s: &AppState, server: &str, user: &str) -> Option<Hsla> {
     }
     // as dark or as light as it takes to read on the page (pale role colours
     // were lost in a light theme)
-    best.and_then(|(_, c)| super::chat::css_colour(c)).map(crate::ui::profile::tone::on_page)
+    best.and_then(|(_, c)| super::chat::css_colour(c))
+        .map(crate::ui::profile::tone::on_page)
 }
 
 /// The stops of a member's role colour when it is a gradient (two or
 /// more colours), else none: the name is then drawn in [`role_colour`]
 pub fn role_inks(s: &AppState, server: &str, user: &str) -> Vec<Hsla> {
-    let Some(member) = s.store.member(server, user) else { return vec![] };
-    let Some(srv) = s.store.servers.get(server) else { return vec![] };
-    let best = member.roles.iter().filter_map(|r| srv.roles.get(r)).filter(|r| r.colour.is_some()).min_by_key(|r| r.rank);
-    let inks = best.and_then(|r| r.colour.as_deref()).map(super::chat::css_colours).unwrap_or_default();
-    if inks.len() >= 2 { inks.into_iter().map(crate::ui::profile::tone::on_page).take(5).collect() } else { vec![] }
+    let Some(member) = s.store.member(server, user) else {
+        return vec![];
+    };
+    let Some(srv) = s.store.servers.get(server) else {
+        return vec![];
+    };
+    let best = member
+        .roles
+        .iter()
+        .filter_map(|r| srv.roles.get(r))
+        .filter(|r| r.colour.is_some())
+        .min_by_key(|r| r.rank);
+    let inks = best
+        .and_then(|r| r.colour.as_deref())
+        .map(super::chat::css_colours)
+        .unwrap_or_default();
+    if inks.len() >= 2 {
+        inks.into_iter()
+            .map(crate::ui::profile::tone::on_page)
+            .take(5)
+            .collect()
+    } else {
+        vec![]
+    }
 }
 
 // ----------------------------------------------------- which panel is open
@@ -1249,10 +1277,19 @@ pub fn dev(state: &Entity<AppState>, name: &str, arg: &str, cx: &mut App) -> boo
         "panel-select" | "panel-select-all" | "panel-select-off" => {
             let channel = state.read(cx).current_channel().unwrap_or_default();
             match name {
-                "panel-select" => crate::ui::message_extras::start_selection(&channel, (!arg.is_empty()).then_some(arg), cx),
+                "panel-select" => crate::ui::message_extras::start_selection(
+                    &channel,
+                    (!arg.is_empty()).then_some(arg),
+                    cx,
+                ),
                 "panel-select-all" => {
-                    let mut ids: Vec<String> =
-                        state.read(cx).store.messages.get(&channel).map(|l| l.by_id.keys().cloned().collect()).unwrap_or_default();
+                    let mut ids: Vec<String> = state
+                        .read(cx)
+                        .store
+                        .messages
+                        .get(&channel)
+                        .map(|l| l.by_id.keys().cloned().collect())
+                        .unwrap_or_default();
                     ids.sort();
                     crate::ui::message_extras::select_all(&channel, &ids, cx);
                 }
@@ -1418,10 +1455,17 @@ fn preview(state: Entity<AppState>, what: String, cx: &mut App) {
                     )
                 }
                 // every text style a message can have (ui/markdown.rs)
-                "markdown" => Some(crate::ui::markdown::dev_preview(state.clone(), arg.clone(), cx)),
+                "markdown" => Some(crate::ui::markdown::dev_preview(
+                    state.clone(),
+                    arg.clone(),
+                    cx,
+                )),
                 // bot cards with text and live progress bars (ui/progress_bar.rs),
                 // local only, never sent
-                "embed-progress" => Some(crate::ui::embeds::dev_progress_preview(state.clone(), cx)),
+                "embed-progress" => {
+                    Some(crate::ui::embeds::dev_progress_preview(state.clone(), cx))
+                }
+                "embed-narrow" => Some(crate::ui::embeds::dev_narrow_preview(state.clone(), cx)),
                 "embed-cards" => Some(crate::ui::embeds::dev_cards_preview(state.clone(), cx)),
                 "interactions" => Some(crate::ui::interactions::dev_preview(
                     state.clone(),

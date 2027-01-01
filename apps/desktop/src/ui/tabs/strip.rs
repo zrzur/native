@@ -13,8 +13,9 @@
 use std::cell::{Cell, RefCell};
 
 use gpui::{
-    AnyElement, App, Bounds, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, StatefulInteractiveElement,
-    Styled, Window, anchored, canvas, deferred, div, point, prelude::FluentBuilder, px,
+    AnyElement, App, Bounds, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels,
+    StatefulInteractiveElement, Styled, Window, anchored, canvas, deferred, div, point,
+    prelude::FluentBuilder, px,
 };
 use zrzur_i18n::{Arg, t, t_args};
 use zrzur_logic::state::tabs_logic::{MAX_TABS, Tab, tab_path};
@@ -28,7 +29,11 @@ use crate::ui::menus::{Build, Entry, Item, Menu, open_at};
 pub fn call_time(ms: u64) -> String {
     let s = ms / 1000;
     let (h, m) = (s / 3600, (s % 3600) / 60);
-    if h > 0 { format!("{h}:{m:02}:{:02}", s % 60) } else { format!("{m}:{:02}", s % 60) }
+    if h > 0 {
+        format!("{h}:{m:02}:{:02}", s % 60)
+    } else {
+        format!("{m}:{:02}", s % 60)
+    }
 }
 
 #[derive(Clone)]
@@ -57,15 +62,27 @@ fn slide_key(id: &str) -> String {
 
 /// (lane dnd) the dragged tab's left edge under the pointer, kept inside the strip (`follow`)
 fn follow(d: &Drag) -> Option<f32> {
-    let width = PLACES.with(|p| p.borrow().iter().find(|(id, _)| *id == d.id).map(|(_, b)| f32::from(b.size.width)))?;
+    let width = PLACES.with(|p| {
+        p.borrow()
+            .iter()
+            .find(|(id, _)| *id == d.id)
+            .map(|(_, b)| f32::from(b.size.width))
+    })?;
     let bar = STRIP_B.with(Cell::get)?;
-    let (lo, hi) = (f32::from(bar.origin.x), f32::from(bar.origin.x + bar.size.width) - width);
+    let (lo, hi) = (
+        f32::from(bar.origin.x),
+        f32::from(bar.origin.x + bar.size.width) - width,
+    );
     Some((d.at - d.grab).clamp(lo, hi.max(lo)))
 }
 
 /// (lane dnd) a close with the pointer: the tabs after it slide into its place
 fn slide_soon() {
-    SLIDE_UNTIL.with(|c| c.set(Some(std::time::Instant::now() + std::time::Duration::from_millis(300))));
+    SLIDE_UNTIL.with(|c| {
+        c.set(Some(
+            std::time::Instant::now() + std::time::Duration::from_millis(300),
+        ))
+    });
 }
 
 thread_local! {
@@ -97,20 +114,37 @@ fn news(s: &AppState, tab: &Tab, cx: &App) -> News {
         Route::Channel { channel, .. } | Route::Conversation(channel) => {
             let since = crate::voice::get(cx).and_then(|v| {
                 let vs = v.read(cx);
-                vs.in_call(&channel).then_some(vs.joined_at).flatten().map(|at| at.elapsed().as_millis() as u64)
+                vs.in_call(&channel)
+                    .then_some(vs.joined_at)
+                    .flatten()
+                    .map(|at| at.elapsed().as_millis() as u64)
             });
             let muted = crate::ui::menus::prefs::is_muted(cx, &s.store, &channel);
-            News { since, mentions: s.store.mention_count(&channel), unread: !muted && s.store.is_unread(&channel) }
+            News {
+                since,
+                mentions: s.store.mention_count(&channel),
+                unread: !muted && s.store.is_unread(&channel),
+            }
         }
         Route::Server(server) => {
             let (unread, mentions) = s.store.server_unread(&server);
-            News { since: None, mentions, unread }
+            News {
+                since: None,
+                mentions,
+                unread,
+            }
         }
         _ => News::default(),
     }
 }
 
-fn icon_button(id: &'static str, glyph: &'static str, size: f32, box_size: f32, enabled: bool) -> gpui::Stateful<gpui::Div> {
+fn icon_button(
+    id: &'static str,
+    glyph: &'static str,
+    size: f32,
+    box_size: f32,
+    enabled: bool,
+) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .flex_none()
@@ -120,7 +154,9 @@ fn icon_button(id: &'static str, glyph: &'static str, size: f32, box_size: f32, 
         .justify_center()
         .rounded(px(6.))
         .when(!enabled, |d| d.opacity(0.35))
-        .when(enabled, |d| d.cursor_pointer().hover(|d| d.bg(tok::nav_hover())))
+        .when(enabled, |d| {
+            d.cursor_pointer().hover(|d| d.bg(tok::nav_hover()))
+        })
         .child(icon(glyph, size, tok::fg_secondary()))
 }
 
@@ -140,8 +176,14 @@ fn new_tab_button(enabled: bool) -> gpui::Stateful<gpui::Div> {
         .justify_center()
         .rounded(px(6.))
         .when(!enabled, |d| d.opacity(0.35))
-        .when(enabled, |d| d.cursor_pointer().hover(|d| d.bg(tok::nav_hover())))
-        .child(div().when(enabled, |d| d.group_hover("tabs-new", |d| d.opacity(0.))).child(plus(tok::fg_secondary())))
+        .when(enabled, |d| {
+            d.cursor_pointer().hover(|d| d.bg(tok::nav_hover()))
+        })
+        .child(
+            div()
+                .when(enabled, |d| d.group_hover("tabs-new", |d| d.opacity(0.)))
+                .child(plus(tok::fg_secondary())),
+        )
         .child(
             div()
                 .absolute()
@@ -173,46 +215,106 @@ fn menu_for(state: &gpui::Entity<AppState>, tab: &Tab) -> Build {
         let mut e = vec![];
         let i = id.clone();
         e.push(Entry::Item(
-            Item::new("tab-pin", if tab.pinned { t("Unpin tab") } else { t("Pin tab") }.into_owned())
-                .icon("push-pin")
-                .on(move |_, cx| super::pin(&i, cx)),
+            Item::new(
+                "tab-pin",
+                if tab.pinned {
+                    t("Unpin tab")
+                } else {
+                    t("Pin tab")
+                }
+                .into_owned(),
+            )
+            .icon("push-pin")
+            .on(move |_, cx| super::pin(&i, cx)),
         ));
         if !super::full() && !video {
             let i = id.clone();
-            e.push(Entry::Item(Item::new("tab-dup", t("Duplicate tab").into_owned()).icon("copy").on(move |_, cx| super::duplicate(&i, cx))));
+            e.push(Entry::Item(
+                Item::new("tab-dup", t("Duplicate tab").into_owned())
+                    .icon("copy")
+                    .on(move |_, cx| super::duplicate(&i, cx)),
+            ));
         }
-        let split_label = || if parts { t("Open in a part") } else { t("Open in split view") }.into_owned();
+        let split_label = || {
+            if parts {
+                t("Open in a part")
+            } else {
+                t("Open in split view")
+            }
+            .into_owned()
+        };
         if count == 1 {
-            e.push(Entry::Item(Item::new("tab-split", split_label()).icon("split-view").on(|_, cx| super::split(None, cx))));
-            e.push(Entry::Item(Item::new("tab-new", t("New tab").into_owned()).icon("plus").on(|_, cx| super::open_home(cx))));
+            e.push(Entry::Item(
+                Item::new("tab-split", split_label())
+                    .icon("split-view")
+                    .on(|_, cx| super::split(None, cx)),
+            ));
+            e.push(Entry::Item(
+                Item::new("tab-new", t("New tab").into_owned())
+                    .icon("plus")
+                    .on(|_, cx| super::open_home(cx)),
+            ));
         }
         if count > 1 {
             if split.is_some() && (id == active || Some(&id) == split.as_ref()) {
-                e.push(Entry::Item(Item::new("tab-swap", t("Swap sides").into_owned()).icon("arrows-left-right").on(|_, cx| super::swap(cx))));
                 e.push(Entry::Item(
-                    Item::new("tab-unsplit", if parts { t("One tab only") } else { t("Close split view") }.into_owned())
-                        .icon("split-view")
-                        .on(|_, cx| super::close_split(cx)),
+                    Item::new("tab-swap", t("Swap sides").into_owned())
+                        .icon("arrows-left-right")
+                        .on(|_, cx| super::swap(cx)),
+                ));
+                e.push(Entry::Item(
+                    Item::new(
+                        "tab-unsplit",
+                        if parts {
+                            t("One tab only")
+                        } else {
+                            t("Close split view")
+                        }
+                        .into_owned(),
+                    )
+                    .icon("split-view")
+                    .on(|_, cx| super::close_split(cx)),
                 ));
             } else {
                 let i = id.clone();
-                e.push(Entry::Item(Item::new("tab-split", split_label()).icon("split-view").on(move |_, cx| super::split(Some(&i), cx))));
+                e.push(Entry::Item(
+                    Item::new("tab-split", split_label())
+                        .icon("split-view")
+                        .on(move |_, cx| super::split(Some(&i), cx)),
+                ));
             }
             e.push(Entry::Divider);
             let i = id.clone();
-            e.push(Entry::Item(Item::new("tab-close", t("Close tab").into_owned()).icon("x").on(move |_, cx| super::close(&i, cx))));
-            let i = id.clone();
-            e.push(Entry::Item(Item::new("tab-close-others", t("Close other tabs").into_owned()).on(move |_, cx| super::close_others(&i, cx))));
+            e.push(Entry::Item(
+                Item::new("tab-close", t("Close tab").into_owned())
+                    .icon("x")
+                    .on(move |_, cx| super::close(&i, cx)),
+            ));
             let i = id.clone();
             e.push(Entry::Item(
-                Item::new("tab-close-right", if rtl { t("Close tabs to the left") } else { t("Close tabs to the right") }.into_owned())
-                    .on(move |_, cx| super::close_right(&i, cx)),
+                Item::new("tab-close-others", t("Close other tabs").into_owned())
+                    .on(move |_, cx| super::close_others(&i, cx)),
+            ));
+            let i = id.clone();
+            e.push(Entry::Item(
+                Item::new(
+                    "tab-close-right",
+                    if rtl {
+                        t("Close tabs to the left")
+                    } else {
+                        t("Close tabs to the right")
+                    }
+                    .into_owned(),
+                )
+                .on(move |_, cx| super::close_right(&i, cx)),
             ));
         }
         if super::can_reopen() {
             e.push(Entry::Divider);
             e.push(Entry::Item(
-                Item::new("tab-reopen", t("Reopen closed tab").into_owned()).icon("arrow-counter-clockwise").on(|_, cx| super::reopen(cx)),
+                Item::new("tab-reopen", t("Reopen closed tab").into_owned())
+                    .icon("arrow-counter-clockwise")
+                    .on(|_, cx| super::reopen(cx)),
             ));
         }
         let mut menu = Menu::new(e);
@@ -227,25 +329,51 @@ fn bar_menu() -> Build {
         let split = super::tabs().is_some_and(|t| t.split.is_some());
         let mut e = vec![];
         if !super::full() {
-            e.push(Entry::Item(Item::new("bar-new", t("New tab").into_owned()).icon("plus").on(|_, cx| super::open_home(cx))));
+            e.push(Entry::Item(
+                Item::new("bar-new", t("New tab").into_owned())
+                    .icon("plus")
+                    .on(|_, cx| super::open_home(cx)),
+            ));
         }
         if super::can_reopen() {
             e.push(Entry::Item(
-                Item::new("bar-reopen", t("Reopen closed tab").into_owned()).icon("arrow-counter-clockwise").on(|_, cx| super::reopen(cx)),
+                Item::new("bar-reopen", t("Reopen closed tab").into_owned())
+                    .icon("arrow-counter-clockwise")
+                    .on(|_, cx| super::reopen(cx)),
             ));
         }
         if split {
-            e.push(Entry::Item(Item::new("bar-swap", t("Swap sides").into_owned()).icon("arrows-left-right").on(|_, cx| super::swap(cx))));
             e.push(Entry::Item(
-                Item::new("bar-unsplit", if parts { t("One tab only") } else { t("Close split view") }.into_owned())
-                    .icon("split-view")
-                    .on(|_, cx| super::close_split(cx)),
+                Item::new("bar-swap", t("Swap sides").into_owned())
+                    .icon("arrows-left-right")
+                    .on(|_, cx| super::swap(cx)),
+            ));
+            e.push(Entry::Item(
+                Item::new(
+                    "bar-unsplit",
+                    if parts {
+                        t("One tab only")
+                    } else {
+                        t("Close split view")
+                    }
+                    .into_owned(),
+                )
+                .icon("split-view")
+                .on(|_, cx| super::close_split(cx)),
             ));
         } else {
             e.push(Entry::Item(
-                Item::new("bar-split", if parts { t("A second tab in a part") } else { t("Split view") }.into_owned())
-                    .icon("split-view")
-                    .on(|_, cx| super::split(None, cx)),
+                Item::new(
+                    "bar-split",
+                    if parts {
+                        t("A second tab in a part")
+                    } else {
+                        t("Split view")
+                    }
+                    .into_owned(),
+                )
+                .icon("split-view")
+                .on(|_, cx| super::split(None, cx)),
             ));
         }
         let mut menu = Menu::new(e);
@@ -258,7 +386,9 @@ fn bar_menu() -> Build {
 fn index_at(x: f32, dragged: &str) -> Option<usize> {
     PLACES.with(|p| {
         let p = p.borrow();
-        p.iter().position(|(id, b)| id != dragged && x >= f32::from(b.origin.x) && x <= f32::from(b.origin.x + b.size.width))
+        p.iter().position(|(id, b)| {
+            id != dragged && x >= f32::from(b.origin.x) && x <= f32::from(b.origin.x + b.size.width)
+        })
     })
 }
 
@@ -275,34 +405,71 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
     let split = all.split.clone();
     let side_focus = all.side_focus == Some(true);
     let count = all.tabs.len();
-    let dragging = DRAG.with(|d| d.borrow().as_ref().filter(|d| d.moved).map(|d| d.id.clone()));
+    let dragging = DRAG.with(|d| {
+        d.borrow()
+            .as_ref()
+            .filter(|d| d.moved)
+            .map(|d| d.id.clone())
+    });
     // (lane dnd) where the dragged tab is drawn, and whether the others slide
     let pinned = DRAG.with(|d| d.borrow().as_ref().filter(|d| d.moved).and_then(follow));
-    let sliding = dragging.is_some() || SLIDE_UNTIL.with(Cell::get).is_some_and(|t| std::time::Instant::now() < t);
+    let sliding = dragging.is_some()
+        || SLIDE_UNTIL
+            .with(Cell::get)
+            .is_some_and(|t| std::time::Instant::now() < t);
 
     // back and forward, as wide as the rail
-    let nav = (!crate::ui::frame::mac_frame()).then(|| crate::ui::kit::hrow()
-        .flex_none()
-        .w(px(crate::theme::sizes::RAIL - 10.))
-        .justify_center()
-        .gap(px(2.))
-        .child(
-            icon_button("tabs-back", if rtl { "arrow-right" } else { "arrow-left" }, 16., 28., super::can_go(-1))
+    let nav = (!crate::ui::frame::mac_frame()).then(|| {
+        crate::ui::kit::hrow()
+            .flex_none()
+            .w(px(crate::theme::sizes::RAIL - 10.))
+            .justify_center()
+            .gap(px(2.))
+            .child(
+                icon_button(
+                    "tabs-back",
+                    if rtl { "arrow-right" } else { "arrow-left" },
+                    16.,
+                    28.,
+                    super::can_go(-1),
+                )
                 .tooltip(crate::ui::kit::tooltip::tooltip(t("Go back").into_owned()))
                 .on_click(|_, _, cx| super::go(-1, cx)),
-        )
-        .child(
-            icon_button("tabs-forward", if rtl { "arrow-left" } else { "arrow-right" }, 16., 28., super::can_go(1))
-                .tooltip(crate::ui::kit::tooltip::tooltip(t("Go forward").into_owned()))
+            )
+            .child(
+                icon_button(
+                    "tabs-forward",
+                    if rtl { "arrow-left" } else { "arrow-right" },
+                    16.,
+                    28.,
+                    super::can_go(1),
+                )
+                .tooltip(crate::ui::kit::tooltip::tooltip(
+                    t("Go forward").into_owned(),
+                ))
                 .on_click(|_, _, cx| super::go(1, cx)),
-        ));
+            )
+    });
 
-    let mut strip = crate::ui::kit::hrow().id("tabs-strip").relative().flex_1().min_w_0().h_full().gap(px(6.)).overflow_hidden();
+    let mut strip = crate::ui::kit::hrow()
+        .id("tabs-strip")
+        .relative()
+        .flex_1()
+        .min_w_0()
+        .h_full()
+        .gap(px(6.))
+        .overflow_hidden();
     // (lane motion) the front tile gliding to a tab picked with the pointer, under the tabs
     let ghost = PLACES.with(|p| super::glide::ghost(&p.borrow()));
     strip = strip
         .child(super::glide::strip_probe())
-        .child(canvas(|b, _, _| STRIP_B.with(|c| c.set(Some(b))), |_, _, _, _| {}).absolute().top_0().left_0().size_full())
+        .child(
+            canvas(|b, _, _| STRIP_B.with(|c| c.set(Some(b))), |_, _, _, _| {})
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full(),
+        )
         .children(ghost);
     PLACES.with(|p| p.borrow_mut().clear());
     for tab in &all.tabs {
@@ -311,7 +478,11 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
         let side = split.as_deref() == Some(id.as_str());
         let focused = split.is_some() && if side_focus { side } else { front };
         let l = super::label(s, tab_path(tab), true);
-        let n = if front || side { News::default() } else { news(s, tab, cx) };
+        let n = if front || side {
+            News::default()
+        } else {
+            news(s, tab, cx)
+        };
         let in_call = n.since.is_some();
         let fg = if in_call {
             crate::ui::colors(cx).success
@@ -324,7 +495,14 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
         // (lane features) a group tab: the group's picture, else the web's
         // `GroupPicture` fallback (initials), as in the conversations list
         let group_tab = match super::path_route(tab_path(tab)) {
-            crate::state::Route::Conversation(c) if matches!(s.store.channels.get(&c), Some(zrzur_core::models::Channel::Group { .. })) => Some(c),
+            crate::state::Route::Conversation(c)
+                if matches!(
+                    s.store.channels.get(&c),
+                    Some(zrzur_core::models::Channel::Group { .. })
+                ) =>
+            {
+                Some(c)
+            }
             _ => None,
         };
         let picture: AnyElement = match (&l.image, l.icon) {
@@ -332,18 +510,42 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
                 let c = group_tab.clone().unwrap_or_default();
                 crate::ui::avatar::chat_picture(s, &c, l.image.clone().flatten(), &l.name, 20.)
             }
-            (Some(url), _) if l.server_name.is_some() || matches!(super::path_route(tab_path(tab)), crate::state::Route::Server(_)) => {
+            (Some(url), _)
+                if l.server_name.is_some()
+                    || matches!(
+                        super::path_route(tab_path(tab)),
+                        crate::state::Route::Server(_)
+                    ) =>
+            {
                 crate::ui::frame::server_icon(url.clone(), &l.name, 20.)
             }
-            (Some(url), _) => crate::ui::avatar::avatar(url.clone(), 20., &crate::ui::colors(cx), None),
+            (Some(url), _) => {
+                crate::ui::avatar::avatar(url.clone(), 20., &crate::ui::colors(cx), None)
+            }
             // (lane dnd) the web's <Picture>: a 20 px box with the 16 px icon
             // in its middle, so Home lines up with the tabs that show an avatar
-            (None, Some(i)) => div().size(px(20.)).flex_none().flex().items_center().justify_center().child(icon(i, 16., fg)).into_any_element(),
+            (None, Some(i)) => div()
+                .size(px(20.))
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(icon(i, 16., fg))
+                .into_any_element(),
             // a server's page: its icon, the rounded square of every server icon
-            (None, None) if l.server_name.is_some() || matches!(super::path_route(tab_path(tab)), crate::state::Route::Server(_)) => {
+            (None, None)
+                if l.server_name.is_some()
+                    || matches!(
+                        super::path_route(tab_path(tab)),
+                        crate::state::Route::Server(_)
+                    ) =>
+            {
                 crate::ui::frame::server_icon(None, &l.name, 20.)
             }
-            (None, None) => crate::ui::kit::avatar::Avatar::new(None::<String>, l.name.clone(), 20.).into_any_element(),
+            (None, None) => {
+                crate::ui::kit::avatar::Avatar::new(None::<String>, l.name.clone(), 20.)
+                    .into_any_element()
+            }
         };
         let title = match &l.server_name {
             Some(sv) => format!("{} · {sv}", l.name),
@@ -358,13 +560,21 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
                     .text_size(px(12.))
                     .text_color(fg)
                     // ticks while drawn, sleeps once the tab is in front or gone
-                    .child(crate::ui::voice::preview::tick_each_second().absolute().size_0())
+                    .child(
+                        crate::ui::voice::preview::tick_each_second()
+                            .absolute()
+                            .size_0(),
+                    )
                     // digits read left to right in Arabic too
                     .child(format!("\u{2066}{}\u{2069}", call_time(ms)))
                     .into_any_element(),
             )
         } else if n.mentions > 0 {
-            let text = if n.mentions > 99 { "99+".to_owned() } else { n.mentions.to_string() };
+            let text = if n.mentions > 99 {
+                "99+".to_owned()
+            } else {
+                n.mentions.to_string()
+            };
             Some(
                 div()
                     .flex_none()
@@ -383,7 +593,15 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
                     .into_any_element(),
             )
         } else if n.unread {
-            Some(div().flex_none().size(px(8.)).mx(px(4.)).rounded_full().bg(tok::fg_primary()).into_any_element())
+            Some(
+                div()
+                    .flex_none()
+                    .size(px(8.))
+                    .mx(px(4.))
+                    .rounded_full()
+                    .bg(tok::fg_primary())
+                    .into_any_element(),
+            )
         } else {
             None
         };
@@ -403,7 +621,11 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
             .rounded(px(9.))
             .text_color(fg)
             .when(rtl, |d| d.flex_row_reverse())
-            .when((front || side) && !super::glide::arriving(&id), |d| d.bg(tok::bg_sidebar()).border_1().border_color(tok::border_subtle()))
+            .when((front || side) && !super::glide::arriving(&id), |d| {
+                d.bg(tok::bg_sidebar())
+                    .border_1()
+                    .border_color(tok::border_subtle())
+            })
             // (lane motion) the hover colours ease in 120 ms (glide::hover_tab)
             // picked up: lifted over the others, under the pointer (lane dnd: the web's shadow)
             .when(dragging.as_deref() == Some(id.as_str()), |d| {
@@ -427,12 +649,24 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
             .tooltip(crate::ui::kit::tooltip::tooltip(title))
             // split view: the side the person works in, a quiet line under its tab
             .when(focused, |d| {
-                d.child(div().absolute().left(px(12.)).right(px(12.)).bottom(px(-4.)).h(px(2.)).rounded(px(2.)).bg(tok::fg_muted().opacity(0.6)))
+                d.child(
+                    div()
+                        .absolute()
+                        .left(px(12.))
+                        .right(px(12.))
+                        .bottom(px(-4.))
+                        .h(px(2.))
+                        .rounded(px(2.))
+                        .bg(tok::fg_muted().opacity(0.6)),
+                )
             })
             .child(
-                canvas(move |b, _, _| PLACES.with(|p| p.borrow_mut().push((i_move.clone(), b))), |_, _, _, _| {})
-                    .absolute()
-                    .size_full(),
+                canvas(
+                    move |b, _, _| PLACES.with(|p| p.borrow_mut().push((i_move.clone(), b))),
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .size_full(),
             )
             .child(
                 crate::ui::kit::hrow()
@@ -445,9 +679,25 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
                     .text_size(px(13.))
                     .font_weight(gpui::FontWeight::MEDIUM)
                     .when(side, |d| d.child(icon("split-view", 13., tok::fg_muted())))
-                    .child(div().flex_none().size(px(20.)).flex().items_center().justify_center().child(picture))
+                    .child(
+                        div()
+                            .flex_none()
+                            .size(px(20.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(picture),
+                    )
                     .when(l.server_name.is_some(), |d| {
-                        d.child(icon(if in_call || l.voice { "speaker-high" } else { "hash" }, 14., if in_call { fg } else { tok::fg_muted() }))
+                        d.child(icon(
+                            if in_call || l.voice {
+                                "speaker-high"
+                            } else {
+                                "hash"
+                            },
+                            14.,
+                            if in_call { fg } else { tok::fg_muted() },
+                        ))
                     })
                     // (lane rtlfix) an Arabic name ends in "…" on its end side, as the web
                     // (dir="auto", text-overflow: ellipsis); a plain cut lost the start
@@ -456,7 +706,9 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .when(crate::ui::dir_text::has_arabic(&l.name), |d| d.flex().when(rtl, |d| d.justify_end()))
+                            .when(crate::ui::dir_text::has_arabic(&l.name), |d| {
+                                d.flex().when(rtl, |d| d.justify_end())
+                            })
                             .child(crate::ui::dir_text::auto_one(&l.name)),
                     )
                     .children(end),
@@ -490,8 +742,12 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
                         .rounded(px(6.))
                         .cursor_pointer()
                         .hover(|d| d.bg(tok::nav_hover()))
-                        .when(!front, |d| d.opacity(0.).group_hover(group.clone(), |d| d.opacity(1.)))
-                        .tooltip(crate::ui::kit::tooltip::tooltip(t("Close tab").into_owned()))
+                        .when(!front, |d| {
+                            d.opacity(0.).group_hover(group.clone(), |d| d.opacity(1.))
+                        })
+                        .tooltip(crate::ui::kit::tooltip::tooltip(
+                            t("Close tab").into_owned(),
+                        ))
                         .child(icon("x", 13., tok::fg_muted()))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .on_click(move |_, _, cx| {
@@ -504,9 +760,23 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
             // a tab switches on press, as in a browser
             .on_mouse_down(MouseButton::Left, move |ev, _, cx| {
                 let x = f32::from(ev.position.x);
-                let grab = PLACES.with(|p| p.borrow().iter().find(|(t, _)| *t == i_down).map(|(_, b)| x - f32::from(b.origin.x))).unwrap_or(0.);
+                let grab = PLACES
+                    .with(|p| {
+                        p.borrow()
+                            .iter()
+                            .find(|(t, _)| *t == i_down)
+                            .map(|(_, b)| x - f32::from(b.origin.x))
+                    })
+                    .unwrap_or(0.);
                 DRAG.with(|d| {
-                    *d.borrow_mut() = Some(Drag { id: i_down.clone(), x, y: f32::from(ev.position.y), moved: false, grab, at: x })
+                    *d.borrow_mut() = Some(Drag {
+                        id: i_down.clone(),
+                        x,
+                        y: f32::from(ev.position.y),
+                        moved: false,
+                        grab,
+                        at: x,
+                    })
                 });
                 if let Some(from) = super::tabs().map(|t| t.active.clone()) {
                     PLACES.with(|p| super::glide::start(&from, &i_down, &p.borrow()));
@@ -520,17 +790,35 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
             })
             .on_mouse_down(MouseButton::Right, move |ev, window, cx| {
                 cx.stop_propagation();
-                open_at(ev.position, Some(&st_menu), menu_for(&st_menu, &tab_menu), window, cx)
+                open_at(
+                    ev.position,
+                    Some(&st_menu),
+                    menu_for(&st_menu, &tab_menu),
+                    window,
+                    cx,
+                )
             });
         let calm = !(front || side);
         // (lane dnd) the dragged tab under the pointer, over the others; the
         // others slide to their new places (`slide`)
         let held = dragging.as_deref() == Some(id.as_str());
         let el = super::glide::hover_tab(&id, calm, in_call, fg, item);
-        let el = if held { deferred(el).with_priority(1).into_any_element() } else { el };
+        let el = if held {
+            deferred(el).with_priority(1).into_any_element()
+        } else {
+            el
+        };
         strip = strip.child(
-            crate::ui::dnd::glide::glide(slide_key(&id), el, crate::ui::dnd::glide::Axis::Horizontal, sliding && !held, 0., SLIDE_MS, EASE_OUT)
-                .pin(if held { pinned } else { None }),
+            crate::ui::dnd::glide::glide(
+                slide_key(&id),
+                el,
+                crate::ui::dnd::glide::Axis::Horizontal,
+                sliding && !held,
+                0.,
+                SLIDE_MS,
+                EASE_OUT,
+            )
+            .pin(if held { pinned } else { None }),
         );
     }
     let full = count >= MAX_TABS;
@@ -539,7 +827,12 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
             .when(!rtl, |d| d.ml(px(4.)))
             .when(rtl, |d| d.mr(px(4.)))
             .tooltip(crate::ui::kit::tooltip::tooltip(
-                if full { t("You can have up to 9 tabs") } else { t("New tab") }.into_owned(),
+                if full {
+                    t("You can have up to 9 tabs")
+                } else {
+                    t("New tab")
+                }
+                .into_owned(),
             ))
             .on_click(move |_, _, cx| {
                 if !full {
@@ -595,7 +888,12 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
                     // (lane dnd) not while a dev command drives the drag
                     .on_mouse_move(|ev, _, cx| {
                         if !DEV_TAB.with(Cell::get) {
-                            drag_move(f32::from(ev.position.x), f32::from(ev.position.y), ev.dragging(), cx)
+                            drag_move(
+                                f32::from(ev.position.x),
+                                f32::from(ev.position.y),
+                                ev.dragging(),
+                                cx,
+                            )
                         }
                     })
                     .on_mouse_up(MouseButton::Left, |_, _, cx| {
@@ -624,10 +922,16 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
                 (true, true) => 8.,
                 _ => 4.,
             }))
-            .child(canvas(|b, _, _| BAR.with(|c| c.set(Some(b))), |_, _, _, _| {}).absolute().size_full())
+            .child(
+                canvas(|b, _, _| BAR.with(|c| c.set(Some(b))), |_, _, _, _| {})
+                    .absolute()
+                    .size_full(),
+            )
             .children(nav)
             .child(strip)
-            .on_mouse_down(MouseButton::Right, move |ev, window, cx| open_at(ev.position, Some(&st_bar), bar_menu(), window, cx))
+            .on_mouse_down(MouseButton::Right, move |ev, window, cx| {
+                open_at(ev.position, Some(&st_bar), bar_menu(), window, cx)
+            })
             .children(drag)
             .into_any_element(),
     )
@@ -635,7 +939,9 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
 
 /// A move of the pointer while a tab is held (lane dnd: `onPointerMove`).
 fn drag_move(x: f32, y: f32, pressed: bool, cx: &mut App) {
-    let Some(mut d) = DRAG.with(|d| d.borrow().clone()) else { return };
+    let Some(mut d) = DRAG.with(|d| d.borrow().clone()) else {
+        return;
+    };
     if !pressed {
         DRAG.with(|d| d.borrow_mut().take());
         DROP.with(|d| d.set(false));
@@ -647,7 +953,9 @@ fn drag_move(x: f32, y: f32, pressed: bool, cx: &mut App) {
     }
     d.moved = true;
     d.at = x;
-    let below = BAR.with(Cell::get).is_some_and(|b| y > f32::from(b.origin.y + b.size.height) + 24.);
+    let below = BAR
+        .with(Cell::get)
+        .is_some_and(|b| y > f32::from(b.origin.y + b.size.height) + 24.);
     let many = super::tabs().is_some_and(|t| t.tabs.len() > 1);
     DROP.with(|c| c.set(below && many));
     // (lane dnd) past the middle of the tab it is over, in the
@@ -661,7 +969,11 @@ fn drag_move(x: f32, y: f32, pressed: bool, cx: &mut App) {
         && let Some(r) = PLACES.with(|p| p.borrow().get(over).map(|(_, b)| *b))
     {
         let middle = f32::from(r.origin.x + r.size.width / 2.);
-        let to_right = if crate::ui::is_rtl() { over < from } else { over > from };
+        let to_right = if crate::ui::is_rtl() {
+            over < from
+        } else {
+            over > from
+        };
         if (to_right && x > middle) || (!to_right && x < middle) {
             super::move_to(&d.id, over as i64, cx);
         }
@@ -675,9 +987,17 @@ fn drag_up(cx: &mut App) {
     let d = DRAG.with(|d| d.borrow_mut().take());
     // (lane dnd) the dragged tab glides into its place in the row
     if let Some(d) = d.as_ref().filter(|d| d.moved)
-        && let (Some(at), Some(b)) = (follow(d), crate::ui::dnd::glide::layout_of(&slide_key(&d.id)))
+        && let (Some(at), Some(b)) = (
+            follow(d),
+            crate::ui::dnd::glide::layout_of(&slide_key(&d.id)),
+        )
     {
-        crate::ui::dnd::glide::kick(&slide_key(&d.id), at - f32::from(b.origin.x), LAND_MS, LAND_EASE);
+        crate::ui::dnd::glide::kick(
+            &slide_key(&d.id),
+            at - f32::from(b.origin.x),
+            LAND_MS,
+            LAND_EASE,
+        );
     }
     if DROP.with(|c| c.replace(false))
         && let Some(d) = d
@@ -696,11 +1016,25 @@ pub fn dev_drag(cmd: &str, rest: &str, cx: &mut App) {
     match cmd {
         "dnd-tab-press" => {
             let n: usize = rest.trim().parse().unwrap_or(0);
-            let Some((id, b)) = PLACES.with(|p| p.borrow().get(n).cloned()) else { return };
-            let (x, y) = (f32::from(b.origin.x + b.size.width / 2.), f32::from(b.origin.y + b.size.height / 2.));
+            let Some((id, b)) = PLACES.with(|p| p.borrow().get(n).cloned()) else {
+                return;
+            };
+            let (x, y) = (
+                f32::from(b.origin.x + b.size.width / 2.),
+                f32::from(b.origin.y + b.size.height / 2.),
+            );
             AT.with(|c| c.set((x, y)));
             DEV_TAB.with(|c| c.set(true));
-            DRAG.with(|d| *d.borrow_mut() = Some(Drag { id: id.clone(), x, y, moved: false, grab: f32::from(b.size.width) / 2., at: x }));
+            DRAG.with(|d| {
+                *d.borrow_mut() = Some(Drag {
+                    id: id.clone(),
+                    x,
+                    y,
+                    moved: false,
+                    grab: f32::from(b.size.width) / 2.,
+                    at: x,
+                })
+            });
             if let Some(from) = super::tabs().map(|t| t.active.clone()) {
                 PLACES.with(|p| super::glide::start(&from, &id, &p.borrow()));
             }
@@ -708,9 +1042,17 @@ pub fn dev_drag(cmd: &str, rest: &str, cx: &mut App) {
             cx.refresh_windows();
         }
         "dnd-tab-move" => {
-            let n: Vec<f32> = rest.split_whitespace().filter_map(|x| x.parse().ok()).collect();
+            let n: Vec<f32> = rest
+                .split_whitespace()
+                .filter_map(|x| x.parse().ok())
+                .collect();
             let (x, y) = AT.with(Cell::get);
-            drag_move(x + n.first().copied().unwrap_or(0.), y + n.get(1).copied().unwrap_or(0.), true, cx);
+            drag_move(
+                x + n.first().copied().unwrap_or(0.),
+                y + n.get(1).copied().unwrap_or(0.),
+                true,
+                cx,
+            );
         }
         "dnd-tab-up" => {
             drag_up(cx);
@@ -722,7 +1064,10 @@ pub fn dev_drag(cmd: &str, rest: &str, cx: &mut App) {
 
 #[allow(dead_code)]
 fn mentions_label(n: usize) -> String {
-    t_args("{0, plural, one {# mention} other {# mentions}}", &[("0", Arg::Int(n as i64))])
+    t_args(
+        "{0, plural, one {# mention} other {# mentions}}",
+        &[("0", Arg::Int(n as i64))],
+    )
 }
 
 #[cfg(test)]

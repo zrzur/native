@@ -5,12 +5,12 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-
 static ENABLED: AtomicBool = AtomicBool::new(true);
 
 /// Reads the saved choice (Settings → Notifications) at start.
 pub fn init() {
-    let off = std::fs::read_to_string(crate::session::data_dir().join("notifications")).is_ok_and(|v| v.trim() == "off");
+    let off = std::fs::read_to_string(crate::session::data_dir().join("notifications"))
+        .is_ok_and(|v| v.trim() == "off");
     ENABLED.store(!off, Ordering::Relaxed);
     init_content();
 }
@@ -22,7 +22,8 @@ pub fn enabled() -> bool {
 pub fn set_enabled(on: bool) {
     ENABLED.store(on, Ordering::Relaxed);
     let dir = crate::session::data_dir();
-    let _ = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(dir.join("notifications"), if on { "on" } else { "off" }));
+    let _ = std::fs::create_dir_all(&dir)
+        .and_then(|_| std::fs::write(dir.join("notifications"), if on { "on" } else { "off" }));
 }
 
 static SHOW_CONTENT: AtomicBool = AtomicBool::new(true);
@@ -35,15 +36,20 @@ pub fn show_content() -> bool {
 }
 
 pub fn init_content() {
-    let off = std::fs::read_to_string(crate::session::data_dir().join("notification-content")).is_ok_and(|v| v.trim() == "off");
+    let off = std::fs::read_to_string(crate::session::data_dir().join("notification-content"))
+        .is_ok_and(|v| v.trim() == "off");
     SHOW_CONTENT.store(!off, Ordering::Relaxed);
 }
 
 pub fn set_show_content(on: bool) {
     SHOW_CONTENT.store(on, Ordering::Relaxed);
     let dir = crate::session::data_dir();
-    let _ = std::fs::create_dir_all(&dir)
-        .and_then(|_| std::fs::write(dir.join("notification-content"), if on { "on" } else { "off" }));
+    let _ = std::fs::create_dir_all(&dir).and_then(|_| {
+        std::fs::write(
+            dir.join("notification-content"),
+            if on { "on" } else { "off" },
+        )
+    });
 }
 
 /// Shows the notification without holding up the window.

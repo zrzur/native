@@ -17,8 +17,8 @@ pub fn started_at_login() -> bool {
 mod imp {
     use super::super::identity::{APP_ID, wide};
     use windows_sys::Win32::System::Registry::{
-        HKEY, HKEY_CURRENT_USER, KEY_QUERY_VALUE, KEY_SET_VALUE, REG_SZ, RRF_RT_REG_SZ, RegCloseKey, RegDeleteValueW, RegGetValueW,
-        RegOpenKeyExW, RegSetValueExW,
+        HKEY, HKEY_CURRENT_USER, KEY_QUERY_VALUE, KEY_SET_VALUE, REG_SZ, RRF_RT_REG_SZ,
+        RegCloseKey, RegDeleteValueW, RegGetValueW, RegOpenKeyExW, RegSetValueExW,
     };
 
     const RUN: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -52,14 +52,28 @@ mod imp {
     pub fn set(on: bool) -> bool {
         unsafe {
             let mut key: HKEY = std::ptr::null_mut();
-            if RegOpenKeyExW(HKEY_CURRENT_USER, wide(RUN).as_ptr(), 0, KEY_SET_VALUE | KEY_QUERY_VALUE, &mut key) != 0 {
+            if RegOpenKeyExW(
+                HKEY_CURRENT_USER,
+                wide(RUN).as_ptr(),
+                0,
+                KEY_SET_VALUE | KEY_QUERY_VALUE,
+                &mut key,
+            ) != 0
+            {
                 return false;
             }
             let done = if on {
                 match command() {
                     Some(c) => {
                         let v = wide(&c);
-                        RegSetValueExW(key, wide(APP_ID).as_ptr(), 0, REG_SZ, v.as_ptr() as *const u8, (v.len() * 2) as u32) == 0
+                        RegSetValueExW(
+                            key,
+                            wide(APP_ID).as_ptr(),
+                            0,
+                            REG_SZ,
+                            v.as_ptr() as *const u8,
+                            (v.len() * 2) as u32,
+                        ) == 0
                     }
                     None => false,
                 }
@@ -80,7 +94,11 @@ mod imp {
     use super::super::identity::{APP_ID, NAME};
 
     fn file() -> Option<std::path::PathBuf> {
-        Some(dirs::config_dir()?.join("autostart").join(format!("{APP_ID}.desktop")))
+        Some(
+            dirs::config_dir()?
+                .join("autostart")
+                .join(format!("{APP_ID}.desktop")),
+        )
     }
 
     /// `Exec=` with the exe quoted as the Desktop Entry spec asks
@@ -97,7 +115,9 @@ mod imp {
     }
 
     pub fn enabled() -> bool {
-        let (Some(f), Some(e)) = (file(), exec()) else { return false };
+        let (Some(f), Some(e)) = (file(), exec()) else {
+            return false;
+        };
         std::fs::read_to_string(f).is_ok_and(|t| t.lines().any(|l| l == e))
     }
 
@@ -110,8 +130,12 @@ mod imp {
             };
         }
         let Some(e) = exec() else { return false };
-        let text = format!("[Desktop Entry]\nType=Application\nName={NAME}\n{e}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n");
-        f.parent().is_some_and(|d| std::fs::create_dir_all(d).is_ok()) && std::fs::write(&f, text).is_ok()
+        let text = format!(
+            "[Desktop Entry]\nType=Application\nName={NAME}\n{e}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n"
+        );
+        f.parent()
+            .is_some_and(|d| std::fs::create_dir_all(d).is_ok())
+            && std::fs::write(&f, text).is_ok()
     }
 }
 
@@ -122,11 +146,18 @@ mod imp {
     use super::super::identity::APP_ID;
 
     fn file() -> Option<std::path::PathBuf> {
-        Some(dirs::home_dir()?.join("Library/LaunchAgents").join(format!("{APP_ID}.plist")))
+        Some(
+            dirs::home_dir()?
+                .join("Library/LaunchAgents")
+                .join(format!("{APP_ID}.plist")),
+        )
     }
 
     fn xml(s: &str) -> String {
-        s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+        s.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&quot;")
     }
 
     fn exe() -> Option<String> {
@@ -134,7 +165,9 @@ mod imp {
     }
 
     pub fn enabled() -> bool {
-        let (Some(f), Some(e)) = (file(), exe()) else { return false };
+        let (Some(f), Some(e)) = (file(), exe()) else {
+            return false;
+        };
         std::fs::read_to_string(f).is_ok_and(|t| t.contains(&format!("<string>{e}</string>")))
     }
 
@@ -151,7 +184,9 @@ mod imp {
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>Label</key><string>{APP_ID}</string>\n  <key>ProgramArguments</key><array><string>{e}</string><string>{}</string></array>\n  <key>RunAtLoad</key><true/>\n</dict>\n</plist>\n",
             super::ARG
         );
-        f.parent().is_some_and(|d| std::fs::create_dir_all(d).is_ok()) && std::fs::write(&f, text).is_ok()
+        f.parent()
+            .is_some_and(|d| std::fs::create_dir_all(d).is_ok())
+            && std::fs::write(&f, text).is_ok()
     }
 }
 

@@ -14,8 +14,8 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels,
-    SharedString, Window, point, px,
+    AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement,
+    LayoutId, Pixels, SharedString, Window, point, px,
 };
 
 use crate::ui::kit::motion;
@@ -125,15 +125,37 @@ pub fn kick(key: &str, delta: f32, ms: u64, ease: (f32, f32, f32, f32)) {
     }
     SEEN.with(|s| {
         if let Some(seen) = s.borrow_mut().get_mut(key) {
-            seen.run = Some(Run { delta, at: Instant::now(), ms, ease });
+            seen.run = Some(Run {
+                delta,
+                at: Instant::now(),
+                ms,
+                ease,
+            });
         }
     });
 }
 
 /// `key` names the element across frames; `reference` is subtracted from
 /// its place (pass the list's scroll offset so scrolling is not a move).
-pub fn glide(key: impl Into<SharedString>, child: impl IntoElement, axis: Axis, armed: bool, reference: f32, ms: u64, ease: (f32, f32, f32, f32)) -> Glide {
-    Glide { key: key.into(), child: child.into_any_element(), axis, armed, reference, ms, ease, pin: None }
+pub fn glide(
+    key: impl Into<SharedString>,
+    child: impl IntoElement,
+    axis: Axis,
+    armed: bool,
+    reference: f32,
+    ms: u64,
+    ease: (f32, f32, f32, f32),
+) -> Glide {
+    Glide {
+        key: key.into(),
+        child: child.into_any_element(),
+        axis,
+        armed,
+        reference,
+        ms,
+        ease,
+        pin: None,
+    }
 }
 
 impl Element for Glide {
@@ -179,7 +201,13 @@ impl Element for Glide {
         let now = Instant::now();
         let shift = SEEN.with(|s| {
             let mut s = s.borrow_mut();
-            let seen = s.entry(self.key.clone()).or_insert(Seen { pos, layout: bounds, size, at: now, run: None });
+            let seen = s.entry(self.key.clone()).or_insert(Seen {
+                pos,
+                layout: bounds,
+                size,
+                at: now,
+                run: None,
+            });
             let current = seen.run.as_ref().and_then(Run::offset);
             if current.is_none() {
                 seen.run = None;
@@ -189,7 +217,12 @@ impl Element for Glide {
             let recent = now.duration_since(seen.at) < Duration::from_secs(3);
             if self.armed && !still && recent && (seen.pos - pos).abs() >= 0.5 {
                 let delta = seen.pos + current.unwrap_or(0.) - pos;
-                seen.run = Some(Run { delta, at: now, ms: self.ms, ease: self.ease });
+                seen.run = Some(Run {
+                    delta,
+                    at: now,
+                    ms: self.ms,
+                    ease: self.ease,
+                });
             }
             seen.pos = pos;
             seen.layout = bounds;

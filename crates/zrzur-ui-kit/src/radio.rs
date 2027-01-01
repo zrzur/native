@@ -110,7 +110,11 @@ impl RenderOnce for Radio {
                     .id(super::sub(&self.id, i))
                     // (lane infra) a radio button to screen readers, checked or not
                     .role(gpui::Role::RadioButton)
-                    .aria_toggled(if checked { gpui::Toggled::True } else { gpui::Toggled::False })
+                    .aria_toggled(if checked {
+                        gpui::Toggled::True
+                    } else {
+                        gpui::Toggled::False
+                    })
                     .aria_label(o.label.clone())
                     .aria_position_in_set(i + 1)
                     .aria_size_of_set(count)
@@ -118,7 +122,9 @@ impl RenderOnce for Radio {
                     .gap(px(10.))
                     .when(enabled, |d| {
                         d.cursor_pointer()
-                            .tab_index(0).on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default()).focus_visible(move |s| s.shadow(focus_ring(focus)))
+                            .tab_index(0)
+                            .on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
+                            .focus_visible(move |s| s.shadow(focus_ring(focus)))
                     })
                     .when(!enabled, |d| {
                         d.opacity(t.disabled_opacity).cursor_not_allowed()

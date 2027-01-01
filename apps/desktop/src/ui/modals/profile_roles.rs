@@ -69,12 +69,17 @@ pub fn open_user_profile_roles(
     user: &str,
 ) -> Entity<ProfileRoles> {
     let view = cx.new(|cx| {
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t("Search roles").into_owned()));
-        let subs = vec![cx.subscribe_in(&search, window, |_: &mut ProfileRoles, _, ev: &InputEvent, _, cx| {
-            if let InputEvent::Change = ev {
-                cx.notify();
-            }
-        })];
+        let search =
+            cx.new(|cx| InputState::new(window, cx).placeholder(t("Search roles").into_owned()));
+        let subs = vec![cx.subscribe_in(
+            &search,
+            window,
+            |_: &mut ProfileRoles, _, ev: &InputEvent, _, cx| {
+                if let InputEvent::Change = ev {
+                    cx.notify();
+                }
+            },
+        )];
         ProfileRoles {
             state: state.clone(),
             server: server.to_owned(),
@@ -88,7 +93,10 @@ pub fn open_user_profile_roles(
     frame::open(window, cx, Size::Sm, false, view.clone());
     if can_edit_roles(state.read(cx), server, user) {
         // `autofocus`
-        view.read(cx).search.clone().update(cx, |s, cx| s.focus(window, cx));
+        view.read(cx)
+            .search
+            .clone()
+            .update(cx, |s, cx| s.focus(window, cx));
     }
     super::dev_view(cx, &view, ProfileRoles::dev);
     view
@@ -98,7 +106,9 @@ impl ProfileRoles {
     /// Development commands: `search <text>`, `tick <role>`.
     pub fn dev(&mut self, cmd: &str, arg: &str, window: &mut Window, cx: &mut Context<Self>) {
         match cmd {
-            "search" => self.search.update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
+            "search" => self
+                .search
+                .update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
             "tick" => self.toggle(arg.to_owned(), window, cx),
             _ => {}
         }
@@ -161,7 +171,10 @@ impl ProfileRoles {
             &self.state,
             window,
             cx,
-            move |api| async move { api.edit_member_value(&server, &user, &json!({ "roles": roles })).await },
+            move |api| async move {
+                api.edit_member_value(&server, &user, &json!({ "roles": roles }))
+                    .await
+            },
             move |this: &mut Self, r, _, cx| {
                 this.pending.retain(|p| *p != id);
                 if let Err(e) = r {
@@ -172,10 +185,21 @@ impl ProfileRoles {
         );
     }
 
-    fn row(&self, id: &str, role: &v0::Role, edit: bool, has: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn row(
+        &self,
+        id: &str,
+        role: &v0::Role,
+        edit: bool,
+        has: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let p = colors(cx);
         let can = can_give_role(self.state.read(cx), &self.server, role);
-        let dot_bg = role.colour.as_deref().and_then(crate::ui::chat::css_colour).unwrap_or(p.fg_muted);
+        let dot_bg = role
+            .colour
+            .as_deref()
+            .and_then(crate::ui::chat::css_colour)
+            .unwrap_or(p.fg_muted);
         let dot = div().flex_none().size(px(12.)).rounded_full().bg(dot_bg);
         let name = div().flex_1().min_w_0().truncate().child(role.name.clone());
         let base = hrow()
@@ -205,19 +229,32 @@ impl ProfileRoles {
             .flex()
             .items_center()
             .when(!can, |d| d.opacity(0.5))
-            .child(zrzur_ui_kit::checkbox::eased_track(SharedString::from(format!("role-track:{id}")), has));
+            .child(zrzur_ui_kit::checkbox::eased_track(
+                SharedString::from(format!("role-track:{id}")),
+                has,
+            ));
         base.id(SharedString::from(format!("role:{id}")))
             .aria_label(SharedString::from(role.name.clone()))
             .role(gpui::Role::Switch)
             .when(!can, |d| d.text_color(p.fg_muted))
-            .when(can && !busy, move |d| d.cursor_pointer().hover(move |st| st.bg(hover)))
+            .when(can && !busy, move |d| {
+                d.cursor_pointer().hover(move |st| st.bg(hover))
+            })
             .when(busy, |d| d.opacity(0.6))
             .when(can, |d| {
-                d.on_click(cx.listener(move |this, _, window, cx| this.toggle(rid.clone(), window, cx)))
+                d.on_click(
+                    cx.listener(move |this, _, window, cx| this.toggle(rid.clone(), window, cx)),
+                )
             })
             .child(dot)
             .child(name)
-            .when(!can, |d| d.child(Icon::new(L::LockKeyhole).size(px(14.)).text_color(p.fg_muted)))
+            .when(!can, |d| {
+                d.child(
+                    Icon::new(L::LockKeyhole)
+                        .size(px(14.))
+                        .text_color(p.fg_muted),
+                )
+            })
             .child(switch)
             .into_any_element()
     }
@@ -228,13 +265,18 @@ impl Render for ProfileRoles {
         let p = colors(cx);
         let (edit, name) = {
             let s = self.state.read(cx);
-            (can_edit_roles(s, &self.server, &self.user), crate::ui::people::name_in(&s.store, &self.user, Some(&self.server)))
+            (
+                can_edit_roles(s, &self.server, &self.user),
+                crate::ui::people::name_in(&s.store, &self.user, Some(&self.server)),
+            )
         };
         let roles = self.roles(edit, cx);
         let has = self.member_roles(cx);
         let query = !self.search.read(cx).value().trim().is_empty();
-        let rows: Vec<AnyElement> =
-            roles.iter().map(|(id, r)| self.row(id, r, edit, has.contains(id), cx)).collect();
+        let rows: Vec<AnyElement> = roles
+            .iter()
+            .map(|(id, r)| self.row(id, r, edit, has.contains(id), cx))
+            .collect();
         let empty = rows.is_empty();
         Frame::new("user-profile-roles")
             .title(tf("{0}'s roles", &[arg(name)]))
@@ -258,7 +300,12 @@ impl Render for ProfileRoles {
                                 .bg(p.bg_input)
                                 .text_size(px(14.))
                                 .child(Icon::new(L::Search).size(px(16.)).text_color(p.fg_muted))
-                                .child(div().flex_1().min_w_0().child(Input::new(&self.search).appearance(false))),
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .child(Input::new(&self.search).appearance(false)),
+                                ),
                         )
                     })
                     .child(
@@ -277,7 +324,14 @@ impl Render for ProfileRoles {
                                         .text_size(px(14.))
                                         .text_color(p.fg_muted)
                                         .text_center()
-                                        .child(if query { t("No role matches.") } else { t("No roles.") }.into_owned()),
+                                        .child(
+                                            if query {
+                                                t("No role matches.")
+                                            } else {
+                                                t("No roles.")
+                                            }
+                                            .into_owned(),
+                                        ),
                                 )
                             })
                             .children(rows),

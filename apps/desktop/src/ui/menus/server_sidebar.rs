@@ -12,7 +12,13 @@ use super::{Build, Entry, Item, Menu, open_at, perm};
 use crate::state::AppState;
 
 /// Opens it at `at` (a right click on the list's background).
-pub fn open_server_sidebar_menu(state: &Entity<AppState>, server: &str, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
+pub fn open_server_sidebar_menu(
+    state: &Entity<AppState>,
+    server: &str,
+    at: Point<Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let (st, id) = (state.clone(), server.to_owned());
     let build: Build = Rc::new(move |_, cx| Menu::new(entries(&st, &id, cx)));
     open_at(at, Some(state), build, window, cx);
@@ -28,14 +34,33 @@ pub(super) fn entries(state: &Entity<AppState>, server: &str, cx: &App) -> Vec<E
         out.push(
             Item::new("create-channel", t("Create channel").into_owned())
                 .icon("plus")
-                .on(move |w, cx| hooks::open(Dialog::CreateChannel { server: sid.clone(), category: None }, w, cx, &st))
+                .on(move |w, cx| {
+                    hooks::open(
+                        Dialog::CreateChannel {
+                            server: sid.clone(),
+                            category: None,
+                        },
+                        w,
+                        cx,
+                        &st,
+                    )
+                })
                 .into(),
         );
         let (st, sid) = (state.clone(), server.to_owned());
         out.push(
             Item::new("create-category", t("Create category").into_owned())
                 .icon("folder-plus")
-                .on(move |w, cx| hooks::open(Dialog::CreateCategory { server: sid.clone() }, w, cx, &st))
+                .on(move |w, cx| {
+                    hooks::open(
+                        Dialog::CreateCategory {
+                            server: sid.clone(),
+                        },
+                        w,
+                        cx,
+                        &st,
+                    )
+                })
                 .into(),
         );
     }

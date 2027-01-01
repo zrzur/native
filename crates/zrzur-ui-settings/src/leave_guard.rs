@@ -63,7 +63,9 @@ pub fn hold_back(cx: &mut App) -> bool {
     UNTIL.with(|u| u.set(Some(Instant::now() + NUDGE)));
     cx.refresh_windows();
     cx.spawn(async move |cx| {
-        cx.background_executor().timer(NUDGE + Duration::from_millis(20)).await;
+        cx.background_executor()
+            .timer(NUDGE + Duration::from_millis(20))
+            .await;
         cx.update(|cx| cx.refresh_windows());
     })
     .detach();
@@ -88,8 +90,16 @@ pub fn nudge_text(p: &Palette) -> Option<AnyElement> {
             .gap(px(8.))
             .items_center()
             .text_color(p.warning)
-            .child(Icon::new(L::CircleAlert).size(px(18.)).text_color(p.warning))
-            .child(div().min_w_0().child(t("Save or reset your changes first.").into_owned()))
+            .child(
+                Icon::new(L::CircleAlert)
+                    .size(px(18.))
+                    .text_color(p.warning),
+            )
+            .child(
+                div()
+                    .min_w_0()
+                    .child(t("Save or reset your changes first.").into_owned()),
+            )
             .into_any_element()
     })
 }

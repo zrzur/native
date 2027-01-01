@@ -11,8 +11,8 @@ use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
 use gpui::{
-    AnyElement, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, px,
+    AnyElement, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, Render,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     input::{InputState, TextareaState},
@@ -56,7 +56,10 @@ fn status_name(s: &str) -> String {
 
 /// `useDate`: `dateStyle: "medium"` (the day as the app writes dates).
 fn date(v: &Value) -> String {
-    kit::ms(v).filter(|ms| *ms > 0).map(kit::long_date).unwrap_or_default()
+    kit::ms(v)
+        .filter(|ms| *ms > 0)
+        .map(kit::long_date)
+        .unwrap_or_default()
 }
 
 /// Subjects of the tickets seen so far, by id (`subjects`): the page title
@@ -76,7 +79,10 @@ pub fn forget_subjects() {
 fn remember(list: &[Value]) {
     if let Ok(mut s) = subjects().lock() {
         for tk in list {
-            s.insert(kit::s(tk, "_id").to_owned(), kit::s(tk, "subject").to_owned());
+            s.insert(
+                kit::s(tk, "_id").to_owned(),
+                kit::s(tk, "subject").to_owned(),
+            );
         }
     }
 }
@@ -88,7 +94,11 @@ pub fn title(page: &str) -> Option<String> {
         "support/new/feature" => Some(t("Suggest a feature").into_owned()),
         _ => {
             let id = page.strip_prefix("support/")?;
-            let known = subjects().lock().ok().and_then(|s| s.get(id).cloned()).filter(|s| !s.is_empty());
+            let known = subjects()
+                .lock()
+                .ok()
+                .and_then(|s| s.get(id).cloned())
+                .filter(|s| !s.is_empty());
             Some(known.unwrap_or_else(|| t("Ticket").into_owned()))
         }
     }
@@ -100,13 +110,25 @@ pub fn is_support(page: &str) -> bool {
 }
 
 /// The page for `support`, `support/new…` or `support/<id>`.
-pub fn page(state: Entity<AppState>, page: &str, window: &mut Window, cx: &mut gpui::App) -> gpui::AnyView {
+pub fn page(
+    state: Entity<AppState>,
+    page: &str,
+    window: &mut Window,
+    cx: &mut gpui::App,
+) -> gpui::AnyView {
     match page {
         "support" => cx.new(|cx| ContactSupport::new(state, cx)).into(),
-        "support/new" => cx.new(|cx| NewTicket::new(state, "account", window, cx)).into(),
-        "support/new/feature" => cx.new(|cx| NewTicket::new(state, "feature", window, cx)).into(),
+        "support/new" => cx
+            .new(|cx| NewTicket::new(state, "account", window, cx))
+            .into(),
+        "support/new/feature" => cx
+            .new(|cx| NewTicket::new(state, "feature", window, cx))
+            .into(),
         other => {
-            let id = other.strip_prefix("support/").unwrap_or_default().to_owned();
+            let id = other
+                .strip_prefix("support/")
+                .unwrap_or_default()
+                .to_owned();
             cx.new(|cx| TicketPage::new(state, id, window, cx)).into()
         }
     }
@@ -118,7 +140,11 @@ fn go(state: &Entity<AppState>, page: String, cx: &mut gpui::App) {
 
 /// `Pill` with the accent for an answered ticket.
 fn status_pill(p: &crate::theme::Palette, status: &str) -> AnyElement {
-    kit::pill(p, status_name(status), (status == "Answered").then_some(p.accent))
+    kit::pill(
+        p,
+        status_name(status),
+        (status == "Answered").then_some(p.accent),
+    )
 }
 
 // ------------------------------------------------------------ the page
@@ -130,13 +156,21 @@ pub struct ContactSupport {
 
 impl ContactSupport {
     fn new(state: Entity<AppState>, cx: &mut Context<Self>) -> Self {
-        kit::load(&state, cx, |api| async move { api.support_tickets().await }, |this: &mut Self, l| {
-            if let Load::Ready(Value::Array(list)) = &l {
-                remember(list);
-            }
-            this.tickets = l;
-        });
-        Self { state, tickets: Load::Loading }
+        kit::load(
+            &state,
+            cx,
+            |api| async move { api.support_tickets().await },
+            |this: &mut Self, l| {
+                if let Load::Ready(Value::Array(list)) = &l {
+                    remember(list);
+                }
+                this.tickets = l;
+            },
+        );
+        Self {
+            state,
+            tickets: Load::Loading,
+        }
     }
 }
 
@@ -154,25 +188,40 @@ impl Render for ContactSupport {
         let mut list = section(t("Your tickets"));
         match &self.tickets {
             Load::Failed(_) => {
-                list = list.row(row("sup-failed", t("Your tickets couldn't be loaded. Try again later.")).icon(L::TriangleAlert));
+                list = list.row(
+                    row(
+                        "sup-failed",
+                        t("Your tickets couldn't be loaded. Try again later."),
+                    )
+                    .icon(L::TriangleAlert),
+                );
             }
             Load::Loading => list = list.row(row("sup-none", t("Loading…")).icon(L::Inbox)),
             Load::Ready(v) => {
                 let items = v.as_array().cloned().unwrap_or_default();
                 if items.is_empty() {
-                    list = list.row(row("sup-none", t("You haven't written to support yet.")).icon(L::Inbox));
+                    list = list.row(
+                        row("sup-none", t("You haven't written to support yet.")).icon(L::Inbox),
+                    );
                 }
                 for tk in items {
                     let id = kit::s(&tk, "_id").to_owned();
                     let st = self.state.clone();
                     let to = format!("support/{id}");
                     list = list.row(
-                        row(SharedString::from(format!("sup-{id}")), kit::s(&tk, "subject").to_owned())
-                            .icon(L::MessageSquareText)
-                            .description(format!("{} · {}", category_name(kit::s(&tk, "category")), date(&tk["updated_at"])))
-                            .control(status_pill(&p, kit::s(&tk, "status")))
-                            .navigational()
-                            .on_click(move |_, cx| go(&st, to.clone(), cx)),
+                        row(
+                            SharedString::from(format!("sup-{id}")),
+                            kit::s(&tk, "subject").to_owned(),
+                        )
+                        .icon(L::MessageSquareText)
+                        .description(format!(
+                            "{} · {}",
+                            category_name(kit::s(&tk, "category")),
+                            date(&tk["updated_at"])
+                        ))
+                        .control(status_pill(&p, kit::s(&tk, "status")))
+                        .navigational()
+                        .on_click(move |_, cx| go(&st, to.clone(), cx)),
                     );
                 }
             }
@@ -184,24 +233,52 @@ impl Render for ContactSupport {
 // ------------------------------------------------------- a new ticket
 
 /// A text area with its label (`TextField rows`).
-fn area_field(p: &crate::theme::Palette, label: String, state: &Entity<TextareaState>, window: &Window, cx: &gpui::App) -> AnyElement {
+fn area_field(
+    p: &crate::theme::Palette,
+    label: String,
+    state: &Entity<TextareaState>,
+    window: &Window,
+    cx: &gpui::App,
+) -> AnyElement {
     v_flex()
         .w_full()
         .gap(px(8.))
-        .child(start(text(label, 13., 20., FontWeight::SEMIBOLD, p.fg_secondary)))
-        .child(
-            crate::ui::kit::text_field::textarea_field(("ta", (state).entity_id()), state, crate::ui::kit::text_field::FieldLook::default(), window, cx),
-        )
+        .child(start(text(
+            label,
+            13.,
+            20.,
+            FontWeight::SEMIBOLD,
+            p.fg_secondary,
+        )))
+        .child(crate::ui::kit::text_field::textarea_field(
+            ("ta", (state).entity_id()),
+            state,
+            crate::ui::kit::text_field::FieldLook::default(),
+            window,
+            cx,
+        ))
         .into_any_element()
 }
 
 /// The page's buttons in one row at its end, the main one last (`Actions`).
 fn actions() -> gpui::Div {
-    hrow().w_full().map(crate::ui::kit::justify_row_end).items_center().gap(px(8.))
+    hrow()
+        .w_full()
+        .map(crate::ui::kit::justify_row_end)
+        .items_center()
+        .gap(px(8.))
 }
 
 fn error_line(p: &crate::theme::Palette, e: &str) -> AnyElement {
-    start(div().w_full().text_size(px(13.)).line_height(px(18.)).text_color(p.danger)).child(e.to_owned()).into_any_element()
+    start(
+        div()
+            .w_full()
+            .text_size(px(13.))
+            .line_height(px(18.))
+            .text_color(p.danger),
+    )
+    .child(e.to_owned())
+    .into_any_element()
 }
 
 pub struct NewTicket {
@@ -214,17 +291,47 @@ pub struct NewTicket {
 }
 
 impl NewTicket {
-    fn new(state: Entity<AppState>, category: &'static str, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(
+        state: Entity<AppState>,
+        category: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let subject = cx.new(|cx| InputState::new(window, cx));
-        let body = cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).rows(6));
+        let body = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .spell_checker(crate::ui::spellcheck::checker())
+                .rows(6)
+        });
         cx.observe(&subject, |_, _, cx| cx.notify()).detach();
         cx.observe(&body, |_, _, cx| cx.notify()).detach();
-        Self { state, category, subject, body, busy: false, error: None }
+        Self {
+            state,
+            category,
+            subject,
+            body,
+            busy: false,
+            error: None,
+        }
     }
 
     fn values(&self, cx: &gpui::App) -> (String, String) {
-        let subject: String = self.subject.read(cx).value().trim().chars().take(120).collect();
-        let body: String = self.body.read(cx).value().trim().chars().take(4000).collect();
+        let subject: String = self
+            .subject
+            .read(cx)
+            .value()
+            .trim()
+            .chars()
+            .take(120)
+            .collect();
+        let body: String = self
+            .body
+            .read(cx)
+            .value()
+            .trim()
+            .chars()
+            .take(4000)
+            .collect();
         (subject, body)
     }
 
@@ -267,23 +374,47 @@ impl Render for NewTicket {
         let p = colors(cx);
         let view = cx.entity().downgrade();
         let current = self.category;
-        let about = select(&p, "sup-category", category_name(current), 240., move |mut menu, _, _| {
-            for c in CATEGORIES {
-                let v = view.clone();
-                menu = menu.item(SelectItem::new(category_name(c)).checked(current == c).on_click(move |_, _, cx| {
-                    let _ = v.update(cx, |this, cx| {
-                        this.category = c;
-                        cx.notify();
-                    });
-                }));
-            }
-            menu
-        });
+        let about = select(
+            &p,
+            "sup-category",
+            category_name(current),
+            240.,
+            move |mut menu, _, _| {
+                for c in CATEGORIES {
+                    let v = view.clone();
+                    menu = menu.item(
+                        SelectItem::new(category_name(c))
+                            .checked(current == c)
+                            .on_click(move |_, _, cx| {
+                                let _ = v.update(cx, |this, cx| {
+                                    this.category = c;
+                                    cx.notify();
+                                });
+                            }),
+                    );
+                }
+                menu
+            },
+        );
         let about = untitled().row(row("sup-about", t("About")).icon(L::Headset).control(about));
         let form = untitled().child(
             layout::form_panel()
-                .child(layout::field(&p, "sup-subject", Some(t("Subject").into_owned().into()), &self.subject, Some(120), window, cx))
-                .child(area_field(&p, t("Your message").into_owned(), &self.body, window, cx)),
+                .child(layout::field(
+                    &p,
+                    "sup-subject",
+                    Some(t("Subject").into_owned().into()),
+                    &self.subject,
+                    Some(120),
+                    window,
+                    cx,
+                ))
+                .child(area_field(
+                    &p,
+                    t("Your message").into_owned(),
+                    &self.body,
+                    window,
+                    cx,
+                )),
         );
         let ready = self.ready(cx) && !self.busy;
         let st = self.state.clone();
@@ -296,15 +427,24 @@ impl Render for NewTicket {
                     .on_click(move |_, _, cx| go(&st, "support".into(), cx)),
             )
             .child(
-                parts::button(&p, "sup-send", if self.busy { t("Sending…") } else { t("Send") }, Variant::Filled)
-                    .h(px(36.))
-                    .px(px(16.))
-                    .when(!ready, |d| d.opacity(0.5))
-                    .when(ready, |d| {
-                        d.on_click(move |_, _, cx| {
-                            let _ = send_view.update(cx, |this, cx| this.submit(cx));
-                        })
-                    }),
+                parts::button(
+                    &p,
+                    "sup-send",
+                    if self.busy {
+                        t("Sending…")
+                    } else {
+                        t("Send")
+                    },
+                    Variant::Filled,
+                )
+                .h(px(36.))
+                .px(px(16.))
+                .when(!ready, |d| d.opacity(0.5))
+                .when(ready, |d| {
+                    d.on_click(move |_, _, cx| {
+                        let _ = send_view.update(cx, |this, cx| this.submit(cx));
+                    })
+                }),
             );
         parts::page()
             .child(about.render(&p))
@@ -328,17 +468,39 @@ pub struct TicketPage {
 }
 
 impl TicketPage {
-    fn new(state: Entity<AppState>, id: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let body = cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).rows(3));
+    fn new(
+        state: Entity<AppState>,
+        id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let body = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .spell_checker(crate::ui::spellcheck::checker())
+                .rows(3)
+        });
         cx.observe(&body, |_, _, cx| cx.notify()).detach();
         let tid = id.clone();
-        kit::load(&state, cx, move |api| async move { api.support_ticket(&tid).await }, |this: &mut Self, l| {
-            if let Load::Ready(tk) = &l {
-                remember(std::slice::from_ref(tk));
-            }
-            this.ticket = l;
-        });
-        Self { state, id, ticket: Load::Loading, body, busy: None, error: None, clear: false }
+        kit::load(
+            &state,
+            cx,
+            move |api| async move { api.support_ticket(&tid).await },
+            |this: &mut Self, l| {
+                if let Load::Ready(tk) = &l {
+                    remember(std::slice::from_ref(tk));
+                }
+                this.ticket = l;
+            },
+        );
+        Self {
+            state,
+            id,
+            ticket: Load::Loading,
+            body,
+            busy: None,
+            error: None,
+            clear: false,
+        }
     }
 
     fn run(&mut self, key: &'static str, cx: &mut Context<Self>) {
@@ -346,7 +508,14 @@ impl TicketPage {
             return;
         }
         let id = self.id.clone();
-        let body: String = self.body.read(cx).value().trim().chars().take(4000).collect();
+        let body: String = self
+            .body
+            .read(cx)
+            .value()
+            .trim()
+            .chars()
+            .take(4000)
+            .collect();
         if key == "send" && body.is_empty() {
             return;
         }
@@ -402,7 +571,11 @@ impl TicketPage {
                     .when(staff, |d| {
                         let d = d.bg(p.accent.opacity(0.10)).border_color(p.accent);
                         // only the start edge carries the accent, 3px
-                        if rtl { d.border_r(px(3.)) } else { d.border_l(px(3.)) }
+                        if rtl {
+                            d.border_r(px(3.))
+                        } else {
+                            d.border_l(px(3.))
+                        }
                     })
                     .child(start(text(meta, 12., 16., FontWeight::MEDIUM, p.fg_muted)))
                     .child(
@@ -439,13 +612,31 @@ impl Render for TicketPage {
                 .control(status_pill(&p, &status)),
         );
         let messages = tk["messages"].as_array().cloned().unwrap_or_default();
-        let mut page = parts::page().child(head.render(&p)).child(self.talk(&p, &messages));
+        let mut page = parts::page()
+            .child(head.render(&p))
+            .child(self.talk(&p, &messages));
         if can_reply {
-            page = page.child(untitled().child(layout::form_panel().child(area_field(&p, t("Reply").into_owned(), &self.body, window, cx))).render(&p));
+            page = page.child(
+                untitled()
+                    .child(layout::form_panel().child(area_field(
+                        &p,
+                        t("Reply").into_owned(),
+                        &self.body,
+                        window,
+                        cx,
+                    )))
+                    .render(&p),
+            );
         } else {
             page = page.child(
                 untitled()
-                    .row(row("sup-closed", t("This ticket is closed. Write a new one if you still need help.")).icon(L::Lock))
+                    .row(
+                        row(
+                            "sup-closed",
+                            t("This ticket is closed. Write a new one if you still need help."),
+                        )
+                        .icon(L::Lock),
+                    )
                     .render(&p),
             );
         }
@@ -456,27 +647,45 @@ impl Render for TicketPage {
         let view = cx.entity().downgrade();
         let state_button = if status == "Closed" {
             let v = view.clone();
-            parts::button(&p, "sup-reopen", t("Reopen"), Variant::Tonal).on_click(move |_, _, cx| {
-                let _ = v.update(cx, |this, cx| this.run("reopen", cx));
-            })
+            parts::button(&p, "sup-reopen", t("Reopen"), Variant::Tonal).on_click(
+                move |_, _, cx| {
+                    let _ = v.update(cx, |this, cx| this.run("reopen", cx));
+                },
+            )
         } else {
             let v = view.clone();
-            parts::button(&p, "sup-close", t("My problem is solved"), Variant::Text).on_click(move |_, _, cx| {
-                let _ = v.update(cx, |this, cx| this.run("close", cx));
-            })
+            parts::button(&p, "sup-close", t("My problem is solved"), Variant::Text).on_click(
+                move |_, _, cx| {
+                    let _ = v.update(cx, |this, cx| this.run("close", cx));
+                },
+            )
         };
-        let mut buttons = actions().child(state_button.h(px(36.)).px(px(16.)).when(!idle, |d| d.opacity(0.5)));
+        let mut buttons = actions().child(
+            state_button
+                .h(px(36.))
+                .px(px(16.))
+                .when(!idle, |d| d.opacity(0.5)),
+        );
         if can_reply {
             let has_body = !self.body.read(cx).value().trim().is_empty();
             let v = view.clone();
             buttons = buttons.child(
-                parts::button(&p, "sup-reply", if self.busy == Some("send") { t("Sending…") } else { t("Send reply") }, Variant::Filled)
-                    .h(px(36.))
-                    .px(px(16.))
-                    .when(!(has_body && idle), |d| d.opacity(0.5))
-                    .on_click(move |_, _, cx| {
-                        let _ = v.update(cx, |this, cx| this.run("send", cx));
-                    }),
+                parts::button(
+                    &p,
+                    "sup-reply",
+                    if self.busy == Some("send") {
+                        t("Sending…")
+                    } else {
+                        t("Send reply")
+                    },
+                    Variant::Filled,
+                )
+                .h(px(36.))
+                .px(px(16.))
+                .when(!(has_body && idle), |d| d.opacity(0.5))
+                .on_click(move |_, _, cx| {
+                    let _ = v.update(cx, |this, cx| this.run("send", cx));
+                }),
             );
         }
         page.child(buttons)

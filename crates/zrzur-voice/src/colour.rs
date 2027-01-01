@@ -30,7 +30,12 @@ impl Matrix {
     /// What a stream of this codec is read as by browsers (`video/VP9`,
     /// `VP8`, `h264`...). An unknown or empty codec: BT.601, libyuv's own.
     pub fn of_codec(mime: &str) -> Matrix {
-        let codec = mime.rsplit('/').next().unwrap_or_default().trim().to_ascii_lowercase();
+        let codec = mime
+            .rsplit('/')
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .to_ascii_lowercase();
         match codec.as_str() {
             "vp9" | "h264" | "h265" | "av1" => Matrix::Bt709,
             _ => Matrix::Bt601,
@@ -71,7 +76,13 @@ pub fn bgra_to_i420_709(src: &[u8], stride: usize, width: u32, height: u32, out:
     let (sy, su, sv) = (sy as usize, su as usize, sv as usize);
     let (py, pu, pv) = out.data_mut();
     let pairs = h / 2;
-    let threads = if w * h >= 640 * 360 { std::thread::available_parallelism().map_or(1, |n| n.get()).clamp(1, 4) } else { 1 };
+    let threads = if w * h >= 640 * 360 {
+        std::thread::available_parallelism()
+            .map_or(1, |n| n.get())
+            .clamp(1, 4)
+    } else {
+        1
+    };
     let per = pairs.div_ceil(threads).max(1);
     let bands = src
         .chunks(stride * 2 * per)
@@ -96,7 +107,18 @@ pub fn bgra_to_i420_709(src: &[u8], stride: usize, width: u32, height: u32, out:
 
 /// `pairs` pairs of rows of [`bgra_to_i420_709`]
 #[allow(clippy::too_many_arguments)]
-fn band(src: &[u8], stride: usize, w: usize, pairs: usize, py: &mut [u8], sy: usize, pu: &mut [u8], su: usize, pv: &mut [u8], sv: usize) {
+fn band(
+    src: &[u8],
+    stride: usize,
+    w: usize,
+    pairs: usize,
+    py: &mut [u8],
+    sy: usize,
+    pu: &mut [u8],
+    su: usize,
+    pv: &mut [u8],
+    sv: usize,
+) {
     for pair in 0..pairs {
         let row = pair * 2;
         let a = &src[row * stride..][..w * 4];
@@ -111,7 +133,12 @@ fn band(src: &[u8], stride: usize, w: usize, pairs: usize, py: &mut [u8], sy: us
         }
         let urow = &mut pu[pair * su..][..w / 2];
         let vrow = &mut pv[pair * sv..][..w / 2];
-        for (((u, v), p), q) in urow.iter_mut().zip(vrow.iter_mut()).zip(a.chunks_exact(8)).zip(b.chunks_exact(8)) {
+        for (((u, v), p), q) in urow
+            .iter_mut()
+            .zip(vrow.iter_mut())
+            .zip(a.chunks_exact(8))
+            .zip(b.chunks_exact(8))
+        {
             let bb = (p[0] as i32 + p[4] as i32 + q[0] as i32 + q[4] as i32 + 2) >> 2;
             let g = (p[1] as i32 + p[5] as i32 + q[1] as i32 + q[5] as i32 + 2) >> 2;
             let r = (p[2] as i32 + p[6] as i32 + q[2] as i32 + q[6] as i32 + 2) >> 2;
@@ -167,7 +194,9 @@ mod tests {
     ];
 
     fn flat(rgb: [u8; 3], w: u32, h: u32) -> Vec<u8> {
-        (0..w * h).flat_map(|_| [rgb[2], rgb[1], rgb[0], 255]).collect()
+        (0..w * h)
+            .flat_map(|_| [rgb[2], rgb[1], rgb[0], 255])
+            .collect()
     }
 
     fn close(want: [u8; 3], bgra: &[u8], within: i32) -> bool {
@@ -201,21 +230,40 @@ mod tests {
     fn a_large_picture_split_in_bands_matches_one_band() {
         // a gradient with a stride wider than the picture
         let (w, h, stride) = (642u32, 362u32, 642 * 4 + 16);
-        let src: Vec<u8> = (0..h as usize * stride).map(|i| ((i * 7 + i / stride * 3) % 251) as u8).collect();
+        let src: Vec<u8> = (0..h as usize * stride)
+            .map(|i| ((i * 7 + i / stride * 3) % 251) as u8)
+            .collect();
         let mut split = I420Buffer::new(w, h);
         bgra_to_i420_709(&src, stride, w, h, &mut split);
         let mut one = I420Buffer::new(w, h);
         let (sy, su, sv) = one.strides();
         let (sy, su, sv) = (sy as usize, su as usize, sv as usize);
         let (py, pu, pv) = one.data_mut();
-        band(&src, stride, w as usize, h as usize / 2, py, sy, pu, su, pv, sv);
+        band(
+            &src,
+            stride,
+            w as usize,
+            h as usize / 2,
+            py,
+            sy,
+            pu,
+            su,
+            pv,
+            sv,
+        );
         assert_eq!(split.data(), one.data());
     }
 
     #[test]
     fn bt709_values_are_the_standard_ones() {
         // BT.709 limited range: red 63 102 240, green 173 42 26, blue 32 240 118
-        let want = [([255, 0, 0], [63, 102, 240]), ([0, 255, 0], [173, 42, 26]), ([0, 0, 255], [32, 240, 118]), ([255, 255, 255], [235, 128, 128]), ([0, 0, 0], [16, 128, 128])];
+        let want = [
+            ([255, 0, 0], [63, 102, 240]),
+            ([0, 255, 0], [173, 42, 26]),
+            ([0, 0, 255], [32, 240, 118]),
+            ([255, 255, 255], [235, 128, 128]),
+            ([0, 0, 0], [16, 128, 128]),
+        ];
         for (rgb, yuv) in want {
             let mut i = I420Buffer::new(2, 2);
             bgra_to_i420_709(&flat(rgb, 2, 2), 8, 2, 2, &mut i);
@@ -231,7 +279,18 @@ mod tests {
             let mut i = I420Buffer::new(w, h);
             let (sy, su, sv) = i.strides();
             let (y, u, v) = i.data_mut();
-            yuv_helper::argb_to_i420(&flat(rgb, w, h), w * 4, y, sy, u, su, v, sv, w as i32, h as i32);
+            yuv_helper::argb_to_i420(
+                &flat(rgb, w, h),
+                w * 4,
+                y,
+                sy,
+                u,
+                su,
+                v,
+                sv,
+                w as i32,
+                h as i32,
+            );
             let (sy, su, sv) = i.strides();
             let (y, u, v) = i.data();
             let mut out = vec![0u8; (w * h * 4) as usize];

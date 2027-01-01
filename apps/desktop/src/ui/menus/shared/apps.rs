@@ -44,7 +44,9 @@ pub fn forget() {
 fn commands_key(s: &AppState, channel: Option<&str>, server: Option<&str>) -> Option<String> {
     if let Some(c) = channel.and_then(|c| s.store.channels.get(c)) {
         match c {
-            v0::Channel::TextChannel { id, server, parent, .. } => {
+            v0::Channel::TextChannel {
+                id, server, parent, ..
+            } => {
                 return Some(format!("{server}#{}", parent.as_deref().unwrap_or(id)));
             }
             v0::Channel::DirectMessage { .. } => {
@@ -63,10 +65,16 @@ fn load(state: &Entity<AppState>, key: String, cx: &mut App) {
     if CACHE.with(|c| c.borrow().contains_key(&key)) {
         return;
     }
-    if FAILED.with(|f| f.borrow().get(&key).is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(15))) {
+    if FAILED.with(|f| {
+        f.borrow()
+            .get(&key)
+            .is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(15))
+    }) {
         return;
     }
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     CACHE.with(|c| c.borrow_mut().insert(key.clone(), None));
     let round = ROUND.with(|r| r.get());
     // (lane core) a bot's commands in a conversation, else the server's
@@ -76,7 +84,9 @@ fn load(state: &Entity<AppState>, key: String, cx: &mut App) {
     };
     let dm = key.strip_prefix("dm:").map(str::to_owned);
     let bot = key.strip_prefix("dm:").map(str::to_owned);
-    let bot_user = bot.as_ref().and_then(|b| state.read(cx).store.user(b).cloned());
+    let bot_user = bot
+        .as_ref()
+        .and_then(|b| state.read(cx).store.user(b).cloned());
     cx.spawn(async move |cx| {
         let result = crate::runtime::run(async move { api.commands_for(dm.as_deref(), &server, channel.as_deref()).await }).await;
         let list = match result {
@@ -126,14 +136,18 @@ fn dedupe(commands: &[Value]) -> Vec<Value> {
     for c in commands {
         let key = format!(
             "{}\u{0}{}\u{0}{}",
-            c.get("application_id").and_then(|v| v.as_str()).unwrap_or(""),
+            c.get("application_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or(""),
             c.get("type").and_then(|v| v.as_str()).unwrap_or(""),
             c.get("name").and_then(|v| v.as_str()).unwrap_or("")
         );
         match kept.iter().position(|(k, _)| *k == key) {
             None => kept.push((key, c.clone())),
             Some(i) => {
-                if kept[i].1.get("server_id").is_none_or(|v| v.is_null()) && c.get("server_id").is_some_and(|v| !v.is_null()) {
+                if kept[i].1.get("server_id").is_none_or(|v| v.is_null())
+                    && c.get("server_id").is_some_and(|v| !v.is_null())
+                {
                     kept.remove(i);
                     kept.push((key, c.clone()));
                 }
@@ -145,7 +159,11 @@ fn dedupe(commands: &[Value]) -> Vec<Value> {
 
 /// The name in the reader's language (`localized`).
 fn localized(c: &Value) -> String {
-    let name = c.get("name").and_then(|v| v.as_str()).unwrap_or("").to_owned();
+    let name = c
+        .get("name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_owned();
     let code = zrzur_i18n::locale().code();
     let short = code.split('-').next().unwrap_or(code);
     c.get("name_localizations")
@@ -175,7 +193,10 @@ pub fn apps_entries(
             let app = data
                 .applications
                 .iter()
-                .find(|a| a.get("_id").and_then(|v| v.as_str()) == c.get("application_id").and_then(|v| v.as_str()))
+                .find(|a| {
+                    a.get("_id").and_then(|v| v.as_str())
+                        == c.get("application_id").and_then(|v| v.as_str())
+                })
                 .cloned();
             (localized(&c), c, app)
         })
@@ -188,10 +209,18 @@ pub fn apps_entries(
         .into_iter()
         .enumerate()
         .map(|(i, (name, command, app))| {
-            let app_id = command.get("application_id").and_then(|v| v.as_str()).unwrap_or("").to_owned();
+            let app_id = command
+                .get("application_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_owned();
             let fallback = app
                 .as_ref()
-                .and_then(|a| a.get("display_name").and_then(|v| v.as_str()).or_else(|| a.get("username").and_then(|v| v.as_str())))
+                .and_then(|a| {
+                    a.get("display_name")
+                        .and_then(|v| v.as_str())
+                        .or_else(|| a.get("username").and_then(|v| v.as_str()))
+                })
                 .unwrap_or("")
                 .to_owned();
             let st = state.clone();
@@ -209,15 +238,31 @@ pub fn apps_entries(
                 .into()
         })
         .collect();
-    Some(Entry::Sub(Item::new("apps", t("Apps").into_owned()).icon("robot"), children))
+    Some(Entry::Sub(
+        Item::new("apps", t("Apps").into_owned()).icon("robot"),
+        children,
+    ))
 }
 
 /// `runCommand`: through the interactions store as the command bar's, so
 /// the "used /command" line, its waiting dots and its error show under the
 /// message as on the web (before 27.0.1 a bare POST with an error toast).
-fn run_command(state: &Entity<AppState>, channel: &str, command: &Value, target: &str, cx: &mut App) {
+fn run_command(
+    state: &Entity<AppState>,
+    channel: &str,
+    command: &Value,
+    target: &str,
+    cx: &mut App,
+) {
     match serde_json::from_value::<zrzur_core::models::ApplicationCommand>(command.clone()) {
-        Ok(c) => crate::ui::interactions::run_command(state, channel, &c, vec![], Some(target.to_owned()), cx),
+        Ok(c) => crate::ui::interactions::run_command(
+            state,
+            channel,
+            &c,
+            vec![],
+            Some(target.to_owned()),
+            cx,
+        ),
         Err(e) => log::warn!("[apps] command not read: {e}"),
     }
 }

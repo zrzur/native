@@ -149,7 +149,10 @@ fn file() -> std::path::PathBuf {
 
 impl Saved {
     fn load() -> Saved {
-        std::fs::read_to_string(file()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+        std::fs::read_to_string(file())
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default()
     }
 
     fn save(&self) {
@@ -170,11 +173,17 @@ impl Saved {
 
     /// The hash of the permission a controller names
     fn named(&self, id: &str) -> Option<&str> {
-        self.allowed.iter().map(|a| a.hash.as_str()).find(|h| server::id_of(h) == id)
+        self.allowed
+            .iter()
+            .map(|a| a.hash.as_str())
+            .find(|h| server::id_of(h) == id)
     }
 
     fn allow(&mut self, name: String, token: &str) {
-        self.allowed.push(Allowed { name, hash: server::hash(token) });
+        self.allowed.push(Allowed {
+            name,
+            hash: server::hash(token),
+        });
         if self.allowed.len() > MOST_ALLOWED {
             self.allowed.remove(0);
         }
@@ -207,7 +216,8 @@ pub fn get(cx: &App) -> Option<Entity<Controls>> {
 /// After the main window opened
 pub fn start(state: Entity<AppState>, window: AnyWindowHandle, cx: &mut App) {
     let controls = cx.new(|cx| {
-        cx.observe(&state, |this: &mut Controls, _, cx| this.look(cx)).detach();
+        cx.observe(&state, |this: &mut Controls, _, cx| this.look(cx))
+            .detach();
         Controls {
             state: state.clone(),
             window,
@@ -227,7 +237,9 @@ pub fn start(state: Entity<AppState>, window: AnyWindowHandle, cx: &mut App) {
     }
     #[cfg(windows)]
     {
-        let hwnd = window.update(cx, |_, w, _| crate::overlay::win::hwnd_of(w)).unwrap_or(0);
+        let hwnd = window
+            .update(cx, |_, w, _| crate::overlay::win::hwnd_of(w))
+            .unwrap_or(0);
         thumb::start(hwnd, listen(&controls, cx));
         system_call::start(listen(&controls, cx));
     }
@@ -242,7 +254,9 @@ pub fn start(state: Entity<AppState>, window: AnyWindowHandle, cx: &mut App) {
 /// The voice state is made on first use: from then on its changes are heard
 pub fn voice_made(voice: &Entity<crate::voice::VoiceState>, cx: &mut App) {
     let Some(controls) = get(cx) else { return };
-    controls.update(cx, |_, cx| cx.observe(voice, |this, _, cx| this.look(cx)).detach());
+    controls.update(cx, |_, cx| {
+        cx.observe(voice, |this, _, cx| this.look(cx)).detach()
+    });
 }
 
 /// Presses of the system's own buttons, from whatever thread they come on
@@ -255,7 +269,10 @@ fn listen(controls: &Entity<Controls>, cx: &mut App) -> Presses {
     let controls = controls.downgrade();
     cx.spawn(async move |cx| {
         while let Some((action, to)) = rx.next().await {
-            if controls.update(cx, |c, cx| c.later(action, to, cx)).is_err() {
+            if controls
+                .update(cx, |c, cx| c.later(action, to, cx))
+                .is_err()
+            {
                 break;
             }
         }
@@ -267,7 +284,12 @@ fn listen(controls: &Entity<Controls>, cx: &mut App) -> Presses {
 /// The call as it is
 pub fn now(state: &Entity<AppState>, cx: &App) -> Now {
     let signed_in = state.read(cx).store.me().is_some();
-    let Some(voice) = crate::voice::get(cx) else { return Now { signed_in, ..Now::default() } };
+    let Some(voice) = crate::voice::get(cx) else {
+        return Now {
+            signed_in,
+            ..Now::default()
+        };
+    };
     let v = voice.read(cx);
     Now {
         signed_in,
@@ -281,7 +303,13 @@ pub fn now(state: &Entity<AppState>, cx: &App) -> Now {
 }
 
 /// Do it, exactly as the call's own buttons would
-fn act(state: &Entity<AppState>, window: AnyWindowHandle, action: Action, to: To, cx: &mut App) -> Result<(), Why> {
+fn act(
+    state: &Entity<AppState>,
+    window: AnyWindowHandle,
+    action: Action,
+    to: To,
+    cx: &mut App,
+) -> Result<(), Why> {
     let now = now(state, cx);
     check(now, action)?;
     match action {
@@ -331,7 +359,11 @@ impl Controls {
         #[cfg(windows)]
         {
             // all of Zrzur hidden from viewers: the preview is in their picture
-            thumb::show(if crate::ui::hide_all::on() { Now::default() } else { now });
+            thumb::show(if crate::ui::hide_all::on() {
+                Now::default()
+            } else {
+                now
+            });
             system_call::show(now);
         }
         #[cfg(target_os = "macos")]
@@ -380,7 +412,10 @@ impl Controls {
         self.no_port = self.server.is_none();
         self._events = Some(cx.spawn(async move |this, cx| {
             while let Some(event) = rx.next().await {
-                if this.update(cx, |this, cx| this.on_event(event, cx)).is_err() {
+                if this
+                    .update(cx, |this, cx| this.on_event(event, cx))
+                    .is_err()
+                {
                     break;
                 }
             }
@@ -391,7 +426,8 @@ impl Controls {
         use server::Event;
         match event {
             Event::Hello { conn, name, known } => {
-                let known = known.and_then(|(id, nonce)| Some((self.saved.named(&id)?.to_owned(), nonce)));
+                let known =
+                    known.and_then(|(id, nonce)| Some((self.saved.named(&id)?.to_owned(), nonce)));
                 if let Some((hash, nonce)) = known {
                     if let Some(server) = &self.server {
                         server.prove(conn, &hash, &nonce);
@@ -411,7 +447,12 @@ impl Controls {
                     server.ready(conn, &hash, None, self.last);
                 }
             }
-            Event::Do { conn, action, to, hold } => {
+            Event::Do {
+                conn,
+                action,
+                to,
+                hold,
+            } => {
                 if action == Action::Mute {
                     self.held = (hold && to == To::Off).then_some(conn);
                 }
@@ -480,8 +521,12 @@ impl Controls {
             return;
         }
         let token = yes.then(server::new_token).flatten();
-        let Some(token) = token else { return self.answer_no(cx) };
-        let Some((_, name)) = self.asking.take() else { return };
+        let Some(token) = token else {
+            return self.answer_no(cx);
+        };
+        let Some((_, name)) = self.asking.take() else {
+            return;
+        };
         self.noes = 0;
         self.saved.allow(name, &token);
         self.saved.save();
@@ -506,8 +551,14 @@ mod tests {
 
     #[test]
     fn only_what_is_possible_now() {
-        let out = Now { signed_in: true, ..Now::default() };
-        let call = Now { in_call: true, ..out };
+        let out = Now {
+            signed_in: true,
+            ..Now::default()
+        };
+        let call = Now {
+            in_call: true,
+            ..out
+        };
         assert_eq!(check(Now::default(), Action::Mute), Err(Why::NotSignedIn));
         assert_eq!(check(Now::default(), Action::Show), Ok(()));
         // the microphone can be shut before a call, as in the app
@@ -527,7 +578,14 @@ mod tests {
 
     #[test]
     fn names_go_both_ways() {
-        for a in [Action::Mute, Action::Deafen, Action::Camera, Action::Share, Action::Leave, Action::Show] {
+        for a in [
+            Action::Mute,
+            Action::Deafen,
+            Action::Camera,
+            Action::Share,
+            Action::Leave,
+            Action::Show,
+        ] {
             assert_eq!(Action::parse(a.name()), Some(a));
         }
         assert_eq!(Action::parse("unmuteEverybody"), None);
@@ -535,7 +593,10 @@ mod tests {
 
     #[test]
     fn a_token_is_kept_as_a_hash_only() {
-        let mut saved = Saved { on: true, allowed: Vec::new() };
+        let mut saved = Saved {
+            on: true,
+            allowed: Vec::new(),
+        };
         let token = server::new_token().unwrap();
         assert_eq!(token.len(), 64);
         saved.allow("Stream Deck".into(), &token);

@@ -278,11 +278,17 @@ fn activate(st: &gpui::Entity<St>, ix: usize, window: &mut Window, cx: &mut App)
     let handler = {
         let s = st.read(cx);
         let e = s.entries.borrow();
-        e.get(ix).filter(|e| e.enabled).and_then(|e| e.handler.clone())
+        e.get(ix)
+            .filter(|e| e.enabled)
+            .and_then(|e| e.handler.clone())
     };
     set_open(st, false, cx);
     if let Some(h) = handler {
-        h(&ClickEvent::Keyboard(KeyboardClickEvent::default()), window, cx);
+        h(
+            &ClickEvent::Keyboard(KeyboardClickEvent::default()),
+            window,
+            cx,
+        );
     }
     window.refresh();
 }
@@ -333,7 +339,13 @@ fn mark_keyboard(st: &gpui::Entity<St>, cx: &mut App) {
 
 /// One key on the trigger; false when the select has no use for it (the
 /// key goes on to the page).
-fn handle_key(st: &gpui::Entity<St>, key: &str, key_char: Option<&str>, window: &mut Window, cx: &mut App) -> bool {
+fn handle_key(
+    st: &gpui::Entity<St>,
+    key: &str,
+    key_char: Option<&str>,
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
     mark_keyboard(st, cx);
     let open = st.read(cx).open;
     if !open {
@@ -406,7 +418,8 @@ fn handle_key(st: &gpui::Entity<St>, key: &str, key_char: Option<&str>, window: 
         }
         _ => {
             // type-ahead
-            let Some(ch) = key_char.filter(|c| c.chars().count() == 1 && !c.trim().is_empty()) else {
+            let Some(ch) = key_char.filter(|c| c.chars().count() == 1 && !c.trim().is_empty())
+            else {
                 return false;
             };
             let now = Instant::now();
@@ -432,7 +445,11 @@ fn handle_key(st: &gpui::Entity<St>, key: &str, key_char: Option<&str>, window: 
                 let list = entries.borrow();
                 // one letter again: the next row with it
                 let single = typed.chars().count() == 1;
-                let after = if single { hi.map(|h| h + 1).unwrap_or(0) } else { hi.unwrap_or(0) };
+                let after = if single {
+                    hi.map(|h| h + 1).unwrap_or(0)
+                } else {
+                    hi.unwrap_or(0)
+                };
                 enabled
                     .iter()
                     .copied()
@@ -454,7 +471,11 @@ fn on_key(st: &gpui::Entity<St>, ev: &KeyDownEvent, window: &mut Window, cx: &mu
     }
     let key = ev.keystroke.key.as_str();
     // the typed character (a plain letter key when the platform gives none)
-    let typed = ev.keystroke.key_char.as_deref().or((key.chars().count() == 1).then_some(key));
+    let typed = ev
+        .keystroke
+        .key_char
+        .as_deref()
+        .or((key.chars().count() == 1).then_some(key));
     if handle_key(st, key, typed, window, cx) {
         cx.stop_propagation();
     }
@@ -565,7 +586,11 @@ impl Select {
     }
 
     /// The rows as one list, with the chosen row marked.
-    fn rows(&self, window: &mut Window, cx: &mut App) -> (Vec<SelectItem>, Option<f32>, Option<f32>) {
+    fn rows(
+        &self,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (Vec<SelectItem>, Option<f32>, Option<f32>) {
         match &self.source {
             Source::Options(opts) => {
                 let items = opts
@@ -593,7 +618,10 @@ impl Select {
                 let mut items = m.items;
                 if !items.iter().any(|i| i.checked) {
                     if let Some(v) = &self.value {
-                        if let Some(i) = items.iter_mut().find(|i| i.kind == Kind::Item && &i.label == v) {
+                        if let Some(i) = items
+                            .iter_mut()
+                            .find(|i| i.kind == Kind::Item && &i.label == v)
+                        {
                             i.checked = true;
                         }
                     }
@@ -645,7 +673,13 @@ impl RenderOnce for Select {
 
         let (is_open, focus, bounds, entries, scroll) = {
             let s = st.read(cx);
-            (s.open, s.focus.clone(), s.bounds.clone(), s.entries.clone(), s.scroll.clone())
+            (
+                s.open,
+                s.focus.clone(),
+                s.bounds.clone(),
+                s.entries.clone(),
+                s.scroll.clone(),
+            )
         };
         let focused = focus.is_focused(window);
         // the focus left the trigger while the list was open (Tab): close
@@ -722,14 +756,29 @@ impl RenderOnce for Select {
         // ---- trigger
         let ring = (is_open || (focused && st.read(cx).kb)) && enabled;
         let inner: AnyElement = if let Some(f) = self.trigger.clone() {
-            f(TriggerState { label: label.clone(), open: shown, focused, leading }, window, cx)
+            f(
+                TriggerState {
+                    label: label.clone(),
+                    open: shown,
+                    focused,
+                    leading,
+                },
+                window,
+                cx,
+            )
         } else {
             let hover_border = t.field_border_hover;
             hrow()
                 .w_full()
                 .min_h(px(self.min_h))
                 .py(px(7.))
-                .map(|d| if rtl { d.pr(px(12.)).pl(px(10.)) } else { d.pl(px(12.)).pr(px(10.)) })
+                .map(|d| {
+                    if rtl {
+                        d.pr(px(12.)).pl(px(10.))
+                    } else {
+                        d.pl(px(12.)).pr(px(10.))
+                    }
+                })
                 .gap(px(if self.min_h > 40. { 12. } else { 8. }))
                 .items_center()
                 // (lane inputs) the text fields' corners and focus ring
@@ -737,8 +786,12 @@ impl RenderOnce for Select {
                 .bg(t.field_bg)
                 .border_1()
                 .border_color(if ring { t.accent } else { t.field_border })
-                .when(ring, |d| d.shadow(crate::text_field::focus_glow(t.accent, 1.)))
-                .when(!ring && enabled, move |d| d.hover(move |s| s.border_color(hover_border)))
+                .when(ring, |d| {
+                    d.shadow(crate::text_field::focus_glow(t.accent, 1.))
+                })
+                .when(!ring && enabled, move |d| {
+                    d.hover(move |s| s.border_color(hover_border))
+                })
                 .text_size(px(14.))
                 .text_color(if has_value { t.fg_primary } else { t.fg_muted })
                 .when(self.min_h > 40., |d| d.font_weight(weight(500)))
@@ -839,7 +892,11 @@ impl RenderOnce for Select {
             let above_room = f32::from(b.top()) - 12.;
             let up = est > below && above_room > below;
             let x = if rtl { b.right() } else { b.left() };
-            let y = if up { b.top() - px(4.) } else { b.bottom() + px(4.) };
+            let y = if up {
+                b.top() - px(4.)
+            } else {
+                b.bottom() + px(4.)
+            };
             let corner = match (up, rtl) {
                 (false, false) => gpui::Anchor::TopLeft,
                 (false, true) => gpui::Anchor::TopRight,
@@ -906,7 +963,11 @@ impl RenderOnce for Select {
                                 .items_center()
                                 .rounded(px(t.shape_row()))
                                 .border_1()
-                                .border_color(if on { t.accent } else { gpui::transparent_black() })
+                                .border_color(if on {
+                                    t.accent
+                                } else {
+                                    gpui::transparent_black()
+                                })
                                 .text_size(px(14.))
                                 .text_color(color)
                                 .when(on, |d| d.font_weight(weight(600)))
@@ -928,11 +989,13 @@ impl RenderOnce for Select {
                                             });
                                         }
                                     })
-                                    .on_click(move |_, window, cx| {
-                                        if pick.read(cx).open {
-                                            activate(&pick, i, window, cx);
-                                        }
-                                    })
+                                    .on_click(
+                                        move |_, window, cx| {
+                                            if pick.read(cx).open {
+                                                activate(&pick, i, window, cx);
+                                            }
+                                        },
+                                    )
                                 })
                                 .into_any_element()
                         }

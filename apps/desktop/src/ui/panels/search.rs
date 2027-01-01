@@ -40,7 +40,6 @@ pub const SEARCH_KEYS: [&str; 8] = [
 ];
 pub const HAS_VALUES: [&str; 6] = ["link", "file", "image", "video", "embed", "sound"];
 
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Token {
     pub key: &'static str,
@@ -123,7 +122,12 @@ pub fn parse(input: &str) -> Parsed {
         tokens: p
             .tokens
             .into_iter()
-            .map(|t| Token { key: t.key.as_str(), value: t.value, start: t.start, end: t.end })
+            .map(|t| Token {
+                key: t.key.as_str(),
+                value: t.value,
+                start: t.start,
+                end: t.end,
+            })
             .collect(),
     }
 }
@@ -156,7 +160,12 @@ pub fn to_request(parsed: &Parsed, resolver: &dyn Resolver) -> Request {
             .tokens
             .iter()
             .filter_map(|t| {
-                Some(syn::SearchToken { key: syn::SearchKey::parse(t.key)?, value: t.value.clone(), start: t.start, end: t.end })
+                Some(syn::SearchToken {
+                    key: syn::SearchKey::parse(t.key)?,
+                    value: t.value.clone(),
+                    start: t.start,
+                    end: t.end,
+                })
             })
             .collect(),
     };
@@ -171,7 +180,11 @@ pub fn to_request(parsed: &Parsed, resolver: &dyn Resolver) -> Request {
         problems: r
             .problems
             .into_iter()
-            .map(|p| Problem { key: p.key.as_str(), value: p.value, reason: reason_of(p.reason) })
+            .map(|p| Problem {
+                key: p.key.as_str(),
+                value: p.value,
+                reason: reason_of(p.reason),
+            })
             .collect(),
         empty: r.empty,
         truncated: r.truncated,
@@ -816,11 +829,18 @@ impl Render for SearchResults {
                         .text_size(px(12.))
                         .text_center()
                         .text_color(z::fg_muted())
-                        .child(crate::ui::dir_text::says(t("Only the first 64 characters are searched."))),
+                        .child(crate::ui::dir_text::says(t(
+                            "Only the first 64 characters are searched.",
+                        ))),
                 );
             }
             if self.looking_up {
-                body = body.child(crate::ui::kit::hrow().justify_center().py(px(8.)).child(Spinner::new()));
+                body = body.child(
+                    crate::ui::kit::hrow()
+                        .justify_center()
+                        .py(px(8.))
+                        .child(Spinner::new()),
+                );
             }
             if request.as_ref().is_some_and(|r| r.empty) && problems.is_empty() {
                 body = body.child(search_help(in_server));
@@ -831,7 +851,12 @@ impl Render for SearchResults {
             match &self.load {
                 Load::Idle => {}
                 Load::Loading => {
-                    body = body.child(crate::ui::kit::hrow().justify_center().py(px(16.)).child(Spinner::new()))
+                    body = body.child(
+                        crate::ui::kit::hrow()
+                            .justify_center()
+                            .py(px(16.))
+                            .child(Spinner::new()),
+                    )
                 }
                 Load::Failed(e) => {
                     let limited = e.status == Some(429);
@@ -1367,7 +1392,9 @@ impl Render for SearchBox {
                         .cursor_pointer()
                         .hover(|s| s.bg(z::bg_raised()))
                         .tooltip(|window, cx| {
-                            crate::ui::kit::tooltip::tooltip(t("Clear search").into_owned())(window, cx)
+                            crate::ui::kit::tooltip::tooltip(t("Clear search").into_owned())(
+                                window, cx,
+                            )
                         })
                         .on_click(move |_, window, cx| {
                             w.update(cx, |this, cx| {

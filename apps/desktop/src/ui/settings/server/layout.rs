@@ -11,14 +11,11 @@ use gpui::Focusable as _;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AppContext, Context, ElementId, Entity, FontWeight, Hsla, InteractiveElement, IntoElement,
-    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, Context, ElementId, Entity, FontWeight, Hsla, InteractiveElement,
+    IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window,
+    div, prelude::FluentBuilder, px,
 };
-use gpui_component::{
-    Icon, WindowExt as _,
-    input::InputState,
-    v_flex,
-};
+use gpui_component::{Icon, WindowExt as _, input::InputState, v_flex};
 use gpui_kit_assets::IconName as L;
 use zrzur_core::permissions::Perms;
 use zrzur_i18n::t;
@@ -64,7 +61,10 @@ pub fn have(s: &AppState, server: &str, bit: u64) -> bool {
 
 /// Whether you own the server.
 pub fn is_owner(s: &AppState, server: &str) -> bool {
-    s.store.servers.get(server).is_some_and(|sv| Some(&sv.owner) == s.store.me.as_ref())
+    s.store
+        .servers
+        .get(server)
+        .is_some_and(|sv| Some(&sv.owner) == s.store.me.as_ref())
 }
 
 /// `server.member.ranking`: your best (lowest) role rank; the owner ranks
@@ -73,11 +73,22 @@ pub fn my_ranking(s: &AppState, server: &str) -> i64 {
     if is_owner(s, server) {
         return i64::MIN;
     }
-    let Some(sv) = s.store.servers.get(server) else { return i64::MAX };
-    let Some(me) = s.store.me.as_ref() else { return i64::MAX };
+    let Some(sv) = s.store.servers.get(server) else {
+        return i64::MAX;
+    };
+    let Some(me) = s.store.me.as_ref() else {
+        return i64::MAX;
+    };
     s.store
         .member(server, me)
-        .map(|m| m.roles.iter().filter_map(|r| sv.roles.get(r)).map(|r| r.rank).min().unwrap_or(i64::MAX))
+        .map(|m| {
+            m.roles
+                .iter()
+                .filter_map(|r| sv.roles.get(r))
+                .map(|r| r.rank)
+                .min()
+                .unwrap_or(i64::MAX)
+        })
         .unwrap_or(i64::MAX)
 }
 
@@ -107,7 +118,16 @@ pub fn can_open_server_settings(s: &AppState, server: &str) -> bool {
 pub fn can_see_members(s: &AppState, server: &str) -> bool {
     use bits::*;
     let perms = server_perms(s, server);
-    [MANAGE_SERVER, KICK_MEMBERS, BAN_MEMBERS, TIMEOUT_MEMBERS, ASSIGN_ROLES, MANAGE_NICKNAMES].iter().any(|b| perms & b == *b)
+    [
+        MANAGE_SERVER,
+        KICK_MEMBERS,
+        BAN_MEMBERS,
+        TIMEOUT_MEMBERS,
+        ASSIGN_ROLES,
+        MANAGE_NICKNAMES,
+    ]
+    .iter()
+    .any(|b| perms & b == *b)
 }
 
 /// `permissionNeed.ts` `NeededPermission`: what a read-only section needs.
@@ -185,8 +205,22 @@ pub fn anchor(
         v_flex()
             .gap(px(2.))
             .px(px(2.))
-            .child(start(text(title, 13., 20., FontWeight::SEMIBOLD, p.fg_secondary)))
-            .when_some(description, |d, s| d.child(start(text(parts::rtl_sentence(s), 13., 18., FontWeight::NORMAL, p.fg_muted))))
+            .child(start(text(
+                title,
+                13.,
+                20.,
+                FontWeight::SEMIBOLD,
+                p.fg_secondary,
+            )))
+            .when_some(description, |d, s| {
+                d.child(start(text(
+                    parts::rtl_sentence(s),
+                    13.,
+                    18.,
+                    FontWeight::NORMAL,
+                    p.fg_muted,
+                )))
+            })
     });
     let body = v_flex()
         .id(SharedString::from(format!("sec-{id}")))
@@ -197,7 +231,15 @@ pub fn anchor(
         .child(body)
         .when(needs.is_some(), |d| {
             // `inert`: nothing inside can be reached or changed
-            d.opacity(0.6).child(div().id(SharedString::from(format!("inert-{id}"))).absolute().size_full().top_0().left_0().occlude())
+            d.opacity(0.6).child(
+                div()
+                    .id(SharedString::from(format!("inert-{id}")))
+                    .absolute()
+                    .size_full()
+                    .top_0()
+                    .left_0()
+                    .occlude(),
+            )
         });
     v_flex()
         .w_full()
@@ -240,17 +282,31 @@ pub fn read_only_note(p: &Palette, s: impl Into<SharedString>) -> gpui::Div {
 
 /// `PageWithAside`: the sections and a 280 side card, 24 apart; the card
 /// is level with the first box (36 down when the first section has a head).
-pub fn with_aside(main: impl IntoElement, aside: impl IntoElement, first_has_head: bool) -> gpui::Div {
+pub fn with_aside(
+    main: impl IntoElement,
+    aside: impl IntoElement,
+    first_has_head: bool,
+) -> gpui::Div {
     // (lane screens) `@media (max-width: 1100px)`: one column, the aside first
     if crate::ui::screens::width() <= 1100. {
-        return v_flex().w_full().gap(px(24.)).child(div().w_full().child(aside)).child(div().w_full().min_w_0().child(main));
+        return v_flex()
+            .w_full()
+            .gap(px(24.))
+            .child(div().w_full().child(aside))
+            .child(div().w_full().min_w_0().child(main));
     }
     hrow()
         .w_full()
         .items_start()
         .gap(px(24.))
         .child(div().flex_1().min_w_0().child(main))
-        .child(div().flex_none().w(px(280.)).when(first_has_head, |d| d.mt(px(36.))).child(aside))
+        .child(
+            div()
+                .flex_none()
+                .w(px(280.))
+                .when(first_has_head, |d| d.mt(px(36.)))
+                .child(aside),
+        )
 }
 
 /// `--z-box-bg`
@@ -299,7 +355,11 @@ pub fn field(
     // (lane inputs) the one field look
     let id: ElementId = id.into();
     let look = FieldLook::focused(focus);
-    let frame = ease_focus(field_frame_still(id.clone(), look).child(field_input(input, false)), id, look);
+    let frame = ease_focus(
+        field_frame_still(id.clone(), look).child(field_input(input, false)),
+        id,
+        look,
+    );
     v_flex()
         .w_full()
         .gap(px(8.))
@@ -310,10 +370,24 @@ pub fn field(
                     .justify_between()
                     .items_end()
                     .gap(px(12.))
-                    .child(text(label.unwrap_or_default(), 13., 20., FontWeight::SEMIBOLD, if focus { p.fg_primary } else { p.fg_secondary }).min_w_0())
+                    .child(
+                        text(
+                            label.unwrap_or_default(),
+                            13.,
+                            20.,
+                            FontWeight::SEMIBOLD,
+                            if focus { p.fg_primary } else { p.fg_secondary },
+                        )
+                        .min_w_0(),
+                    )
                     .when_some(counter, |d, max| {
                         let near = len * 10 >= max * 9;
-                        d.child(div().text_size(px(12.)).text_color(if near { near_colour } else { p.fg_muted }).child(format!("{len}/{max}")))
+                        d.child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(if near { near_colour } else { p.fg_muted })
+                                .child(format!("{len}/{max}")),
+                        )
                     }),
             )
         })
@@ -339,7 +413,12 @@ pub fn error_text(p: &Palette, s: impl Into<SharedString>) -> gpui::Div {
 }
 
 /// `SettingsMediaRow`: [picker] [title / explanation], 24 apart, 16 padding.
-pub fn media_row(p: &Palette, picker: impl IntoElement, title: impl Into<SharedString>, description: Option<SharedString>) -> gpui::Div {
+pub fn media_row(
+    p: &Palette,
+    picker: impl IntoElement,
+    title: impl Into<SharedString>,
+    description: Option<SharedString>,
+) -> gpui::Div {
     hrow()
         .w_full()
         .items_center()
@@ -351,8 +430,22 @@ pub fn media_row(p: &Palette, picker: impl IntoElement, title: impl Into<SharedS
                 .flex_1()
                 .min_w_0()
                 .gap(px(2.))
-                .child(start(text(title.into(), 14., 20., FontWeight::MEDIUM, p.fg_primary)))
-                .when_some(description, |d, s| d.child(start(text(parts::rtl_sentence(s), 13., 18., FontWeight::NORMAL, p.fg_muted)))),
+                .child(start(text(
+                    title.into(),
+                    14.,
+                    20.,
+                    FontWeight::MEDIUM,
+                    p.fg_primary,
+                )))
+                .when_some(description, |d, s| {
+                    d.child(start(text(
+                        parts::rtl_sentence(s),
+                        13.,
+                        18.,
+                        FontWeight::NORMAL,
+                        p.fg_muted,
+                    )))
+                }),
         )
 }
 
@@ -376,7 +469,13 @@ pub struct SaveBar {
 
 impl SaveBar {
     pub fn new(show: bool) -> Self {
-        Self { show, saving: false, error: None, can_save: true, save_label: None }
+        Self {
+            show,
+            saving: false,
+            error: None,
+            can_save: true,
+            save_label: None,
+        }
     }
     pub fn saving(mut self, on: bool) -> Self {
         self.saving = on;
@@ -410,46 +509,76 @@ impl SaveBar {
         let rtl = is_rtl();
         let error = self.error.is_some();
         let message: AnyElement = match &self.error {
-            Some(e) => hrow().gap(px(8.)).items_center().child(Icon::new(L::CircleAlert).size(px(18.))).child(e.clone()).into_any_element(),
-            None => crate::ui::settings::leave_guard::nudge_text(p).unwrap_or_else(|| div().child(t("Unsaved changes").into_owned()).into_any_element()),
+            Some(e) => hrow()
+                .gap(px(8.))
+                .items_center()
+                .child(Icon::new(L::CircleAlert).size(px(18.)))
+                .child(e.clone())
+                .into_any_element(),
+            None => crate::ui::settings::leave_guard::nudge_text(p).unwrap_or_else(|| {
+                div()
+                    .child(t("Unsaved changes").into_owned())
+                    .into_any_element()
+            }),
         };
         let disabled = self.saving || !self.can_save;
         let save_label = if self.saving {
             t("Saving…").into_owned()
         } else {
-            self.save_label.unwrap_or_else(|| t("Save changes").into_owned())
+            self.save_label
+                .unwrap_or_else(|| t("Save changes").into_owned())
         };
         let saving = self.saving;
-        let reset = parts::button(p, SharedString::from(format!("{id}-reset")), t("Reset").into_owned(), Variant::Text)
-            .h(px(36.))
-            .px(px(16.))
-            .rounded(px(8.))
-            .when(saving, |d| d.opacity(0.5))
-            .when(!saving, |d| d.on_click(move |_, w, cx| on_reset(w, cx)));
-        let save = parts::button(p, SharedString::from(format!("{id}-save")), save_label, Variant::Filled)
-            .h(px(36.))
-            .px(px(16.))
-            .rounded(px(8.))
-            .when(disabled, |d| d.opacity(0.5))
-            .when(!disabled, |d| d.on_click(move |_, w, cx| on_save(w, cx)));
+        let reset = parts::button(
+            p,
+            SharedString::from(format!("{id}-reset")),
+            t("Reset").into_owned(),
+            Variant::Text,
+        )
+        .h(px(36.))
+        .px(px(16.))
+        .rounded(px(8.))
+        .when(saving, |d| d.opacity(0.5))
+        .when(!saving, |d| d.on_click(move |_, w, cx| on_reset(w, cx)));
+        let save = parts::button(
+            p,
+            SharedString::from(format!("{id}-save")),
+            save_label,
+            Variant::Filled,
+        )
+        .h(px(36.))
+        .px(px(16.))
+        .rounded(px(8.))
+        .when(disabled, |d| d.opacity(0.5))
+        .when(!disabled, |d| d.on_click(move |_, w, cx| on_save(w, cx)));
         let bar = hrow()
-                .items_center()
-                .gap(px(8.))
-                .py(px(10.))
-                .when(rtl, |d| d.pr(px(16.)).pl(px(10.)))
-                .when(!rtl, |d| d.pl(px(16.)).pr(px(10.)))
-                .rounded(px(10.))
-                .border_1()
-                .border_color(p.float_border)
-                .bg(crate::ui::frame::tok::current().popover_bg.flat())
-                .shadow(parts::card_lift())
-                .child(
-                    start(div().flex_1().min_w_0().text_size(px(14.)).text_color(if error { p.error } else { p.fg_secondary }).child(message)),
-                )
-                .child(reset)
-                .child(save);
+            .items_center()
+            .gap(px(8.))
+            .py(px(10.))
+            .when(rtl, |d| d.pr(px(16.)).pl(px(10.)))
+            .when(!rtl, |d| d.pl(px(16.)).pr(px(10.)))
+            .rounded(px(10.))
+            .border_1()
+            .border_color(p.float_border)
+            .bg(crate::ui::frame::tok::current().popover_bg.flat())
+            .shadow(parts::card_lift())
+            .child(start(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_size(px(14.))
+                    .text_color(if error { p.error } else { p.fg_secondary })
+                    .child(message),
+            ))
+            .child(reset)
+            .child(save);
         // (lane setx) `Bar[data-attention]`: warning edge and the shake
-        Some(sticky(id, div().w_full().child(crate::ui::settings::leave_guard::bar(p, bar.w_full(), id))))
+        Some(sticky(
+            id,
+            div()
+                .w_full()
+                .child(crate::ui::settings::leave_guard::bar(p, bar.w_full(), id)),
+        ))
     }
 }
 
@@ -467,7 +596,9 @@ pub fn sticky(id: &str, bar: gpui::Div) -> AnyElement {
     let width = BAR_WIDTH.with(|m| m.borrow().get(&key).copied());
     let measure = gpui::canvas(
         move |bounds, window, _| {
-            let changed = BAR_WIDTH.with(|m| m.borrow_mut().insert(key.clone(), bounds.size.width) != Some(bounds.size.width));
+            let changed = BAR_WIDTH.with(|m| {
+                m.borrow_mut().insert(key.clone(), bounds.size.width) != Some(bounds.size.width)
+            });
             if changed {
                 // a refresh during drawing is dropped: ask for the next frame
                 window.on_next_frame(|w, _| w.refresh());
@@ -483,7 +614,10 @@ pub fn sticky(id: &str, bar: gpui::Div) -> AnyElement {
             .child(
                 gpui::deferred(
                     gpui::anchored()
-                        .snap_to_window_with_margin(gpui::Edges { bottom: px(16.), ..Default::default() })
+                        .snap_to_window_with_margin(gpui::Edges {
+                            bottom: px(16.),
+                            ..Default::default()
+                        })
                         .child(bar.w(w)),
                 )
                 .with_priority(1),
@@ -523,7 +657,11 @@ pub fn override_switch(
         .border_color(parts::rgba(255, 255, 255, 0.12))
         .when(disabled, |d| d.opacity(0.5));
     let success = success();
-    for (v, icon) in [(Tri::Allow, L::Check), (Tri::Neutral, L::Minus), (Tri::Deny, L::X)] {
+    for (v, icon) in [
+        (Tri::Allow, L::Check),
+        (Tri::Neutral, L::Minus),
+        (Tri::Deny, L::X),
+    ] {
         let on = v == value;
         let (bg, fg) = match (v, on) {
             (Tri::Allow, true) => (success.opacity(0.18), success),
@@ -545,7 +683,9 @@ pub fn override_switch(
                 .bg(bg)
                 .text_color(fg)
                 .when(!disabled, |d| d.cursor_pointer())
-                .when(!disabled && !on, |d| d.hover(move |d| d.text_color(hover_fg)))
+                .when(!disabled && !on, |d| {
+                    d.hover(move |d| d.text_color(hover_fg))
+                })
                 .when(!disabled, |d| {
                     d.on_click(move |_, w, cx| {
                         cx.stop_propagation();
@@ -562,13 +702,25 @@ pub fn override_switch(
 
 /// `useSettingsNavigation().navigate(page)` inside server settings.
 pub fn navigate(state: &Entity<AppState>, server: &str, page: &str, cx: &mut App) {
-    let target = SettingsTarget::Server { server: server.to_owned(), page: page.to_owned() };
+    let target = SettingsTarget::Server {
+        server: server.to_owned(),
+        page: page.to_owned(),
+    };
     state.update(cx, |s, cx| s.open_settings(target, cx));
 }
 
 /// The "← Back" line above a sub-page (role editor, a bot's page).
-pub fn back_link(p: &Palette, id: &str, label: impl Into<SharedString>, on_click: impl Fn(&mut Window, &mut App) + 'static) -> impl IntoElement {
-    let icon = if is_rtl() { L::ArrowRight } else { L::ArrowLeft };
+pub fn back_link(
+    p: &Palette,
+    id: &str,
+    label: impl Into<SharedString>,
+    on_click: impl Fn(&mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    let icon = if is_rtl() {
+        L::ArrowRight
+    } else {
+        L::ArrowLeft
+    };
     let hover = p.fg_primary;
     hrow()
         .id(SharedString::from(id.to_owned()))
@@ -612,7 +764,10 @@ impl Confirm {
     }
     /// What is typed in the dialog's field.
     pub fn value(&self, cx: &App) -> String {
-        self.input.as_ref().map(|(i, _, _)| i.read(cx).value().trim().to_owned()).unwrap_or_default()
+        self.input
+            .as_ref()
+            .map(|(i, _, _)| i.read(cx).value().trim().to_owned())
+            .unwrap_or_default()
     }
 }
 
@@ -673,7 +828,8 @@ pub fn confirm(
     window.open_dialog(cx, move |dialog, _, cx| {
         let dialog = dialog.entrance(motion_entrance);
         // (lane kit, review item 2) the web Dialog surface, in the theme in effect
-        crate::ui::modals::frame::shell(dialog.w(px(474.)).p_0().close_button(false), cx).child(v.clone())
+        crate::ui::modals::frame::shell(dialog.w(px(474.)).p_0().close_button(false), cx)
+            .child(v.clone())
     });
     view
 }
@@ -686,14 +842,42 @@ impl Render for Confirm {
         let typed = self.value(cx);
         let blocked = self.needs.as_ref().is_some_and(|n| !n(&typed));
         let busy = self.busy || blocked;
-        let field_el = self.input.as_ref().map(|(i, label, counter)| field(&p, "confirm-field", Some(label.clone().into()), i, *counter, window, cx));
-        let variant = if self.danger { Variant::Danger } else { Variant::Filled };
+        let field_el = self.input.as_ref().map(|(i, label, counter)| {
+            field(
+                &p,
+                "confirm-field",
+                Some(label.clone().into()),
+                i,
+                *counter,
+                window,
+                cx,
+            )
+        });
+        let variant = if self.danger {
+            Variant::Danger
+        } else {
+            Variant::Filled
+        };
         v_flex()
             .w_full()
             .p(px(24.))
             .gap(px(16.))
-            .child(start(text(self.title.clone(), 24., 32., FontWeight::BOLD, p.fg_primary)))
-            .when(!self.text.is_empty(), |d| d.child(start(text(self.text.clone(), 14., 20., FontWeight::NORMAL, p.fg_secondary))))
+            .child(start(text(
+                self.title.clone(),
+                24.,
+                32.,
+                FontWeight::BOLD,
+                p.fg_primary,
+            )))
+            .when(!self.text.is_empty(), |d| {
+                d.child(start(text(
+                    self.text.clone(),
+                    14.,
+                    20.,
+                    FontWeight::NORMAL,
+                    p.fg_secondary,
+                )))
+            })
             .children(field_el)
             .when_some(self.error.clone(), |d, e| d.child(error_text(&p, e)))
             .child(
@@ -702,14 +886,22 @@ impl Render for Confirm {
                     .map(crate::ui::kit::justify_row_end)
                     .gap(px(8.))
                     .child(
-                        parts::button(&p, "confirm-cancel", t("Cancel").into_owned(), Variant::Text)
-                            .h(px(40.)).min_w(px(100.))
-                            .on_click(|_, w, cx| w.close_dialog(cx)),
+                        parts::button(
+                            &p,
+                            "confirm-cancel",
+                            t("Cancel").into_owned(),
+                            Variant::Text,
+                        )
+                        .h(px(40.))
+                        .min_w(px(100.))
+                        .on_click(|_, w, cx| w.close_dialog(cx)),
                     )
                     .child(
-                        parts::button(&p, "confirm-ok", self.action.clone(), variant).h(px(40.)).min_w(px(100.)).when(busy, |d| d.opacity(0.5)).when(
-                            !busy,
-                            |d| {
+                        parts::button(&p, "confirm-ok", self.action.clone(), variant)
+                            .h(px(40.))
+                            .min_w(px(100.))
+                            .when(busy, |d| d.opacity(0.5))
+                            .when(!busy, |d| {
                                 d.on_click(move |_, w, cx| {
                                     me.update(cx, |c, cx| {
                                         c.busy = true;
@@ -718,8 +910,7 @@ impl Render for Confirm {
                                     });
                                     f(me.clone(), w, cx)
                                 })
-                            },
-                        ),
+                            }),
                     ),
             )
     }
@@ -737,7 +928,9 @@ pub fn confirm_call<T, Fut>(
     T: Send + 'static,
     Fut: std::future::Future<Output = Result<T, zrzur_core::ApiError>> + Send + 'static,
 {
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     let fut = call(api);
     let handle = window.window_handle();
     cx.spawn(async move |cx| {
@@ -774,7 +967,12 @@ pub fn chip(p: &Palette, s: impl Into<SharedString>) -> gpui::Div {
 }
 
 /// A centred empty state inside a section (icon, title, line).
-pub fn empty_state(p: &Palette, icon: L, title: impl Into<SharedString>, line: Option<SharedString>) -> gpui::Div {
+pub fn empty_state(
+    p: &Palette,
+    icon: L,
+    title: impl Into<SharedString>,
+    line: Option<SharedString>,
+) -> gpui::Div {
     v_flex()
         .w_full()
         .items_center()
@@ -784,7 +982,13 @@ pub fn empty_state(p: &Palette, icon: L, title: impl Into<SharedString>, line: O
         .px(px(16.))
         .child(Icon::new(icon).size(px(40.)).text_color(p.fg_muted))
         .child(text(title.into(), 16., 22., FontWeight::SEMIBOLD, p.fg_primary).text_center())
-        .when_some(line, |d, s| d.child(text(s, 14., 22., FontWeight::NORMAL, p.fg_secondary).max_w(px(380.)).text_center()))
+        .when_some(line, |d, s| {
+            d.child(
+                text(s, 14., 22., FontWeight::NORMAL, p.fg_secondary)
+                    .max_w(px(380.))
+                    .text_center(),
+            )
+        })
 }
 
 /// A `SettingsRow` whose title is an element (a coloured role name with
@@ -800,7 +1004,11 @@ pub fn element_row(
 ) -> gpui::Stateful<gpui::Div> {
     let hover = p.hover;
     let pressed = p.selected;
-    let chevron = if is_rtl() { L::ChevronLeft } else { L::ChevronRight };
+    let chevron = if is_rtl() {
+        L::ChevronLeft
+    } else {
+        L::ChevronRight
+    };
     hrow()
         .id(id)
         .relative()
@@ -811,10 +1019,23 @@ pub fn element_row(
         .gap(px(12.))
         .items_center()
         .when_some(on_click, |d, f| {
-            d.cursor_pointer().hover(move |d| d.bg(hover)).active(move |d| d.bg(pressed)).on_click(move |_, w, cx| f(w, cx))
+            d.cursor_pointer()
+                .hover(move |d| d.bg(hover))
+                .active(move |d| d.bg(pressed))
+                .on_click(move |_, w, cx| f(w, cx))
         })
         .when_some(icon, |d, icon| {
-            d.child(div().flex_none().min_w(px(20.)).h(px(24.)).flex().items_center().justify_center().text_color(p.fg_secondary).child(icon))
+            d.child(
+                div()
+                    .flex_none()
+                    .min_w(px(20.))
+                    .h(px(24.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_color(p.fg_secondary)
+                    .child(icon),
+            )
         })
         .child(
             v_flex()
@@ -822,10 +1043,29 @@ pub fn element_row(
                 .min_w_0()
                 .gap(px(2.))
                 .child(start(div().child(title)))
-                .when_some(description, |d, s| d.child(start(text(parts::rtl_sentence(s), 13., 18., FontWeight::NORMAL, p.fg_muted)))),
+                .when_some(description, |d, s| {
+                    d.child(start(text(
+                        parts::rtl_sentence(s),
+                        13.,
+                        18.,
+                        FontWeight::NORMAL,
+                        p.fg_muted,
+                    )))
+                }),
         )
         .when(navigational, |d| {
-            d.child(div().flex_none().flex().items_center().justify_center().child(Icon::new(chevron).size(px(16.)).text_color(parts::icon_muted())))
+            d.child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        Icon::new(chevron)
+                            .size(px(16.))
+                            .text_color(parts::icon_muted()),
+                    ),
+            )
         })
 }
 
@@ -860,7 +1100,10 @@ pub fn clear_view_as() {
 /// The server being viewed as roles, and those roles (`None`: as yourself).
 pub fn view_as() -> Option<zrzur_core::permissions::ViewAs> {
     let v = VIEW_AS.lock().ok()?.clone()?;
-    Some(zrzur_core::permissions::ViewAs { server_id: v.0, role_ids: v.1 })
+    Some(zrzur_core::permissions::ViewAs {
+        server_id: v.0,
+        role_ids: v.1,
+    })
 }
 
 /// `instance.limits().file_upload_size_limits[tag]` (bytes; 0 unknown).
@@ -869,7 +1112,11 @@ pub fn upload_limit(s: &AppState, tag: &str) -> u64 {
     let Some(c) = s.config.as_ref() else { return 0 };
     ["new_user", "global"]
         .iter()
-        .find_map(|tier| c.features.pointer(&format!("/limits/{tier}/file_upload_size_limits/{tag}")).and_then(|v| v.as_u64()))
+        .find_map(|tier| {
+            c.features
+                .pointer(&format!("/limits/{tier}/file_upload_size_limits/{tag}"))
+                .and_then(|v| v.as_u64())
+        })
         .unwrap_or(0)
 }
 

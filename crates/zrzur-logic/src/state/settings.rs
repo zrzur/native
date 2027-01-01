@@ -20,7 +20,12 @@ pub enum NotificationPermissionState {
 
 impl NotificationPermissionState {
     /// `NotificationPermissionStates`, in the web's order.
-    pub const ALL: [Self; 4] = [Self::Default, Self::Denied, Self::Allowed, Self::Unsupported];
+    pub const ALL: [Self; 4] = [
+        Self::Default,
+        Self::Denied,
+        Self::Allowed,
+        Self::Unsupported,
+    ];
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -82,6 +87,14 @@ pub struct Settings {
     pub profile_effects: bool,
     #[serde(rename = "appearance:name_styles")]
     pub name_styles: bool,
+    /// The switch was used by hand. Before 27.2 "off" was the default and was
+    /// saved with any other setting, so an "off" without this was never chosen
+    #[serde(
+        rename = "appearance:name_styles_chosen",
+        default,
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub name_styles_chosen: bool,
     #[serde(rename = "advanced:copy_id")]
     pub copy_id: bool,
     #[serde(rename = "advanced:admin_panel")]
@@ -96,9 +109,17 @@ pub struct Settings {
     pub browser: bool,
     /// Save data on this device (the web keeps it in `zrzur:save-data`,
     /// `saveData.ts`); left out of the JSON while off (lane chatfx)
-    #[serde(rename = "data:save_data", default, skip_serializing_if = "std::ops::Not::not")]
+    #[serde(
+        rename = "data:save_data",
+        default,
+        skip_serializing_if = "std::ops::Not::not"
+    )]
     pub save_data: bool,
-    #[serde(rename = "privacy:streamer_mode", default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "privacy:streamer_mode",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub streamer_mode_value: Option<bool>,
     #[serde(
         rename = "privacy:streamer_on_share",
@@ -125,7 +146,9 @@ impl StoreKind for Settings {
             show_send_button: true,
             compact_mode: false,
             profile_effects: false,
-            name_styles: false,
+            // on, as on the web (Maher 2027-01-01)
+            name_styles: true,
+            name_styles_chosen: false,
             copy_id: false,
             admin_panel: false,
             tabs: false,
@@ -143,7 +166,9 @@ impl StoreKind for Settings {
     /// Noto) and unknown keys fall back to the default.
     fn clean(input: &Value) -> Self {
         let mut s = Self::default_value();
-        let Some(map) = input.as_object() else { return s };
+        let Some(map) = input.as_object() else {
+            return s;
+        };
         for (key, value) in map {
             match key.as_str() {
                 "appearance:unicode_emoji" => {
@@ -161,6 +186,7 @@ impl StoreKind for Settings {
                         s.notifications_push = v;
                     }
                 }
+                "appearance:name_styles_chosen" => {}
                 k => {
                     if let Some(v) = value.as_bool() {
                         s.set_bool(k, v);
@@ -168,6 +194,12 @@ impl StoreKind for Settings {
                 }
             }
         }
+        let chosen = map
+            .get("appearance:name_styles_chosen")
+            .and_then(Value::as_bool)
+            == Some(true);
+        s.name_styles |= !chosen;
+        s.name_styles_chosen = chosen;
         s
     }
 }
@@ -208,6 +240,9 @@ impl Settings {
     /// `setValue(key, value)` for a boolean key. Returns whether it changed
     /// (false for an unknown key).
     pub fn set_bool(&mut self, key: &str, value: bool) -> bool {
+        if key == "appearance:name_styles" {
+            self.name_styles_chosen = true;
+        }
         let slot: &mut bool = match key {
             "appearance:show_send_button" => &mut self.show_send_button,
             "appearance:compact_mode" => &mut self.compact_mode,
@@ -318,7 +353,7 @@ mod tests {
                 "appearance:show_send_button": true,
                 "appearance:compact_mode": false,
                 "appearance:profile_effects": false,
-                "appearance:name_styles": false,
+                "appearance:name_styles": true,
                 "advanced:copy_id": false,
                 "advanced:admin_panel": false,
                 "advanced:tabs": false,
@@ -328,6 +363,21 @@ mod tests {
             })
         );
         assert_eq!(Settings::clean(&v), Settings::default_value());
+    }
+
+    #[test]
+    fn name_styles_off_only_when_chosen() {
+        // the old default, saved along with something else
+        let old = Settings::clean(
+            &json!({ "appearance:name_styles": false, "appearance:compact_mode": true }),
+        );
+        assert!(old.name_styles && !old.name_styles_chosen && old.compact_mode);
+        // switched off by hand: it stays off after a restart
+        let mut s = old;
+        assert!(s.set_bool("appearance:name_styles", false));
+        let again = Settings::clean(&to_value(&s));
+        assert!(!again.name_styles);
+        assert_eq!(again, s);
     }
 
     #[test]
@@ -342,7 +392,10 @@ mod tests {
             "unknown": true,
         }));
         assert_eq!(s.unicode_emoji, "system");
-        assert_eq!(s.notifications_desktop, NotificationPermissionState::Allowed);
+        assert_eq!(
+            s.notifications_desktop,
+            NotificationPermissionState::Allowed
+        );
         assert_eq!(s.notifications_push, NotificationPermissionState::Default);
         assert!(s.compact_mode);
         assert!(!s.tabs);
@@ -359,7 +412,10 @@ mod tests {
     fn notification_state_rules() {
         let mut s = Settings::default_value();
         s.set_push_notifications_state(NotificationPermissionState::Unsupported);
-        assert_eq!(s.push_notifications_state(), NotificationPermissionState::Default);
+        assert_eq!(
+            s.push_notifications_state(),
+            NotificationPermissionState::Default
+        );
         s.set_desktop_notifications_state(NotificationPermissionState::Unsupported);
         s.set_desktop_notifications_state(NotificationPermissionState::Allowed);
         assert_eq!(
@@ -367,10 +423,19 @@ mod tests {
             NotificationPermissionState::Unsupported
         );
         s.reset_notifications_state(Some(NotificationPermissionState::Denied));
-        assert_eq!(s.desktop_notifications_state(), NotificationPermissionState::Denied);
-        assert_eq!(s.push_notifications_state(), NotificationPermissionState::Denied);
+        assert_eq!(
+            s.desktop_notifications_state(),
+            NotificationPermissionState::Denied
+        );
+        assert_eq!(
+            s.push_notifications_state(),
+            NotificationPermissionState::Denied
+        );
         s.reset_desktop_notifications_state();
-        assert_eq!(s.desktop_notifications_state(), NotificationPermissionState::Default);
+        assert_eq!(
+            s.desktop_notifications_state(),
+            NotificationPermissionState::Default
+        );
     }
 
     fn with_on_share(on: bool) -> Settings {

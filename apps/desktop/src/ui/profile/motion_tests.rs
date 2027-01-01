@@ -28,7 +28,13 @@ fn gif(delays: &[u16]) -> Vec<u8> {
         for (i, d) in delays.iter().enumerate() {
             let shade = (i * 40 % 256) as u8;
             let buf = RgbaImage::from_pixel(8, 8, Rgba([shade, 255 - shade, 128, 255]));
-            enc.encode_frame(Frame::from_parts(buf, 0, 0, Delay::from_numer_denom_ms(*d as u32 * 10, 1))).unwrap();
+            enc.encode_frame(Frame::from_parts(
+                buf,
+                0,
+                0,
+                Delay::from_numer_denom_ms(*d as u32 * 10, 1),
+            ))
+            .unwrap();
         }
     }
     out
@@ -50,7 +56,9 @@ fn apng_sized(w: u32, h: u32, delays: &[(u16, u16)]) -> Vec<u8> {
         let mut writer = enc.write_header().unwrap();
         for (i, (num, den)) in delays.iter().enumerate() {
             let shade = (i * 40 % 256) as u8;
-            let data: Vec<u8> = (0..w * h).flat_map(|_| [shade, 255 - shade, 128, 255]).collect();
+            let data: Vec<u8> = (0..w * h)
+                .flat_map(|_| [shade, 255 - shade, 128, 255])
+                .collect();
             writer.set_frame_delay(*num, *den).unwrap();
             writer.write_image_data(&data).unwrap();
         }
@@ -121,7 +129,8 @@ fn web_length_ms(bytes: &[u8]) -> Option<u64> {
     if bytes.starts_with(&[137, 80, 78, 71, 13, 10, 26, 10]) {
         let (mut at, mut total, mut frames, mut animated) = (8usize, 0f64, 0, false);
         while at + 8 <= bytes.len() {
-            let size = u32::from_be_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]]) as usize;
+            let size = u32::from_be_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
+                as usize;
             let kind = &bytes[at + 4..at + 8];
             let data = at + 8;
             if kind == b"acTL" {
@@ -149,7 +158,9 @@ fn ms(d: Duration) -> u64 {
 }
 
 fn delays_ms(data: &gpui::RenderImage) -> Vec<u64> {
-    (0..data.frame_count()).map(|i| Duration::from(data.delay(i)).as_millis() as u64).collect()
+    (0..data.frame_count())
+        .map(|i| Duration::from(data.delay(i)).as_millis() as u64)
+        .collect()
 }
 
 // ------------------------------------------------------------------ tests
@@ -169,7 +180,11 @@ fn an_apng_moves_and_lasts_as_on_the_web() {
     // the app showed every PNG as a still
     let file = apng(&[(1, 10), (5, 100), (33, 1000), (1, 4)]);
     let data = gpui::decode_image_bytes(&file, None).unwrap();
-    assert_eq!(data.frame_count(), 4, "an APNG must play, not stand on its first frame");
+    assert_eq!(
+        data.frame_count(),
+        4,
+        "an APNG must play, not stand on its first frame"
+    );
     assert_eq!(delays_ms(&data), vec![100, 50, 33, 250]);
     assert_eq!(ms(loop_length(&data)), web_length_ms(&file).unwrap());
 }
@@ -203,7 +218,9 @@ fn the_clock_keeps_real_time_at_any_drawing_rate() {
         vec![33u64; 300],
         vec![16; 600],
         vec![7; 1400],
-        (0..400).map(|i| [5u64, 40, 16, 90, 3][i % 5]).collect::<Vec<_>>(),
+        (0..400)
+            .map(|i| [5u64, 40, 16, 90, 3][i % 5])
+            .collect::<Vec<_>>(),
     ] {
         let (mut index, mut left) = (0usize, Duration::ZERO);
         let mut clock = Duration::ZERO;
@@ -231,7 +248,10 @@ fn an_effect_plays_as_long_as_on_the_web() {
     let file = gif(&[5; 30]);
     let data = gpui::decode_image_bytes(&file, None).unwrap();
     let length = ms(loop_length(&data));
-    assert_eq!(effect_play_ms(Some(length)), effect_play_ms(web_length_ms(&file)));
+    assert_eq!(
+        effect_play_ms(Some(length)),
+        effect_play_ms(web_length_ms(&file))
+    );
 }
 
 #[test]
@@ -242,12 +262,18 @@ fn a_long_frame_keeps_every_frame_within_the_memory_cap() {
     let delays = vec![(1u16, 30u16); 150];
     let file = apng_sized(400, 510, &delays);
     let data = gpui::decode_image_bytes(&file, Some((512, 640))).unwrap();
-    assert_eq!(data.frame_count(), 150, "every frame plays, as in a browser");
+    assert_eq!(
+        data.frame_count(),
+        150,
+        "every frame plays, as in a browser"
+    );
     assert_eq!(ms(loop_length(&data)), web_length_ms(&file).unwrap());
-    let held: usize = (0..data.frame_count()).map(|i| {
-        let s = data.size(i);
-        s.width.0 as usize * s.height.0 as usize * 4
-    }).sum();
+    let held: usize = (0..data.frame_count())
+        .map(|i| {
+            let s = data.size(i);
+            s.width.0 as usize * s.height.0 as usize * 4
+        })
+        .sum();
     assert!(held <= 48 * 1024 * 1024, "held {held} bytes");
     // no softer than half the size it is drawn at
     assert!(data.size(0).width.0 >= 200, "kept at {:?}", data.size(0));
@@ -262,5 +288,9 @@ fn a_decoration_on_the_shared_clock_runs_at_its_own_speed() {
     assert_eq!(frame_at(&data, Duration::from_millis(99)), 0);
     assert_eq!(frame_at(&data, Duration::from_millis(100)), 1);
     assert_eq!(frame_at(&data, Duration::from_millis(399)), 3);
-    assert_eq!(frame_at(&data, Duration::from_millis(400)), 0, "loops after 400 ms");
+    assert_eq!(
+        frame_at(&data, Duration::from_millis(400)),
+        0,
+        "loops after 400 ms"
+    );
 }

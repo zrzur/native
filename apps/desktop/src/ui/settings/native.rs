@@ -17,7 +17,10 @@
 //! software renderer to switch to).
 
 use gpui::{AppContext as _, prelude::FluentBuilder as _};
-use gpui::{Context, Entity, IntoElement, ParentElement, Render, StatefulInteractiveElement as _, Styled, Window, div};
+use gpui::{
+    Context, Entity, IntoElement, ParentElement, Render, StatefulInteractiveElement as _, Styled,
+    Window, div,
+};
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::{t, t_ctx};
 
@@ -38,17 +41,35 @@ pub struct NativePage {
 
 impl NativePage {
     pub fn new(state: Entity<AppState>, cx: &mut Context<Self>) -> Self {
-        let keys = cx.new(|cx| super::voice_switch_rows::SwitchKeys::new(&[Action::Switch, Action::Show], cx));
-        let page = Self { keys, state, autostart: crate::platform::autostart::enabled(), config: desktop::load(), kept: None };
+        let keys = cx.new(|cx| {
+            super::voice_switch_rows::SwitchKeys::new(&[Action::Switch, Action::Show], cx)
+        });
+        let page = Self {
+            keys,
+            state,
+            autostart: crate::platform::autostart::enabled(),
+            config: desktop::load(),
+            kept: None,
+        };
         page.count_kept(cx);
         page
     }
 
     /// Counted away from the app's own thread: it can be many files
     fn count_kept(&self, cx: &mut Context<Self>) {
-        let Some(account) = self.state.read(cx).open_account_key().filter(|_| crate::ui::activity::supported()) else { return };
+        let Some(account) = self
+            .state
+            .read(cx)
+            .open_account_key()
+            .filter(|_| crate::ui::activity::supported())
+        else {
+            return;
+        };
         cx.spawn(async move |this, cx| {
-            let size = cx.background_executor().spawn(async move { crate::ui::activity::cache::size(&account) }).await;
+            let size = cx
+                .background_executor()
+                .spawn(async move { crate::ui::activity::cache::size(&account) })
+                .await;
             let _ = this.update(cx, |page, cx| {
                 page.kept = Some(size);
                 cx.notify();
@@ -95,12 +116,27 @@ impl NativePage {
         flip: fn(&mut DesktopConfig),
         cx: &mut Context<Self>,
     ) -> Option<parts::Row> {
-        has_strings(&[title, desc]).then(|| self.switch(p, id, icon, t(title).into_owned(), t(desc).into_owned(), on, flip, cx))
+        has_strings(&[title, desc]).then(|| {
+            self.switch(
+                p,
+                id,
+                icon,
+                t(title).into_owned(),
+                t(desc).into_owned(),
+                on,
+                flip,
+                cx,
+            )
+        })
     }
 
     fn go(&self, page: &'static str) -> impl Fn(&mut Window, &mut gpui::App) + 'static {
         let st = self.state.clone();
-        move |_, cx| st.update(cx, |s, cx| s.open_settings(SettingsTarget::User(page.into()), cx))
+        move |_, cx| {
+            st.update(cx, |s, cx| {
+                s.open_settings(SettingsTarget::User(page.into()), cx)
+            })
+        }
     }
 
     /// One setting with a switch (`SwitchRow`)
@@ -121,9 +157,12 @@ impl NativePage {
             .icon(icon)
             .description(desc)
             .on_click(move |_, cx| page.update(cx, |this, cx| this.set(flip, cx)))
-            .control(toggle(p, gpui::SharedString::from(format!("{id}-t")), on, move |_, _, cx| {
-                page2.update(cx, |this, cx| this.set(flip, cx))
-            }))
+            .control(toggle(
+                p,
+                gpui::SharedString::from(format!("{id}-t")),
+                on,
+                move |_, _, cx| page2.update(cx, |this, cx| this.set(flip, cx)),
+            ))
     }
 }
 
@@ -149,7 +188,9 @@ impl Render for NativePage {
             let st = self.state.clone();
             move |window: &mut Window, cx: &mut gpui::App| {
                 let st = st.clone();
-                window.defer(cx, move |window, cx| crate::ui::voice_mode::set(!small, &st, window, cx));
+                window.defer(cx, move |window, cx| {
+                    crate::ui::voice_mode::set(!small, &st, window, cx)
+                });
             }
         };
         // off by default: until it is on, no button, no arrow and no keys
@@ -157,7 +198,9 @@ impl Render for NativePage {
         let turn = {
             let page = cx.entity();
             move |cx: &mut gpui::App| {
-                page.update(cx, |this, cx| this.set(|c| c.voice_tools = !c.voice_tools, cx));
+                page.update(cx, |this, cx| {
+                    this.set(|c| c.voice_tools = !c.voice_tools, cx)
+                });
                 let _ = crate::ui::voice_switch::listen();
                 cx.refresh_windows();
             }
@@ -174,12 +217,28 @@ impl Render for NativePage {
             );
         }
         let voice_mode = voice_mode.rows(wanted.then(|| {
-            row("native-voice-mode", if small { t("Zrzur Voice") } else { t("Open Zrzur Voice") })
-                .icon(L::Headphones)
-                .control(
-                    parts::row_button(&p, "native-voice-mode-b", if small { t("Whole app") } else { t_ctx("link", "Open") }, Variant::Tonal)
-                        .on_click(move |_, window, cx| flip(window, cx)),
+            row(
+                "native-voice-mode",
+                if small {
+                    t("Zrzur Voice")
+                } else {
+                    t("Open Zrzur Voice")
+                },
+            )
+            .icon(L::Headphones)
+            .control(
+                parts::row_button(
+                    &p,
+                    "native-voice-mode-b",
+                    if small {
+                        t("Whole app")
+                    } else {
+                        t_ctx("link", "Open")
+                    },
+                    Variant::Tonal,
                 )
+                .on_click(move |_, window, cx| flip(window, cx)),
+            )
         }));
         let voice_mode = if wanted && crate::ui::voice_edge::SUPPORTED {
             use crate::ui::voice_edge::{self, Side};
@@ -207,11 +266,16 @@ impl Render for NativePage {
         let mut startup = section(t("Startup")).row(
             row("native-autostart", t("Open Zrzur when the computer starts"))
                 .icon(L::Rocket)
-                .description(t("Zrzur opens by itself after you sign in to your computer."))
+                .description(t(
+                    "Zrzur opens by itself after you sign in to your computer.",
+                ))
                 .on_click(move |_, cx| page.update(cx, |this, cx| this.toggle_autostart(cx)))
-                .control(toggle(&p, "native-autostart-t", self.autostart, move |_, _, cx| {
-                    page2.update(cx, |this, cx| this.toggle_autostart(cx))
-                })),
+                .control(toggle(
+                    &p,
+                    "native-autostart-t",
+                    self.autostart,
+                    move |_, _, cx| page2.update(cx, |this, cx| this.toggle_autostart(cx)),
+                )),
         );
         if self.autostart && crate::desktop::tray::SUPPORTED {
             startup = startup.row(self.switch(
@@ -257,9 +321,33 @@ impl Render for NativePage {
         let c = self.config.clone();
         let mut window = window;
         for r in [
-            self.extra(&p, "native-remember", L::Maximize, NATIVE_STRINGS[0], c.remember_window, |c| c.remember_window = !c.remember_window, cx),
-            self.extra(&p, "native-flash", L::Bell, NATIVE_STRINGS[1], c.taskbar_flash, |c| c.taskbar_flash = !c.taskbar_flash, cx),
-            self.extra(&p, "native-badge", L::MessageCircleMore, NATIVE_STRINGS[2], c.taskbar_badge, |c| c.taskbar_badge = !c.taskbar_badge, cx),
+            self.extra(
+                &p,
+                "native-remember",
+                L::Maximize,
+                NATIVE_STRINGS[0],
+                c.remember_window,
+                |c| c.remember_window = !c.remember_window,
+                cx,
+            ),
+            self.extra(
+                &p,
+                "native-flash",
+                L::Bell,
+                NATIVE_STRINGS[1],
+                c.taskbar_flash,
+                |c| c.taskbar_flash = !c.taskbar_flash,
+                cx,
+            ),
+            self.extra(
+                &p,
+                "native-badge",
+                L::MessageCircleMore,
+                NATIVE_STRINGS[2],
+                c.taskbar_badge,
+                |c| c.taskbar_badge = !c.taskbar_badge,
+                cx,
+            ),
         ]
         .into_iter()
         .flatten()
@@ -272,12 +360,31 @@ impl Render for NativePage {
         let mut startup = startup.row(
             row("native-updates", t("Check for updates"))
                 .icon(L::RotateCw)
-                .on_click(move |_, cx| page_u.update(cx, |this, cx| this.set(|c| c.update_check = !c.update_check, cx)))
-                .control(toggle(&p, "native-updates-t", c.update_check, move |_, _, cx| {
-                    page_u2.update(cx, |this, cx| this.set(|c| c.update_check = !c.update_check, cx))
-                })),
+                .on_click(move |_, cx| {
+                    page_u.update(cx, |this, cx| {
+                        this.set(|c| c.update_check = !c.update_check, cx)
+                    })
+                })
+                .control(toggle(
+                    &p,
+                    "native-updates-t",
+                    c.update_check,
+                    move |_, _, cx| {
+                        page_u2.update(cx, |this, cx| {
+                            this.set(|c| c.update_check = !c.update_check, cx)
+                        })
+                    },
+                )),
         );
-        if let Some(r) = self.extra(&p, "native-crash", L::Bug, NATIVE_STRINGS[3], c.crash_notice, |c| c.crash_notice = !c.crash_notice, cx) {
+        if let Some(r) = self.extra(
+            &p,
+            "native-crash",
+            L::Bug,
+            NATIVE_STRINGS[3],
+            c.crash_notice,
+            |c| c.crash_notice = !c.crash_notice,
+            cx,
+        ) {
             startup = startup.row(r);
         }
         // the crash monitor process (`platform/minidump.rs`), off by default
@@ -292,7 +399,15 @@ impl Render for NativePage {
             cx,
         ));
         let status = self
-            .extra(&p, "native-idle", L::Moon, NATIVE_STRINGS[4], c.auto_idle, |c| c.auto_idle = !c.auto_idle, cx)
+            .extra(
+                &p,
+                "native-idle",
+                L::Moon,
+                NATIVE_STRINGS[4],
+                c.auto_idle,
+                |c| c.auto_idle = !c.auto_idle,
+                cx,
+            )
             .map(|r| section(t("Status")).row(r));
 
         // (lane select) the text fields' spell checker
@@ -309,7 +424,15 @@ impl Render for NativePage {
             },
             cx,
         ));
-        let typing = match self.extra(&p, "native-game-mode", L::Gamepad2, NATIVE_STRINGS[5], c.game_mode, |c| c.game_mode = !c.game_mode, cx) {
+        let typing = match self.extra(
+            &p,
+            "native-game-mode",
+            L::Gamepad2,
+            NATIVE_STRINGS[5],
+            c.game_mode,
+            |c| c.game_mode = !c.game_mode,
+            cx,
+        ) {
             Some(r) => typing.row(r),
             None => typing,
         };
@@ -349,7 +472,8 @@ impl Render for NativePage {
             )
         });
 
-        let mut more = section(t("More for the desktop app")).description(t("These live with the settings they belong to."));
+        let mut more = section(t("More for the desktop app"))
+            .description(t("These live with the settings they belong to."));
         if crate::overlay::settings_rows::available() {
             more = more.row(
                 row("native-overlay", t("Game overlay"))
@@ -370,7 +494,9 @@ impl Render for NativePage {
             .row(
                 row("native-activity", t("Games and apps on this computer"))
                     .icon(L::Activity)
-                    .description(t("Which games and apps Zrzur recognises and shares as your activity."))
+                    .description(t(
+                        "Which games and apps Zrzur recognises and shares as your activity.",
+                    ))
                     .navigational()
                     .on_click(self.go("activity")),
             )
@@ -382,21 +508,30 @@ impl Render for NativePage {
                     .on_click(self.go("notifications")),
             );
         // the version reads left to right in every language (`<bdi dir="ltr">`)
-        let version = format!("{} \u{2066}{}\u{2069}", t("Version:"), crate::platform::identity::VERSION);
-        let about = section(t("About")).row(row("native-about", t("Zrzur for Desktop")).icon(L::Monitor).description(version));
+        let version = format!(
+            "{} \u{2066}{}\u{2069}",
+            t("Version:"),
+            crate::platform::identity::VERSION
+        );
+        let about = section(t("About")).row(
+            row("native-about", t("Zrzur for Desktop"))
+                .icon(L::Monitor)
+                .description(version),
+        );
         let mut page = parts::page();
         if needs_restart {
             page = page.child(restart.render(&p));
         }
         let page = page
             .child(voice_mode.render(&p))
-            .when(wanted && crate::ui::voice_switch::SUPPORTED, |d| d.child(self.keys.clone()));
+            .when(wanted && crate::ui::voice_switch::SUPPORTED, |d| {
+                d.child(self.keys.clone())
+            });
         // Zrzur Voice: only what belongs to it
         if small {
             return page.child(div().h_0());
         }
-        page
-            .child(startup.render(&p))
+        page.child(startup.render(&p))
             .child(window.render(&p))
             .children(status.map(|s| s.render(&p)))
             .child(typing.render(&p))
@@ -411,12 +546,30 @@ impl Render for NativePage {
 /// description), in `native-test/inv/toggles.md` for Maher: remember the
 /// window, taskbar flash, taskbar badge, crash notice, auto idle, game mode.
 const NATIVE_STRINGS: [(&str, &str); 6] = [
-    ("Open where it was", "The window opens at its last size and place."),
-    ("Flash the taskbar button", "The button flashes when a notification comes while Zrzur is in the background."),
-    ("Unread count on the taskbar", "A red badge with the number of unread conversations and mentions."),
-    ("Notice after a crash", "The next start says so and offers to send the crash log. Nothing is sent without your click."),
-    ("Idle when away", "After ten minutes without a key or the mouse, Online becomes Idle, and Online again when you are back."),
-    ("Step aside for games", "While a full-screen game is in front, Zrzur runs at a lower priority. Calls keep going."),
+    (
+        "Open where it was",
+        "The window opens at its last size and place.",
+    ),
+    (
+        "Flash the taskbar button",
+        "The button flashes when a notification comes while Zrzur is in the background.",
+    ),
+    (
+        "Unread count on the taskbar",
+        "A red badge with the number of unread conversations and mentions.",
+    ),
+    (
+        "Notice after a crash",
+        "The next start says so and offers to send the crash log. Nothing is sent without your click.",
+    ),
+    (
+        "Idle when away",
+        "After ten minutes without a key or the mouse, Online becomes Idle, and Online again when you are back.",
+    ),
+    (
+        "Step aside for games",
+        "While a full-screen game is in front, Zrzur runs at a lower priority. Calls keep going.",
+    ),
 ];
 
 /// "Most used" on or off; off forgets what was counted
@@ -429,9 +582,10 @@ fn flip_most_used(c: &mut DesktopConfig) {
 
 /// Every language has its own words for these msgids
 fn has_strings(keys: &[&str]) -> bool {
-    zrzur_i18n::available()
-        .iter()
-        .all(|l| keys.iter().all(|k| zrzur_i18n::I18n::get(*l).is_translated(None, k)))
+    zrzur_i18n::available().iter().all(|l| {
+        keys.iter()
+            .all(|k| zrzur_i18n::I18n::get(*l).is_translated(None, k))
+    })
 }
 
 /// (lane toggles) The switches of this page applied to what runs now.
@@ -443,4 +597,3 @@ pub fn apply(c: &DesktopConfig, cx: &mut gpui::App) {
     crate::parity::window_place::set_enabled(c.remember_window, cx);
     crate::platform::update::set_enabled(c.update_check, cx);
 }
-

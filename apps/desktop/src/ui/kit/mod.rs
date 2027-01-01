@@ -11,21 +11,27 @@
 
 pub use zrzur_ui_kit::*;
 
-pub mod remeasure;
 pub mod dialog;
 pub mod gallery;
+pub mod remeasure;
 
 /// What the kit asks of the app (`zrzur_ui_kit::host`). Call once, first
 /// thing in `main`, before anything draws or reads the Motion store.
 pub fn install_host() {
     zrzur_ui_kit::host::set(zrzur_ui_kit::host::Host {
         overlay_open: |cx| {
-            crate::ui::menus::is_open(cx) || crate::ui::profile::card_is_open(cx) || crate::ui::profile::server_card::is_open(cx)
+            crate::ui::menus::is_open(cx)
+                || crate::ui::profile::card_is_open(cx)
+                || crate::ui::profile::server_card::is_open(cx)
         },
         loading_covering: crate::ui::pages::loading_screen::covering,
         screen_width: crate::ui::screens::width,
         motion_store: || crate::logic::stores().lock().motion.clone(),
-        motion_save: |f| crate::logic::stores().lock().update("motion", |st| f(&mut st.motion)),
+        motion_save: |f| {
+            crate::logic::stores()
+                .lock()
+                .update("motion", |st| f(&mut st.motion))
+        },
         count: crate::startup::count,
         dev: gallery::motion_dev,
     });

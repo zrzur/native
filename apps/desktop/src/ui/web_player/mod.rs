@@ -31,7 +31,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use gpui::{App, IntoElement, Pixels, Window, canvas, div, ParentElement, Styled};
+use gpui::{App, IntoElement, ParentElement, Pixels, Styled, Window, canvas, div};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use zrzur_core::models as v0;
@@ -190,7 +190,11 @@ pub fn provider(key: &str) -> (String, String) {
 
 /// An id that goes into an address as it is: letters, digits, `-`, `_`.
 fn plain(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 128 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    !id.is_empty()
+        && id.len() <= 128
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
 /// `encodeURIComponent`
@@ -198,7 +202,18 @@ fn encode_component(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
         match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')' => out.push(b as char),
+            b'A'..=b'Z'
+            | b'a'..=b'z'
+            | b'0'..=b'9'
+            | b'-'
+            | b'_'
+            | b'.'
+            | b'!'
+            | b'~'
+            | b'*'
+            | b'\''
+            | b'('
+            | b')' => out.push(b as char),
             _ => out.push_str(&format!("%{b:02X}")),
         }
     }
@@ -212,16 +227,24 @@ fn player_entry(host: &str, path: &str) -> Option<&'static [(&'static str, &'sta
     let digits = |p: &str| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit());
     let set = |s: &str, ok: fn(char) -> bool| !s.is_empty() && s.chars().all(ok);
     match host {
-        "player.vimeo.com" => path.strip_prefix("/video/").is_some_and(digits).then_some(&[("autoplay", "0"), ("muted", "0")][..]),
+        "player.vimeo.com" => path
+            .strip_prefix("/video/")
+            .is_some_and(digits)
+            .then_some(&[("autoplay", "0"), ("muted", "0")][..]),
         "www.dailymotion.com" => path
             .strip_prefix("/embed/video/")
             .is_some_and(|r| set(r, |c| c.is_ascii_alphanumeric()))
             .then_some(&[("autoplay", "0"), ("queue-autoplay-next", "0")][..]),
-        "www.tiktok.com" => (path.strip_prefix("/player/v1/").is_some_and(digits) || path.strip_prefix("/embed/v2/").is_some_and(digits))
-            .then_some(&[("autoplay", "0"), ("loop", "0")][..]),
+        "www.tiktok.com" => (path.strip_prefix("/player/v1/").is_some_and(digits)
+            || path.strip_prefix("/embed/v2/").is_some_and(digits))
+        .then_some(&[("autoplay", "0"), ("loop", "0")][..]),
         "www.instagram.com" => {
-            let r = path.strip_prefix("/p/").or_else(|| path.strip_prefix("/reel/"));
-            r.and_then(|r| r.strip_suffix("/embed")).is_some_and(|id| set(id, |c| c.is_ascii_alphanumeric() || c == '_' || c == '-')).then_some(&[][..])
+            let r = path
+                .strip_prefix("/p/")
+                .or_else(|| path.strip_prefix("/reel/"));
+            r.and_then(|r| r.strip_suffix("/embed"))
+                .is_some_and(|id| set(id, |c| c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+                .then_some(&[][..])
         }
         "widget.deezer.com" => path
             .strip_prefix("/widget/dark/")
@@ -231,7 +254,13 @@ fn player_entry(host: &str, path: &str) -> Option<&'static [(&'static str, &'sta
         "embed.podcasts.apple.com" => {
             let r = path.strip_prefix('/').unwrap_or("");
             let r = match r.split_once('/') {
-                Some((cc, rest)) if cc.len() == 2 && cc.chars().all(|c| c.is_ascii_lowercase()) && rest.starts_with("podcast/") => rest,
+                Some((cc, rest))
+                    if cc.len() == 2
+                        && cc.chars().all(|c| c.is_ascii_lowercase())
+                        && rest.starts_with("podcast/") =>
+                {
+                    rest
+                }
                 _ => r,
             };
             r.starts_with("podcast/").then_some(&[][..])
@@ -244,16 +273,27 @@ fn player_entry(host: &str, path: &str) -> Option<&'static [(&'static str, &'sta
         "embed.tidal.com" => path
             .strip_prefix('/')
             .and_then(|r| r.split_once('/'))
-            .is_some_and(|(kind, id)| ["tracks", "albums", "playlists", "videos"].contains(&kind) && set(id, |c| c.is_ascii_alphanumeric() || c == '-'))
+            .is_some_and(|(kind, id)| {
+                ["tracks", "albums", "playlists", "videos"].contains(&kind)
+                    && set(id, |c| c.is_ascii_alphanumeric() || c == '-')
+            })
             .then_some(&[][..]),
         "www.loom.com" => path
             .strip_prefix("/embed/")
-            .is_some_and(|r| r.len() == 32 && r.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)))
+            .is_some_and(|r| {
+                r.len() == 32
+                    && r.chars()
+                        .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
+            })
             .then_some(&[("autoplay", "0")][..]),
         "player.bilibili.com" => (path == "/player.html").then_some(&[("autoplay", "0")][..]),
         "embed.ted.com" => path
             .strip_prefix("/talks/")
-            .is_some_and(|r| set(r, |c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'))
+            .is_some_and(|r| {
+                set(r, |c| {
+                    c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'
+                })
+            })
             .then_some(&[][..]),
         "coub.com" => path
             .strip_prefix("/embed/")
@@ -264,7 +304,9 @@ fn player_entry(host: &str, path: &str) -> Option<&'static [(&'static str, &'sta
             .and_then(|r| r.strip_suffix('/'))
             .is_some_and(|r| seg(r) && digits(r))
             .then_some(&[][..]),
-        "www.facebook.com" => (path == "/plugins/video.php").then_some(&[("autoplay", "false")][..]),
+        "www.facebook.com" => {
+            (path == "/plugins/video.php").then_some(&[("autoplay", "false")][..])
+        }
         _ => None,
     }
 }
@@ -273,12 +315,20 @@ fn player_entry(host: &str, path: &str) -> Option<&'static [(&'static str, &'sta
 /// "don't start" settings; anything else is `None`.
 pub fn player_address(address: &str) -> Option<String> {
     let mut url = url::Url::parse(address).ok()?;
-    if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() || url.port().is_some() {
+    if url.scheme() != "https"
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.port().is_some()
+    {
         return None;
     }
     let fixed = player_entry(url.host_str()?, url.path())?;
     for (key, value) in fixed {
-        let kept: Vec<(String, String)> = url.query_pairs().filter(|(k, _)| k != key).map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
+        let kept: Vec<(String, String)> = url
+            .query_pairs()
+            .filter(|(k, _)| k != key)
+            .map(|(k, v)| (k.into_owned(), v.into_owned()))
+            .collect();
         let mut q = url.query_pairs_mut();
         q.clear();
         for (k, v) in &kept {
@@ -306,7 +356,11 @@ pub fn player_language() -> &'static str {
 /// Spotify's player in the app's language. It knows no address that starts
 /// it: `autoplay` is our own mark, read by [`start_script`].
 pub fn spotify_address(kind: &str, id: &str, play: bool) -> String {
-    format!("https://open.spotify.com/embed/{kind}/{id}?locale={}&autoplay={}", player_language(), u8::from(play))
+    format!(
+        "https://open.spotify.com/embed/{kind}/{id}?locale={}&autoplay={}",
+        player_language(),
+        u8::from(play)
+    )
 }
 
 /// What the frame page says to a pressed player that cannot be started by
@@ -327,8 +381,15 @@ pub fn start_script(address: &str) -> Option<&'static str> {
 pub fn address(special: &v0::Special, page: Option<&str>, parent: &str) -> Option<String> {
     Some(match special {
         v0::Special::YouTube { id, timestamp, .. } if plain(id) => {
-            let start = timestamp.as_deref().filter(|t| !t.is_empty() && t.chars().all(|c| c.is_ascii_digit())).map(|t| format!("&start={t}")).unwrap_or_default();
-            format!("https://www.youtube-nocookie.com/embed/{id}?modestbranding=1&autoplay=0{start}&hl={}", player_language())
+            let start = timestamp
+                .as_deref()
+                .filter(|t| !t.is_empty() && t.chars().all(|c| c.is_ascii_digit()))
+                .map(|t| format!("&start={t}"))
+                .unwrap_or_default();
+            format!(
+                "https://www.youtube-nocookie.com/embed/{id}?modestbranding=1&autoplay=0{start}&hl={}",
+                player_language()
+            )
         }
         v0::Special::Twitch { content_type, id } if plain(id) => {
             let kind = match content_type {
@@ -336,10 +397,15 @@ pub fn address(special: &v0::Special, page: Option<&str>, parent: &str) -> Optio
                 v0::TwitchType::Video => "video",
                 v0::TwitchType::Clip => "clip",
             };
-            format!("https://player.twitch.tv/?{kind}={id}&parent={}&autoplay=false", encode_component(parent))
+            format!(
+                "https://player.twitch.tv/?{kind}={id}&parent={}&autoplay=false",
+                encode_component(parent)
+            )
         }
         // a person's page has no player at Spotify
-        v0::Special::Spotify { content_type, id } if plain(content_type) && content_type != "user" && plain(id) => {
+        v0::Special::Spotify { content_type, id }
+            if plain(content_type) && content_type != "user" && plain(id) =>
+        {
             spotify_address(content_type, id, false)
         }
         v0::Special::Soundcloud => {
@@ -354,11 +420,19 @@ pub fn address(special: &v0::Special, page: Option<&str>, parent: &str) -> Optio
                 v0::BandcampType::Album => "album",
                 v0::BandcampType::Track => "track",
             };
-            format!("https://bandcamp.com/EmbeddedPlayer/{kind}={id}/size=large/bgcol=181a1b/linkcol=056cc4/tracklist=false/transparent=true/")
+            format!(
+                "https://bandcamp.com/EmbeddedPlayer/{kind}={id}/size=large/bgcol=181a1b/linkcol=056cc4/tracklist=false/transparent=true/"
+            )
         }
-        v0::Special::Streamable { id } if plain(id) => format!("https://streamable.com/e/{id}?loop=0&autoplay=0"),
+        v0::Special::Streamable { id } if plain(id) => {
+            format!("https://streamable.com/e/{id}?loop=0&autoplay=0")
+        }
         v0::Special::AppleMusic { album_id, track_id } if plain(album_id) => {
-            let track = track_id.as_deref().filter(|t| plain(t)).map(|t| format!("?i={t}")).unwrap_or_default();
+            let track = track_id
+                .as_deref()
+                .filter(|t| plain(t))
+                .map(|t| format!("?i={t}"))
+                .unwrap_or_default();
             format!("https://embed.music.apple.com/us/album/{album_id}{track}")
         }
         v0::Special::Player { embed_url, .. } => return player_address(embed_url),
@@ -369,7 +443,9 @@ pub fn address(special: &v0::Special, page: Option<&str>, parent: &str) -> Optio
 /// `startOnClick`: the address of a player a press loaded, its "don't
 /// start" settings turned to "start", so one press plays.
 pub fn start_on_click(address: &str) -> String {
-    let Ok(mut url) = url::Url::parse(address) else { return address.to_owned() };
+    let Ok(mut url) = url::Url::parse(address) else {
+        return address.to_owned();
+    };
     if url.query().is_none() {
         return address.to_owned();
     }
@@ -396,9 +472,18 @@ pub fn frame_host(origin: &str) -> Option<String> {
     let u = url::Url::parse(origin).ok()?;
     let host = u.host_str()?;
     let domain = host.contains('.')
-        && host.split('.').all(|l| !l.is_empty() && !l.starts_with('-') && !l.ends_with('-') && l.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'));
+        && host.split('.').all(|l| {
+            !l.is_empty()
+                && !l.starts_with('-')
+                && !l.ends_with('-')
+                && l.bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        });
     // a name, not an address (its last label has a letter)
-    let named = host.rsplit('.').next().is_some_and(|l| l.bytes().any(|b| b.is_ascii_lowercase()));
+    let named = host
+        .rsplit('.')
+        .next()
+        .is_some_and(|l| l.bytes().any(|b| b.is_ascii_lowercase()));
     (u.scheme() == "https" && u.port().is_none() && domain && named).then(|| host.to_owned())
 }
 
@@ -411,16 +496,31 @@ pub fn frame_host(origin: &str) -> Option<String> {
 /// `frame-src` (none for anything not https)
 pub fn player_origin(address: &str) -> Option<String> {
     let rest = address.strip_prefix("https://")?;
-    let host = rest.split(['/', '?', '#']).next().filter(|h| !h.is_empty())?;
-    if host.contains('@') || !host.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':')) {
+    let host = rest
+        .split(['/', '?', '#'])
+        .next()
+        .filter(|h| !h.is_empty())?;
+    if host.contains('@')
+        || !host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':'))
+    {
         return None;
     }
     Some(format!("https://{host}"))
 }
 
 pub fn frame_page(address: &str, play: bool) -> String {
-    let attr = address.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;").replace('>', "&gt;");
-    let allow = if play { "autoplay; fullscreen; encrypted-media; picture-in-picture; clipboard-write" } else { "fullscreen; encrypted-media; picture-in-picture; clipboard-write" };
+    let attr = address
+        .replace('&', "&amp;")
+        .replace('"', "&quot;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    let allow = if play {
+        "autoplay; fullscreen; encrypted-media; picture-in-picture; clipboard-write"
+    } else {
+        "fullscreen; encrypted-media; picture-in-picture; clipboard-write"
+    };
     format!(
         "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta name=\"referrer\" content=\"strict-origin-when-cross-origin\">\
          <style>html,body{{margin:0;height:100%;overflow:hidden;background:transparent}}iframe{{display:block;border:0;width:100%;height:100%}}</style></head>\
@@ -459,10 +559,23 @@ pub fn supported() -> bool {
 pub fn surface(embed: String, address: String, corner: Option<bool>) -> impl IntoElement {
     div().absolute().top_0().left_0().size_full().child(
         canvas(
-            |bounds, window: &mut Window, _cx: &mut App| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
+            |bounds, window: &mut Window, _cx: &mut App| {
+                window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal)
+            },
             move |bounds, hitbox, window: &mut Window, cx: &mut App| {
                 #[cfg(windows)]
-                host::seen(host::Seen { embed, address, bounds, mask: window.content_mask().bounds, hitbox, corner }, window, cx);
+                host::seen(
+                    host::Seen {
+                        embed,
+                        address,
+                        bounds,
+                        mask: window.content_mask().bounds,
+                        hitbox,
+                        corner,
+                    },
+                    window,
+                    cx,
+                );
                 #[cfg(not(windows))]
                 let _ = (bounds, hitbox, window, cx, embed, address, corner);
             },
@@ -528,7 +641,11 @@ pub const RADIUS: f32 = 10.;
 /// (`MessageEmbeds` `Corner`, `margin-inline-start: -38px`).
 pub fn corner_rect(bounds: gpui::Bounds<Pixels>, left: bool) -> gpui::Bounds<Pixels> {
     use gpui::{point, px, size};
-    let x = if left { bounds.origin.x + px(6.) } else { bounds.origin.x + bounds.size.width - px(38.) };
+    let x = if left {
+        bounds.origin.x + px(6.)
+    } else {
+        bounds.origin.x + bounds.size.width - px(38.)
+    };
     gpui::Bounds::new(point(x, bounds.origin.y + px(6.)), size(px(32.), px(32.)))
 }
 
@@ -537,7 +654,12 @@ mod tests {
     use super::*;
 
     fn player(provider: &str, embed_url: &str) -> v0::Special {
-        v0::Special::Player { provider: provider.into(), embed_url: embed_url.into(), width: 1280, height: 720 }
+        v0::Special::Player {
+            provider: provider.into(),
+            embed_url: embed_url.into(),
+            width: 1280,
+            height: 720,
+        }
     }
 
     /// "Play here" is for one player, for as long as it is open.
@@ -549,42 +671,119 @@ mod tests {
         assert!(pressed(one) && loads(one, false) && loads(one, true));
         assert!(!pressed(other), "the other cards stay pictures");
         closed(one);
-        assert!(!pressed(one), "a closed player does not start again by itself");
+        assert!(
+            !pressed(one),
+            "a closed player does not start again by itself"
+        );
     }
 
     #[test]
     fn addresses_as_the_sdk() {
-        let yt = v0::Special::YouTube { id: "dQw4w9WgXcQ".into(), creator_name: None, creator_url: None, timestamp: Some("42".into()) };
-        assert_eq!(address(&yt, None, "zrzur.com").as_deref(), Some("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?modestbranding=1&autoplay=0&start=42&hl=en"));
-        let bad = v0::Special::YouTube { id: "x/../../evil".into(), creator_name: None, creator_url: None, timestamp: None };
+        let yt = v0::Special::YouTube {
+            id: "dQw4w9WgXcQ".into(),
+            creator_name: None,
+            creator_url: None,
+            timestamp: Some("42".into()),
+        };
+        assert_eq!(
+            address(&yt, None, "zrzur.com").as_deref(),
+            Some(
+                "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?modestbranding=1&autoplay=0&start=42&hl=en"
+            )
+        );
+        let bad = v0::Special::YouTube {
+            id: "x/../../evil".into(),
+            creator_name: None,
+            creator_url: None,
+            timestamp: None,
+        };
         assert_eq!(address(&bad, None, "zrzur.com"), None);
-        let tw = v0::Special::Twitch { content_type: v0::TwitchType::Channel, id: "xqc".into() };
-        assert_eq!(address(&tw, None, "zrzur.com").as_deref(), Some("https://player.twitch.tv/?channel=xqc&parent=zrzur.com&autoplay=false"));
-        let sp = v0::Special::Spotify { content_type: "playlist".into(), id: "37i9dQZF1DXcBWIGoYBM5M".into() };
-        assert_eq!(address(&sp, None, "zrzur.com").as_deref(), Some("https://open.spotify.com/embed/playlist/37i9dQZF1DXcBWIGoYBM5M?locale=en&autoplay=0"));
-        let person = v0::Special::Spotify { content_type: "user".into(), id: "spotify".into() };
+        let tw = v0::Special::Twitch {
+            content_type: v0::TwitchType::Channel,
+            id: "xqc".into(),
+        };
+        assert_eq!(
+            address(&tw, None, "zrzur.com").as_deref(),
+            Some("https://player.twitch.tv/?channel=xqc&parent=zrzur.com&autoplay=false")
+        );
+        let sp = v0::Special::Spotify {
+            content_type: "playlist".into(),
+            id: "37i9dQZF1DXcBWIGoYBM5M".into(),
+        };
+        assert_eq!(
+            address(&sp, None, "zrzur.com").as_deref(),
+            Some(
+                "https://open.spotify.com/embed/playlist/37i9dQZF1DXcBWIGoYBM5M?locale=en&autoplay=0"
+            )
+        );
+        let person = v0::Special::Spotify {
+            content_type: "user".into(),
+            id: "spotify".into(),
+        };
         assert_eq!(address(&person, None, "zrzur.com"), None);
-        let sc = address(&v0::Special::Soundcloud, Some("https://soundcloud.com/a/b c"), "zrzur.com").unwrap();
+        let sc = address(
+            &v0::Special::Soundcloud,
+            Some("https://soundcloud.com/a/b c"),
+            "zrzur.com",
+        )
+        .unwrap();
         assert!(sc.starts_with("https://w.soundcloud.com/player/?url=https%3A%2F%2Fsoundcloud.com%2Fa%2Fb%20c&color=%23FF7F50&auto_play=false"));
-        assert_eq!(address(&v0::Special::Soundcloud, Some("javascript:alert(1)"), "zrzur.com"), None);
-        let bc = v0::Special::Bandcamp { content_type: v0::BandcampType::Album, id: "123".into() };
+        assert_eq!(
+            address(
+                &v0::Special::Soundcloud,
+                Some("javascript:alert(1)"),
+                "zrzur.com"
+            ),
+            None
+        );
+        let bc = v0::Special::Bandcamp {
+            content_type: v0::BandcampType::Album,
+            id: "123".into(),
+        };
         assert_eq!(
             address(&bc, None, "zrzur.com").as_deref(),
-            Some("https://bandcamp.com/EmbeddedPlayer/album=123/size=large/bgcol=181a1b/linkcol=056cc4/tracklist=false/transparent=true/")
+            Some(
+                "https://bandcamp.com/EmbeddedPlayer/album=123/size=large/bgcol=181a1b/linkcol=056cc4/tracklist=false/transparent=true/"
+            )
         );
-        assert_eq!(address(&v0::Special::Streamable { id: "abc".into() }, None, "z").as_deref(), Some("https://streamable.com/e/abc?loop=0&autoplay=0"));
-        let am = v0::Special::AppleMusic { album_id: "1".into(), track_id: Some("2".into()) };
-        assert_eq!(address(&am, None, "z").as_deref(), Some("https://embed.music.apple.com/us/album/1?i=2"));
+        assert_eq!(
+            address(&v0::Special::Streamable { id: "abc".into() }, None, "z").as_deref(),
+            Some("https://streamable.com/e/abc?loop=0&autoplay=0")
+        );
+        let am = v0::Special::AppleMusic {
+            album_id: "1".into(),
+            track_id: Some("2".into()),
+        };
+        assert_eq!(
+            address(&am, None, "z").as_deref(),
+            Some("https://embed.music.apple.com/us/album/1?i=2")
+        );
         assert_eq!(address(&v0::Special::GIF, None, "z"), None);
     }
 
     #[test]
     fn player_hosts_and_paths_only() {
-        assert_eq!(address(&player("Kick", "https://player.kick.com/maherco"), None, "z").as_deref(), Some("https://player.kick.com/maherco?autoplay=false"));
+        assert_eq!(
+            address(
+                &player("Kick", "https://player.kick.com/maherco"),
+                None,
+                "z"
+            )
+            .as_deref(),
+            Some("https://player.kick.com/maherco?autoplay=false")
+        );
         // an autoplay the link asked for is replaced
-        assert_eq!(player_address("https://player.kick.com/xqc?autoplay=true").as_deref(), Some("https://player.kick.com/xqc?autoplay=false"));
-        assert_eq!(player_address("https://player.vimeo.com/video/123").as_deref(), Some("https://player.vimeo.com/video/123?autoplay=0&muted=0"));
-        assert!(player_address("https://www.loom.com/embed/0123456789abcdef0123456789abcdef").is_some());
+        assert_eq!(
+            player_address("https://player.kick.com/xqc?autoplay=true").as_deref(),
+            Some("https://player.kick.com/xqc?autoplay=false")
+        );
+        assert_eq!(
+            player_address("https://player.vimeo.com/video/123").as_deref(),
+            Some("https://player.vimeo.com/video/123?autoplay=0&muted=0")
+        );
+        assert!(
+            player_address("https://www.loom.com/embed/0123456789abcdef0123456789abcdef").is_some()
+        );
         assert!(player_address("https://www.instagram.com/p/AbC_1-x/embed").is_some());
         assert!(player_address("https://embed.podcasts.apple.com/us/podcast/x/id1").is_some());
         assert!(player_address("https://store.steampowered.com/widget/440/").is_some());
@@ -595,15 +794,23 @@ mod tests {
         assert_eq!(player_address("http://player.kick.com/maherco"), None);
         assert_eq!(player_address("https://player.kick.com:444/maherco"), None);
         assert_eq!(player_address("https://u:p@player.kick.com/maherco"), None);
-        assert_eq!(player_address("https://player.kick.com.evil.example/maherco"), None);
+        assert_eq!(
+            player_address("https://player.kick.com.evil.example/maherco"),
+            None
+        );
         assert_eq!(player_address("not a url"), None);
     }
 
     #[test]
     fn start_on_click_turns_autoplay_on() {
-        assert_eq!(start_on_click("https://player.kick.com/x?autoplay=false"), "https://player.kick.com/x?autoplay=true");
         assert_eq!(
-            start_on_click("https://www.youtube-nocookie.com/embed/a?modestbranding=1&autoplay=0&start=5"),
+            start_on_click("https://player.kick.com/x?autoplay=false"),
+            "https://player.kick.com/x?autoplay=true"
+        );
+        assert_eq!(
+            start_on_click(
+                "https://www.youtube-nocookie.com/embed/a?modestbranding=1&autoplay=0&start=5"
+            ),
             "https://www.youtube-nocookie.com/embed/a?modestbranding=1&autoplay=1&start=5"
         );
         // Spotify is started by a message, and only when it was pressed
@@ -613,11 +820,16 @@ mod tests {
         assert_eq!(start_script("https://player.kick.com/x?autoplay=1"), None);
     }
 
-
     #[test]
     fn player_origin_is_the_site_only() {
-        assert_eq!(player_origin("https://www.youtube-nocookie.com/embed/x?a=1").as_deref(), Some("https://www.youtube-nocookie.com"));
-        assert_eq!(player_origin("https://player.kick.com:443/x").as_deref(), Some("https://player.kick.com:443"));
+        assert_eq!(
+            player_origin("https://www.youtube-nocookie.com/embed/x?a=1").as_deref(),
+            Some("https://www.youtube-nocookie.com")
+        );
+        assert_eq!(
+            player_origin("https://player.kick.com:443/x").as_deref(),
+            Some("https://player.kick.com:443")
+        );
         assert_eq!(player_origin("http://a.com/x"), None);
         assert_eq!(player_origin("https://a@b.com/x"), None);
         assert_eq!(player_origin("https://a.com;script-src *"), None);
@@ -625,27 +837,47 @@ mod tests {
 
     #[test]
     fn frame_page_and_host() {
-        assert_eq!(frame_host("https://app.zrzur.com").as_deref(), Some("app.zrzur.com"));
-        assert_eq!(frame_host("https://app.zrzur.com/").as_deref(), Some("app.zrzur.com"));
+        assert_eq!(
+            frame_host("https://app.zrzur.com").as_deref(),
+            Some("app.zrzur.com")
+        );
+        assert_eq!(
+            frame_host("https://app.zrzur.com/").as_deref(),
+            Some("app.zrzur.com")
+        );
         assert_eq!(frame_host("http://localhost:5173"), None);
         assert_eq!(frame_host("https://app.zrzur.com:8443"), None);
         assert_eq!(frame_host("https://127.0.0.1"), None);
         let page = frame_page("https://player.kick.com/a?x=1&y=\"><script>", false);
-        assert!(page.contains("src=\"https://player.kick.com/a?x=1&amp;y=&quot;&gt;&lt;script&gt;\""));
+        assert!(
+            page.contains("src=\"https://player.kick.com/a?x=1&amp;y=&quot;&gt;&lt;script&gt;\"")
+        );
         assert!(!page.contains("<script"));
         assert!(page.contains("sandbox=\"allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation\""));
         assert!(!page.contains("autoplay;"));
         assert!(frame_page("https://x.test/", true).contains("allow=\"autoplay; fullscreen"));
         assert_eq!(external_link("javascript:alert(1)"), None);
         assert_eq!(external_link("file:///C:/x"), None);
-        assert_eq!(external_link("https://kick.com/maherco").as_deref(), Some("https://kick.com/maherco"));
+        assert_eq!(
+            external_link("https://kick.com/maherco").as_deref(),
+            Some("https://kick.com/maherco")
+        );
     }
 
     #[test]
     fn consent_keys_and_companies() {
-        assert_eq!(player_key(&player("Kick", "https://player.kick.com/x")).as_deref(), Some("Player:Kick"));
-        assert_eq!(player_key(&v0::Special::Soundcloud).as_deref(), Some("Soundcloud"));
-        assert_eq!(provider("Player:TikTok"), ("TikTok".into(), "TikTok (ByteDance)".into()));
+        assert_eq!(
+            player_key(&player("Kick", "https://player.kick.com/x")).as_deref(),
+            Some("Player:Kick")
+        );
+        assert_eq!(
+            player_key(&v0::Special::Soundcloud).as_deref(),
+            Some("Soundcloud")
+        );
+        assert_eq!(
+            provider("Player:TikTok"),
+            ("TikTok".into(), "TikTok (ByteDance)".into())
+        );
         assert_eq!(provider("YouTube"), ("YouTube".into(), "Google".into()));
     }
 }

@@ -49,7 +49,9 @@ pub fn endpoints_for(section: &str) -> Vec<Value> {
 
 /// `endpointSlug`: `post-channels-target-messages`
 pub fn endpoint_slug(method: &str, path: &str) -> String {
-    let raw = format!("{method}-{path}").to_lowercase().replace(['{', '}', '@'], "");
+    let raw = format!("{method}-{path}")
+        .to_lowercase()
+        .replace(['{', '}', '@'], "");
     let mut out = String::new();
     let mut dash = false;
     for c in raw.chars() {
@@ -81,7 +83,10 @@ pub fn page_of_section(section: &str) -> &str {
 
 /// `botSdk`: helpers of the bot SDK only
 pub fn bot_sdk(e: &Value) -> Vec<&Value> {
-    arr(get(e, "sdk")).iter().filter(|f| s(f, "package") == "@zrzur/sdk/bot").collect()
+    arr(get(e, "sdk"))
+        .iter()
+        .filter(|f| s(f, "package") == "@zrzur/sdk/bot")
+        .collect()
 }
 
 fn ref_name(r: &str) -> &str {
@@ -127,9 +132,17 @@ pub fn type_label(schema: &Value) -> String {
         return type_label(&all[0]);
     }
     if let Some(e) = schema.get("enum").and_then(Value::as_array) {
-        return e.iter().map(|v| serde_json::to_string(v).unwrap_or_default()).collect::<Vec<_>>().join(" | ");
+        return e
+            .iter()
+            .map(|v| serde_json::to_string(v).unwrap_or_default())
+            .collect::<Vec<_>>()
+            .join(" | ");
     }
-    if let Some(list) = schema.get("oneOf").or_else(|| schema.get("anyOf")).and_then(Value::as_array) {
+    if let Some(list) = schema
+        .get("oneOf")
+        .or_else(|| schema.get("anyOf"))
+        .and_then(Value::as_array)
+    {
         let mut labels: Vec<String> = vec![];
         for l in list.iter().map(type_label) {
             if !labels.contains(&l) {
@@ -155,22 +168,35 @@ fn num(v: &Value, key: &str) -> Option<f64> {
 }
 
 fn fmt_num(n: f64) -> String {
-    if n.fract() == 0. { format!("{}", n as i64) } else { format!("{n}") }
+    if n.fract() == 0. {
+        format!("{}", n as i64)
+    } else {
+        format!("{n}")
+    }
 }
 
 /// `constraints`: limits in words, `1–2000 characters`
 pub fn constraints(schema: &Value) -> String {
-    let Some(s) = resolve_schema(schema) else { return String::new() };
+    let Some(s) = resolve_schema(schema) else {
+        return String::new();
+    };
     let range = |min: Option<f64>, max: Option<f64>, unit: &str| match (min, max) {
         (min, Some(max)) => format!("{}–{}{unit}", fmt_num(min.unwrap_or(0.)), fmt_num(max)),
         (Some(min), None) if min != 0. => format!("at least {}{unit}", fmt_num(min)),
         _ => String::new(),
     };
-    let mut parts = vec![range(num(&s, "minLength"), num(&s, "maxLength"), " characters"), range(num(&s, "minimum"), num(&s, "maximum"), "")];
+    let mut parts = vec![
+        range(num(&s, "minLength"), num(&s, "maxLength"), " characters"),
+        range(num(&s, "minimum"), num(&s, "maximum"), ""),
+    ];
     if let Some(m) = num(&s, "maxItems") {
         parts.push(format!("at most {} items", fmt_num(m)));
     }
-    parts.into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(", ")
+    parts
+        .into_iter()
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 pub struct Field {
@@ -183,9 +209,16 @@ pub struct Field {
 
 /// `fieldsOf`: fields of an object schema
 pub fn fields_of(schema: &Value) -> Vec<Field> {
-    let Some(s) = resolve_schema(schema) else { return vec![] };
-    let Some(props) = s.get("properties").and_then(Value::as_object) else { return vec![] };
-    let required: Vec<&str> = arr(get(&s, "required")).iter().filter_map(Value::as_str).collect();
+    let Some(s) = resolve_schema(schema) else {
+        return vec![];
+    };
+    let Some(props) = s.get("properties").and_then(Value::as_object) else {
+        return vec![];
+    };
+    let required: Vec<&str> = arr(get(&s, "required"))
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
     props
         .iter()
         .map(|(name, field)| {
@@ -194,9 +227,21 @@ pub fn fields_of(schema: &Value) -> Vec<Field> {
                 .get("description")
                 .and_then(Value::as_str)
                 .map(str::to_owned)
-                .or_else(|| resolved.as_ref().and_then(|r| r.get("description")).and_then(Value::as_str).map(str::to_owned))
+                .or_else(|| {
+                    resolved
+                        .as_ref()
+                        .and_then(|r| r.get("description"))
+                        .and_then(Value::as_str)
+                        .map(str::to_owned)
+                })
                 .unwrap_or_default();
-            Field { name: name.clone(), ty: type_label(field), required: required.contains(&name.as_str()), description: plain_text(&description), limits: constraints(field) }
+            Field {
+                name: name.clone(),
+                ty: type_label(field),
+                required: required.contains(&name.as_str()),
+                description: plain_text(&description),
+                limits: constraints(field),
+            }
         })
         .collect()
 }
@@ -284,14 +329,20 @@ pub fn curl_example(e: &Value) -> String {
         }
     }
     path.push_str(rest);
-    let mut lines = vec![format!("curl -X {} \"https://api.zrzur.com{path}\"", s(e, "method"))];
+    let mut lines = vec![format!(
+        "curl -X {} \"https://api.zrzur.com{path}\"",
+        s(e, "method")
+    )];
     let mode = s(get(e, "auth"), "mode");
     if mode == "user-or-bot" || mode == "user-only" {
         lines.push("  -H \"x-bot-token: YOUR_BOT_TOKEN\"".into());
     }
     if let Some(body) = get(e, "verification").get("request") {
         lines.push("  -H \"content-type: application/json\"".into());
-        lines.push(format!("  -d '{}'", serde_json::to_string(body).unwrap_or_default()));
+        lines.push(format!(
+            "  -d '{}'",
+            serde_json::to_string(body).unwrap_or_default()
+        ));
     }
     lines.join(" \\\n")
 }
@@ -299,15 +350,29 @@ pub fn curl_example(e: &Value) -> String {
 /// `responseExample`: the response of the live run, if any
 pub fn response_example(e: &Value) -> Option<String> {
     let v = get(e, "verification");
-    v.get("response").or_else(|| v.get("error")).map(|r| serde_json::to_string_pretty(r).unwrap_or_default())
+    v.get("response")
+        .or_else(|| v.get("error"))
+        .map(|r| serde_json::to_string_pretty(r).unwrap_or_default())
 }
 
 /// `partsForMarkdown` has nothing to fetch here: every part is in the app.
 /// Kept for the footer, which shows only where generated reference is.
 pub fn shows_generated(source: &str) -> bool {
     source.lines().any(|l| {
-        let name = l.strip_prefix("```").map(|r| r.split([' ', '\t']).next().unwrap_or("")).unwrap_or("");
-        matches!(name, "endpoints" | "events" | "types" | "client-messages" | "errors" | "unsupported" | "ratelimits")
+        let name = l
+            .strip_prefix("```")
+            .map(|r| r.split([' ', '\t']).next().unwrap_or(""))
+            .unwrap_or("");
+        matches!(
+            name,
+            "endpoints"
+                | "events"
+                | "types"
+                | "client-messages"
+                | "errors"
+                | "unsupported"
+                | "ratelimits"
+        )
     })
 }
 
@@ -320,7 +385,11 @@ pub fn bucket_rows() -> Vec<(String, i64, String)> {
         let rl = get(e, "rateLimit");
         let bucket = s(rl, "bucket").to_owned();
         let first = s(e, "path").split('/').nth(1).unwrap_or("");
-        let scope = rl.get("scope").and_then(Value::as_str).map(|sc| format!(" ({sc})")).unwrap_or_default();
+        let scope = rl
+            .get("scope")
+            .and_then(Value::as_str)
+            .map(|sc| format!(" ({sc})"))
+            .unwrap_or_default();
         let item = format!("/{first}{scope}");
         match wher.iter_mut().find(|(b, _)| *b == bucket) {
             Some((_, set)) => {
@@ -334,9 +403,15 @@ pub fn bucket_rows() -> Vec<(String, i64, String)> {
     wher.sort_by(|a, b| a.0.cmp(&b.0));
     let rl = get(&meta, "rateLimits");
     let default = rl.get("defaultLimit").and_then(Value::as_i64).unwrap_or(0);
-    let buckets = rl.get("buckets").and_then(Value::as_object).cloned().unwrap_or_else(Map::new);
-    wher.into_iter().map(|(b, paths)| {
-        let limit = buckets.get(&b).and_then(Value::as_i64).unwrap_or(default);
-        (b, limit, paths.join(", "))
-    }).collect()
+    let buckets = rl
+        .get("buckets")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_else(Map::new);
+    wher.into_iter()
+        .map(|(b, paths)| {
+            let limit = buckets.get(&b).and_then(Value::as_i64).unwrap_or(default);
+            (b, limit, paths.join(", "))
+        })
+        .collect()
 }

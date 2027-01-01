@@ -77,7 +77,12 @@ pub fn colors(cx: &App) -> zrzur_design::Palette {
 /// A message with positional `{0}`, `{1}` … arguments.
 pub fn tf(key: &str, args: &[zrzur_i18n::Arg<'_>]) -> String {
     const NAMES: [&str; 6] = ["0", "1", "2", "3", "4", "5"];
-    let named: Vec<(&str, zrzur_i18n::Arg<'_>)> = args.iter().cloned().enumerate().map(|(i, a)| (NAMES[i.min(5)], a)).collect();
+    let named: Vec<(&str, zrzur_i18n::Arg<'_>)> = args
+        .iter()
+        .cloned()
+        .enumerate()
+        .map(|(i, a)| (NAMES[i.min(5)], a))
+        .collect();
     zrzur_i18n::t_args(key, &named)
 }
 
@@ -91,6 +96,7 @@ pub fn is_rtl() -> bool {
     zrzur_i18n::locale().is_rtl()
 }
 
+pub mod alive; // (lane fixJ) press, lift, spin, wiggle and chevrons of buttons
 pub mod avatar;
 pub mod badge;
 pub mod button;
@@ -110,17 +116,16 @@ pub mod line_tabs;
 pub mod list;
 pub mod menu;
 pub mod motion;
-pub mod presence;
-pub mod pop; // (lane motion) live pops (reaction chips)
-pub mod alive; // (lane fixJ) press, lift, spin, wiggle and chevrons of buttons
-pub mod skeleton;
 pub mod navigation;
+pub mod pop; // (lane motion) live pops (reaction chips)
+pub mod presence;
 pub mod progress;
 pub mod radio;
 pub mod ripple;
-pub mod segmented;
 pub mod search_grow; // (lane buttons) the search field that grows on focus
+pub mod segmented;
 pub mod select;
+pub mod skeleton;
 pub mod slider;
 pub mod snackbar;
 pub mod surface;
@@ -259,14 +264,30 @@ pub mod shape {
     fn t() -> std::sync::Arc<crate::theme::Tokens> {
         crate::tok::current()
     }
-    pub fn card() -> f32 { t().shape_card() }
-    pub fn dialog() -> f32 { t().shape_dialog() }
-    pub fn menu() -> f32 { t().shape_menu() }
-    pub fn row() -> f32 { t().shape_row() }
-    pub fn field() -> f32 { t().shape_field() }
-    pub fn button() -> f32 { t().shape_button() }
-    pub fn inner() -> f32 { t().shape_inner() }
-    pub fn chip() -> f32 { t().shape_chip() }
+    pub fn card() -> f32 {
+        t().shape_card()
+    }
+    pub fn dialog() -> f32 {
+        t().shape_dialog()
+    }
+    pub fn menu() -> f32 {
+        t().shape_menu()
+    }
+    pub fn row() -> f32 {
+        t().shape_row()
+    }
+    pub fn field() -> f32 {
+        t().shape_field()
+    }
+    pub fn button() -> f32 {
+        t().shape_button()
+    }
+    pub fn inner() -> f32 {
+        t().shape_inner()
+    }
+    pub fn chip() -> f32 {
+        t().shape_chip()
+    }
 
     // (lane detailA) the web's static radius scale (stoatWebTheme
     // `--borderRadius-*`), for the places the web writes one of these
@@ -296,10 +317,18 @@ pub mod shape {
     /// parent's corners on that edge itself. Start/end follow the reading
     /// direction (Arabic: start is the right).
     pub fn edge_start<E: gpui::Styled>(e: E, r: f32) -> E {
-        if super::rtl() { e.rounded_r(gpui::px(r)) } else { e.rounded_l(gpui::px(r)) }
+        if super::rtl() {
+            e.rounded_r(gpui::px(r))
+        } else {
+            e.rounded_l(gpui::px(r))
+        }
     }
     pub fn edge_end<E: gpui::Styled>(e: E, r: f32) -> E {
-        if super::rtl() { e.rounded_l(gpui::px(r)) } else { e.rounded_r(gpui::px(r)) }
+        if super::rtl() {
+            e.rounded_l(gpui::px(r))
+        } else {
+            e.rounded_r(gpui::px(r))
+        }
     }
     pub fn edge_top<E: gpui::Styled>(e: E, r: f32) -> E {
         e.rounded_t(gpui::px(r))
@@ -324,11 +353,28 @@ pub mod shape {
     }
     /// `start_stripe` for a card with its own direction (an embed written
     /// in Arabic in an English app): `rtl` puts the stripe on the right.
-    pub fn start_stripe_dir(width: f32, colour: gpui::Hsla, r: f32, border: f32, rtl: bool) -> gpui::Div {
+    pub fn start_stripe_dir(
+        width: f32,
+        colour: gpui::Hsla,
+        r: f32,
+        border: f32,
+        rtl: bool,
+    ) -> gpui::Div {
         use gpui::{ParentElement as _, Styled as _, div, px};
         // wide enough that its far corners stay out of the window
-        let body = div().absolute().top_0().bottom_0().w(px(width + 2. * r)).rounded(px(r)).bg(colour);
-        let window = div().absolute().top(px(-border)).bottom(px(-border)).w(px(width)).overflow_hidden();
+        let body = div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .w(px(width + 2. * r))
+            .rounded(px(r))
+            .bg(colour);
+        let window = div()
+            .absolute()
+            .top(px(-border))
+            .bottom(px(-border))
+            .w(px(width))
+            .overflow_hidden();
         if rtl {
             window.right(px(-border)).child(body.right_0())
         } else {
@@ -345,7 +391,13 @@ pub mod shape {
     /// radius of `r` at the corner) and the panel's hairline (top and
     /// start edges, same radius). Neither takes the mouse. `border`: the
     /// panel's own border width (absolute children sit inside it).
-    pub fn top_start_corner(r: f32, border: f32, behind: gpui::Hsla, line: gpui::Hsla, rtl: bool) -> [gpui::Div; 2] {
+    pub fn top_start_corner(
+        r: f32,
+        border: f32,
+        behind: gpui::Hsla,
+        line: gpui::Hsla,
+        rtl: bool,
+    ) -> [gpui::Div; 2] {
         use gpui::{Styled as _, div, px};
         const BLEED: f32 = 16.;
         let out = BLEED + border;
@@ -357,7 +409,11 @@ pub mod shape {
             .bottom(px(-out))
             .border(px(BLEED))
             .border_color(behind);
-        let mask = if rtl { mask.rounded_tr(px(r + BLEED)) } else { mask.rounded_tl(px(r + BLEED)) };
+        let mask = if rtl {
+            mask.rounded_tr(px(r + BLEED))
+        } else {
+            mask.rounded_tl(px(r + BLEED))
+        };
         let hair = div()
             .absolute()
             .top(px(-border))
@@ -366,7 +422,11 @@ pub mod shape {
             .bottom(px(-border))
             .border_t_1()
             .border_color(line);
-        let hair = if rtl { hair.border_r_1().rounded_tr(px(r)) } else { hair.border_l_1().rounded_tl(px(r)) };
+        let hair = if rtl {
+            hair.border_r_1().rounded_tr(px(r))
+        } else {
+            hair.border_l_1().rounded_tl(px(r))
+        };
         [mask, hair]
     }
 }

@@ -12,10 +12,15 @@ fn main() -> zrzur_core::Result<()> {
     block_on(async {
         // a bot reads message text only with the MESSAGE_CONTENT intent
         // (switched on by the bot's owner in the developer portal)
-        let client = ClientBuilder::from_env()?.intents(Intents::DEFAULT | Intents::MESSAGE_CONTENT).build()?;
+        let client = ClientBuilder::from_env()?
+            .intents(Intents::DEFAULT | Intents::MESSAGE_CONTENT)
+            .build()?;
         let mut events = client.connect().await?;
         let me = client.my_id().unwrap_or_default();
-        println!("listening in {} servers; Ctrl+C to stop", client.servers().len());
+        println!(
+            "listening in {} servers; Ctrl+C to stop",
+            client.servers().len()
+        );
 
         while let Some(message) = events.next_message().await {
             if message.author == me {

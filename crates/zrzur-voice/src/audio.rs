@@ -46,8 +46,8 @@ use livekit::webrtc::native::apm::AudioProcessingModule;
 use ndarray::Array2;
 use parking_lot::Mutex;
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering};
-use std::sync::{mpsc as std_mpsc, Arc};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
+use std::sync::{Arc, mpsc as std_mpsc};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
@@ -145,12 +145,20 @@ fn even_step(now: f32, voice: f32) -> f32 {
         return now;
     }
     let want = (EVEN_RMS / voice.sqrt()).clamp(EVEN_LEAST, EVEN_MOST);
-    if want > now { (now * EVEN_STEP).min(want) } else { (now / EVEN_STEP).max(want) }
+    if want > now {
+        (now * EVEN_STEP).min(want)
+    } else {
+        (now / EVEN_STEP).max(want)
+    }
 }
 
 /// The next 10 ms of a stream's volume while others talk (`under`) or not
 fn under_step(now: f32, under: bool) -> f32 {
-    let (to, by) = if under { (UNDER_VOICE, UNDER_DOWN) } else { (1., UNDER_UP) };
+    let (to, by) = if under {
+        (UNDER_VOICE, UNDER_DOWN)
+    } else {
+        (1., UNDER_UP)
+    };
     let next = now + (to - now) * by;
     if (next - to).abs() < 0.002 { to } else { next }
 }
@@ -212,18 +220,41 @@ impl Peer {
     /// side of a stereo sound goes to `wide`; true if there is one.
     /// `under`: this is a shared screen's sound, and whether somebody talks
     /// over it; `even`: people are made equally loud.
-    fn play_into(&mut self, acc: &mut [f32; FRAME], wide: &mut [f32; FRAME], even: bool, under: Option<bool>) -> bool {
+    fn play_into(
+        &mut self,
+        acc: &mut [f32; FRAME],
+        wide: &mut [f32; FRAME],
+        even: bool,
+        under: Option<bool>,
+    ) -> bool {
         // the frame about to be played: loud enough to be a voice?
-        let plays = self.buf.len() >= FRAME && (self.playing || self.buf.len() >= self.target * FRAME);
-        let power = if plays { self.buf.range(..FRAME).map(|s| (*s as f32) * (*s as f32)).sum::<f32>() / FRAME as f32 } else { 0. };
+        let plays =
+            self.buf.len() >= FRAME && (self.playing || self.buf.len() >= self.target * FRAME);
+        let power = if plays {
+            self.buf
+                .range(..FRAME)
+                .map(|s| (*s as f32) * (*s as f32))
+                .sum::<f32>()
+                / FRAME as f32
+        } else {
+            0.
+        };
         let loud = power.sqrt() > VOICE_RMS;
-        self.quiet = if loud { 0 } else { self.quiet.saturating_add(1) };
+        self.quiet = if loud {
+            0
+        } else {
+            self.quiet.saturating_add(1)
+        };
         let to = match under {
             Some(talked_over) => under_step(self.auto, talked_over),
             None if even => {
                 // only speech counts: silence between words says nothing
                 if loud {
-                    self.voice = if self.voice == 0. { power } else { self.voice + (power - self.voice) * 0.005 };
+                    self.voice = if self.voice == 0. {
+                        power
+                    } else {
+                        self.voice + (power - self.voice) * 0.005
+                    };
                     self.even = even_step(self.even, self.voice);
                 }
                 self.even
@@ -234,16 +265,25 @@ impl Peer {
         let from = std::mem::replace(&mut self.auto, to);
         self.play_frame(acc, from, to);
         let gain = self.gain;
-        self.side.as_mut().map(|side| {
-            side.gain = gain;
-            side.play_frame(wide, from, to);
-        }).is_some()
+        self.side
+            .as_mut()
+            .map(|side| {
+                side.gain = gain;
+                side.play_frame(wide, from, to);
+            })
+            .is_some()
     }
 
     /// `from`, `to`: the automatic volume at the start and the end
     fn play_frame(&mut self, acc: &mut [f32; FRAME], from: f32, to: f32) {
         let own = self.gain;
-        let gain = |i: usize| if from == to { own * to } else { own * (from + (to - from) * (i as f32 / FRAME as f32)) };
+        let gain = |i: usize| {
+            if from == to {
+                own * to
+            } else {
+                own * (from + (to - from) * (i as f32 / FRAME as f32))
+            }
+        };
         if !self.playing {
             if self.buf.len() < self.target * FRAME {
                 return;
@@ -265,7 +305,11 @@ impl Peer {
             let mut v = self.last;
             for (i, a) in acc.iter_mut().enumerate() {
                 let fade = 1.0 - i as f32 / FRAME as f32;
-                v = if i < have { self.buf[i] as f32 } else { v * 0.98 };
+                v = if i < have {
+                    self.buf[i] as f32
+                } else {
+                    v * 0.98
+                };
                 *a += v * fade * gain(i);
             }
             self.buf.clear();
@@ -325,7 +369,11 @@ const LIMIT_RAMP: usize = FRAME / 10;
 /// over about a third of a second. One person at a normal volume never gets
 /// there: the gain is exactly 1 and the samples are untouched.
 fn limit_step(now: f32, peak: f32) -> f32 {
-    let fits = if peak > LIMIT_PEAK { LIMIT_PEAK / peak } else { 1. };
+    let fits = if peak > LIMIT_PEAK {
+        LIMIT_PEAK / peak
+    } else {
+        1.
+    };
     if fits <= now {
         return fits;
     }
@@ -429,7 +477,8 @@ impl Shared {
     /// is let go (the web's `pttReleaseDelay`: 0 to 1000 ms).
     pub fn set_push_to_talk(&self, on: bool, release_ms: u32) {
         self.ptt_mode.store(on, Ordering::Relaxed);
-        self.ptt_release_ms.store(release_ms.min(2000), Ordering::Relaxed);
+        self.ptt_release_ms
+            .store(release_ms.min(2000), Ordering::Relaxed);
         if !on {
             self.ptt_open.store(false, Ordering::Relaxed);
         }
@@ -443,9 +492,11 @@ impl Shared {
     /// The manual input threshold in dBFS, or `None` for automatic (the
     /// gate of the noise level decides, as before).
     pub fn set_threshold(&self, threshold_db: Option<f32>) {
-        self.manual_gate.store(threshold_db.is_some(), Ordering::Relaxed);
+        self.manual_gate
+            .store(threshold_db.is_some(), Ordering::Relaxed);
         if let Some(db) = threshold_db {
-            self.threshold_db.store(db.clamp(-100.0, 0.0).to_bits(), Ordering::Relaxed);
+            self.threshold_db
+                .store(db.clamp(-100.0, 0.0).to_bits(), Ordering::Relaxed);
         }
     }
 
@@ -480,8 +531,10 @@ impl Shared {
     }
 
     pub fn set_volumes(&self, mic: f32, out: f32) {
-        self.mic_gain.store(mic.clamp(0.0, 2.0).to_bits(), Ordering::Relaxed);
-        self.out_gain.store(out.clamp(0.0, 2.0).to_bits(), Ordering::Relaxed);
+        self.mic_gain
+            .store(mic.clamp(0.0, 2.0).to_bits(), Ordering::Relaxed);
+        self.out_gain
+            .store(out.clamp(0.0, 2.0).to_bits(), Ordering::Relaxed);
     }
 
     /// WebRTC's echo canceller and noise suppression come first; its
@@ -509,7 +562,10 @@ impl Shared {
             let started = Instant::now();
             match std::panic::catch_unwind(DfTract::default) {
                 Ok(model) => {
-                    log::info!("DeepFilterNet loaded in {} ms", started.elapsed().as_millis());
+                    log::info!(
+                        "DeepFilterNet loaded in {} ms",
+                        started.elapsed().as_millis()
+                    );
                     if shared.deep.load(Ordering::Relaxed) {
                         *shared.deep_model.lock() = Some(Box::new(model));
                     }
@@ -592,7 +648,11 @@ impl Shared {
         let mut gone = Vec::new();
         {
             let mut peers = self.peers.lock();
-            let ids: Vec<String> = peers.iter().filter(|(_, p)| p.call == call).map(|(id, _)| id.clone()).collect();
+            let ids: Vec<String> = peers
+                .iter()
+                .filter(|(_, p)| p.call == call)
+                .map(|(id, _)| id.clone())
+                .collect();
             for id in ids {
                 if let Some(p) = peers.remove(&id) {
                     gone.push(p);
@@ -666,7 +726,11 @@ impl Shared {
     pub fn push_peer_stereo(&self, id: &str, samples: &[i16]) {
         let middle = |s: &[i16]| ((s[0] as i32 + s[1] as i32) >> 1) as i16;
         if let Some(p) = self.peers.lock().get_mut(id) {
-            p.side().push(samples.chunks_exact(2).map(|s| (s[0] as i32 - middle(s) as i32) as i16));
+            p.side().push(
+                samples
+                    .chunks_exact(2)
+                    .map(|s| (s[0] as i32 - middle(s) as i32) as i16),
+            );
             p.push(samples.chunks_exact(2).map(middle));
         }
     }
@@ -691,30 +755,61 @@ impl Shared {
     /// As `mix_with_far`, for speakers with two sides: `side` is what the
     /// left has more than the middle (`out`) and the right less. True if
     /// something in the mix is stereo.
-    fn mix_wide(&self, out: &mut [i16; FRAME], side: &mut [i16; FRAME], far: &mut [i16; FRAME]) -> bool {
+    fn mix_wide(
+        &self,
+        out: &mut [i16; FRAME],
+        side: &mut [i16; FRAME],
+        far: &mut [i16; FRAME],
+    ) -> bool {
         let mut acc = [0f32; FRAME];
         let mut own = [0f32; FRAME];
         let mut wide = [0f32; FRAME];
         let mut stereo = false;
         {
             let mut peers = self.peers.lock();
-            let (even, under) = (self.even.load(Ordering::Relaxed), self.under.load(Ordering::Relaxed));
+            let (even, under) = (
+                self.even.load(Ordering::Relaxed),
+                self.under.load(Ordering::Relaxed),
+            );
             // as heard in the last 10 ms: a person's voice, not another stream
-            let talking = under && peers.iter().any(|(id, p)| id != LOOPBACK && !is_screen(id) && p.gain > 0. && p.speaking());
+            let talking = under
+                && peers
+                    .iter()
+                    .any(|(id, p)| id != LOOPBACK && !is_screen(id) && p.gain > 0. && p.speaking());
             for (id, p) in peers.iter_mut() {
                 let test = id == LOOPBACK;
                 let screen = is_screen(id).then_some(talking);
-                stereo |= p.play_into(if test { &mut own } else { &mut acc }, &mut wide, even && !test, screen);
+                stereo |= p.play_into(
+                    if test { &mut own } else { &mut acc },
+                    &mut wide,
+                    even && !test,
+                    screen,
+                );
             }
         }
         let master = f32::from_bits(self.out_gain.load(Ordering::Relaxed));
         // (the louder side is as loud as the middle and the difference)
-        let peak = acc.iter().zip(own.iter()).zip(wide.iter()).fold(0f32, |m, ((a, b), w)| m.max(((a + b).abs() + w.abs()) * master));
+        let peak = acc
+            .iter()
+            .zip(own.iter())
+            .zip(wide.iter())
+            .fold(0f32, |m, ((a, b), w)| {
+                m.max(((a + b).abs() + w.abs()) * master)
+            });
         let from = f32::from_bits(self.limit.load(Ordering::Relaxed));
         let to = limit_step(from, peak);
         self.limit.store(to.to_bits(), Ordering::Relaxed);
-        for (i, ((o, f), (a, b))) in out.iter_mut().zip(far.iter_mut()).zip(acc.iter().zip(own.iter())).enumerate() {
-            let g = if from == 1. && to == 1. { master } else { master * (from + (to - from) * (i as f32 / LIMIT_RAMP as f32).min(1.)) };
+        for (i, ((o, f), (a, b))) in out
+            .iter_mut()
+            .zip(far.iter_mut())
+            .zip(acc.iter().zip(own.iter()))
+            .enumerate()
+        {
+            let g = if from == 1. && to == 1. {
+                master
+            } else {
+                master * (from + (to - from) * (i as f32 / LIMIT_RAMP as f32).min(1.))
+            };
             let to_i16 = |v: f32| (v * g).clamp(i16::MIN as f32, i16::MAX as f32) as i16;
             *o = to_i16(a + b);
             *f = to_i16(*a);
@@ -762,12 +857,22 @@ impl Resampler {
             })
             .collect();
         // HALF samples of silence before the start: the first output needs them
-        Self { step, pos: half, buf: vec![0.0; Self::HALF], table }
+        Self {
+            step,
+            pos: half,
+            buf: vec![0.0; Self::HALF],
+            table,
+        }
     }
 
     /// One for a second channel, from here on in step with this one
     fn twin(&self) -> Self {
-        Self { step: self.step, pos: self.pos, buf: vec![0.0; self.buf.len()], table: self.table.clone() }
+        Self {
+            step: self.step,
+            pos: self.pos,
+            buf: vec![0.0; self.buf.len()],
+            table: self.table.clone(),
+        }
     }
 
     /// The filter at `t` samples from the centre
@@ -799,7 +904,9 @@ impl Resampler {
             let (a, b) = (&self.table[row], &self.table[row + 1]);
             let start = i + 1 - half;
             let x = &self.buf[start..start + 2 * half];
-            let sum: f32 = (0..2 * half).map(|n| (a[n] + (b[n] - a[n]) * mix) * x[n]).sum();
+            let sum: f32 = (0..2 * half)
+                .map(|n| (a[n] + (b[n] - a[n]) * mix) * x[n])
+                .sum();
             out.push(sum);
             self.pos += self.step;
         }
@@ -813,14 +920,20 @@ impl Resampler {
 pub fn input_names() -> Vec<String> {
     let host = cpal::default_host();
     host.input_devices()
-        .map(|it| it.filter_map(|d| d.description().ok().map(|d| d.name().to_string())).collect())
+        .map(|it| {
+            it.filter_map(|d| d.description().ok().map(|d| d.name().to_string()))
+                .collect()
+        })
         .unwrap_or_default()
 }
 
 pub fn output_names() -> Vec<String> {
     let host = cpal::default_host();
     host.output_devices()
-        .map(|it| it.filter_map(|d| d.description().ok().map(|d| d.name().to_string())).collect())
+        .map(|it| {
+            it.filter_map(|d| d.description().ok().map(|d| d.name().to_string()))
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -830,8 +943,14 @@ fn named_device(input: bool, name: &str) -> Option<cpal::Device> {
         return None;
     }
     let host = cpal::default_host();
-    let mut devices: Vec<_> = if input { host.input_devices().ok()?.collect() } else { host.output_devices().ok()?.collect() };
-    let i = devices.iter().position(|d| d.description().is_ok_and(|x| x.name() == name))?;
+    let mut devices: Vec<_> = if input {
+        host.input_devices().ok()?.collect()
+    } else {
+        host.output_devices().ok()?.collect()
+    };
+    let i = devices
+        .iter()
+        .position(|d| d.description().is_ok_and(|x| x.name() == name))?;
     Some(devices.swap_remove(i))
 }
 
@@ -843,14 +962,21 @@ pub(crate) fn find_device(input: bool, name: &str) -> Option<(cpal::Device, bool
         return Some((d, false));
     }
     let host = cpal::default_host();
-    let d = if input { host.default_input_device() } else { host.default_output_device() }?;
+    let d = if input {
+        host.default_input_device()
+    } else {
+        host.default_output_device()
+    }?;
     Some((d, !name.is_empty()))
 }
 
 /// The device's own config at 48 kHz when it can do it (no resampling at
 /// all: the cleanest sound), preferring float samples and few channels;
 /// otherwise its default config, and we resample.
-pub(crate) fn best_config(device: &cpal::Device, input: bool) -> anyhow::Result<cpal::SupportedStreamConfig> {
+pub(crate) fn best_config(
+    device: &cpal::Device,
+    input: bool,
+) -> anyhow::Result<cpal::SupportedStreamConfig> {
     let ranges: Vec<_> = if input {
         device.supported_input_configs()?.collect()
     } else {
@@ -866,7 +992,12 @@ pub(crate) fn best_config(device: &cpal::Device, input: bool) -> anyhow::Result<
     };
     let best = ranges
         .into_iter()
-        .filter(|r| matches!(r.sample_format(), cpal::SampleFormat::F32 | cpal::SampleFormat::I16))
+        .filter(|r| {
+            matches!(
+                r.sample_format(),
+                cpal::SampleFormat::F32 | cpal::SampleFormat::I16
+            )
+        })
         .filter(|r| r.min_sample_rate() <= RATE && RATE <= r.max_sample_rate())
         .min_by_key(score);
     if let Some(range) = best {
@@ -874,7 +1005,11 @@ pub(crate) fn best_config(device: &cpal::Device, input: bool) -> anyhow::Result<
             return Ok(config);
         }
     }
-    Ok(if input { device.default_input_config()? } else { device.default_output_config()? })
+    Ok(if input {
+        device.default_input_config()?
+    } else {
+        device.default_output_config()?
+    })
 }
 
 /// The running microphone and speaker streams of one call.
@@ -905,7 +1040,9 @@ pub fn start(
         .spawn(move || run_devices(&shared, &input, &output, &frames, &stopped));
     if let Err(e) = spawned {
         log::error!("audio thread: {e}");
-        on_error.device_trouble.store(MIC_DOWN | SPEAKERS_DOWN, Ordering::Relaxed);
+        on_error
+            .device_trouble
+            .store(MIC_DOWN | SPEAKERS_DOWN, Ordering::Relaxed);
     }
     Engine { stop }
 }
@@ -922,20 +1059,36 @@ struct Side {
 
 impl Side {
     fn closed() -> Self {
-        Self { stream: None, broken: Arc::new(AtomicBool::new(false)), fallback: false }
+        Self {
+            stream: None,
+            broken: Arc::new(AtomicBool::new(false)),
+            fallback: false,
+        }
     }
 
     /// Should the stream be (re)opened now? `retry`: a slow check is due
     /// (every 2 s); `chosen_back`: asks whether the chosen device is there.
     fn needs_opening(&self, retry: bool, chosen_back: impl FnOnce() -> bool) -> bool {
-        should_open(self.stream.is_some(), self.broken.load(Ordering::Relaxed), self.fallback, retry, chosen_back)
+        should_open(
+            self.stream.is_some(),
+            self.broken.load(Ordering::Relaxed),
+            self.fallback,
+            retry,
+            chosen_back,
+        )
     }
 }
 
 /// A device's stream is opened (again) when: it is not open (on the slow
 /// check, every 2 s), it broke (at once), or the system default stands in
 /// for the chosen device and that one is back (on the slow check).
-fn should_open(open: bool, broken: bool, fallback: bool, retry: bool, chosen_back: impl FnOnce() -> bool) -> bool {
+fn should_open(
+    open: bool,
+    broken: bool,
+    fallback: bool,
+    retry: bool,
+    chosen_back: impl FnOnce() -> bool,
+) -> bool {
     if !open {
         return retry;
     }
@@ -946,10 +1099,16 @@ fn should_open(open: bool, broken: bool, fallback: bool, retry: bool, chosen_bac
 /// A glitch (xrun), a route change cpal followed by itself (the default
 /// device changed) or a refused real-time priority keep the stream.
 fn stream_is_dead(kind: cpal::ErrorKind) -> bool {
-    !matches!(kind, cpal::ErrorKind::Xrun | cpal::ErrorKind::DeviceChanged | cpal::ErrorKind::RealtimeDenied)
+    !matches!(
+        kind,
+        cpal::ErrorKind::Xrun | cpal::ErrorKind::DeviceChanged | cpal::ErrorKind::RealtimeDenied
+    )
 }
 
-pub(crate) fn on_stream_error(what: &'static str, broken: Arc<AtomicBool>) -> impl FnMut(cpal::Error) + Send + 'static {
+pub(crate) fn on_stream_error(
+    what: &'static str,
+    broken: Arc<AtomicBool>,
+) -> impl FnMut(cpal::Error) + Send + 'static {
     move |e| {
         if stream_is_dead(e.kind()) {
             log::warn!("{what} stream: {e}; opening it again");
@@ -973,14 +1132,22 @@ fn open_side(
             if shared.device_trouble.fetch_and(!bit, Ordering::Relaxed) & bit != 0 {
                 log::info!("{what}: working again");
             }
-            Side { stream: Some(stream), broken, fallback }
+            Side {
+                stream: Some(stream),
+                broken,
+                fallback,
+            }
         }
         Err(e) => {
             // said once, not on every retry
             if shared.device_trouble.fetch_or(bit, Ordering::Relaxed) & bit == 0 {
                 log::error!("{what}: {e:#}");
             }
-            Side { stream: None, broken, fallback: false }
+            Side {
+                stream: None,
+                broken,
+                fallback: false,
+            }
         }
     }
 }
@@ -1012,7 +1179,9 @@ fn run_devices(
         }
         if spk.needs_opening(retry, || named_device(false, output).is_some()) {
             drop(spk.stream.take());
-            spk = open_side(shared, SPEAKERS_DOWN, "speakers", |broken| open_output(shared, output, far_tx.clone(), broken));
+            spk = open_side(shared, SPEAKERS_DOWN, "speakers", |broken| {
+                open_output(shared, output, far_tx.clone(), broken)
+            });
         }
         match stopped.recv_timeout(WATCH) {
             Err(std_mpsc::RecvTimeoutError::Timeout) => ticks = ticks.wrapping_add(1),
@@ -1160,7 +1329,11 @@ impl Gate {
             self.run_first = energy;
         }
         self.loud_run = if loud { self.loud_run + 1 } else { 0 };
-        self.floor = if energy < self.floor { energy.max(1.0) } else { self.floor * 1.02 };
+        self.floor = if energy < self.floor {
+            energy.max(1.0)
+        } else {
+            self.floor * 1.02
+        };
         self.ahead.push_back(heard);
         if let Some(out) = self.ahead.pop_front() {
             frame.copy_from_slice(&out);
@@ -1249,7 +1422,10 @@ impl MicChain {
                 for (d, s) in self.noisy.iter_mut().zip(frame.iter()) {
                     *d = *s as f32 / 32768.0;
                 }
-                if df.process(self.noisy.view(), self.enhanced.view_mut()).is_ok() {
+                if df
+                    .process(self.noisy.view(), self.enhanced.view_mut())
+                    .is_ok()
+                {
                     for (o, s) in frame.iter_mut().zip(self.enhanced.iter()) {
                         *o = (s * 32768.0).clamp(-32768.0, 32767.0) as i16;
                     }
@@ -1310,7 +1486,10 @@ impl MicFramer {
     fn push(&mut self, data: &[f32], mut out: impl FnMut([f32; FRAME])) {
         self.mono.clear();
         let channels = self.channels;
-        self.mono.extend(data.chunks(channels).map(|c| c.iter().sum::<f32>() / channels as f32));
+        self.mono.extend(
+            data.chunks(channels)
+                .map(|c| c.iter().sum::<f32>() / channels as f32),
+        );
         self.resampler.run(&self.mono, &mut self.resampled);
         let whole = self.resampled.len() / FRAME * FRAME;
         for frame in self.resampled[..whole].as_chunks::<FRAME>().0 {
@@ -1331,9 +1510,14 @@ fn open_input(
     far: FarQueue,
     broken: Arc<AtomicBool>,
 ) -> anyhow::Result<(cpal::Stream, bool)> {
-    let (device, fallback) = find_device(true, name).ok_or_else(|| anyhow::anyhow!("no microphone"))?;
+    let (device, fallback) =
+        find_device(true, name).ok_or_else(|| anyhow::anyhow!("no microphone"))?;
     let supported = best_config(&device, true)?;
-    log::info!("microphone: {:?} {:?}", device.description().map(|d| d.name().to_string()), supported);
+    log::info!(
+        "microphone: {:?} {:?}",
+        device.description().map(|d| d.name().to_string()),
+        supported
+    );
     let format = supported.sample_format();
     let config = steady_config(&supported);
     let mut framer = MicFramer::new(config.channels as usize, config.sample_rate);
@@ -1361,7 +1545,9 @@ fn open_input(
 
     let err = on_stream_error("microphone", broken);
     let stream = match format {
-        cpal::SampleFormat::F32 => device.build_input_stream::<f32, _, _>(config, move |d, _| handle(d), err, None)?,
+        cpal::SampleFormat::F32 => {
+            device.build_input_stream::<f32, _, _>(config, move |d, _| handle(d), err, None)?
+        }
         cpal::SampleFormat::I16 => {
             let mut buf = Vec::with_capacity(8192);
             device.build_input_stream::<i16, _, _>(
@@ -1411,7 +1597,10 @@ fn clean_mic(
                 }
             }
         }
-        let mut frame: Vec<i16> = samples.iter().map(|s| (s * 32767.0).clamp(-32768.0, 32767.0) as i16).collect();
+        let mut frame: Vec<i16> = samples
+            .iter()
+            .map(|s| (s * 32767.0).clamp(-32768.0, 32767.0) as i16)
+            .collect();
         if cleaning {
             chain.clean(shared, &mut frame);
         }
@@ -1423,7 +1612,12 @@ fn clean_mic(
             }
         }
         // level for the meter and the "you are speaking" ring
-        let rms = (frame.iter().map(|s| (*s as f32 / 32768.0).powi(2)).sum::<f32>() / FRAME as f32).sqrt();
+        let rms = (frame
+            .iter()
+            .map(|s| (*s as f32 / 32768.0).powi(2))
+            .sum::<f32>()
+            / FRAME as f32)
+            .sqrt();
         shared.level.store(rms.to_bits(), Ordering::Relaxed);
         if shared.ptt_open.load(Ordering::Relaxed) {
             ptt_seen = Instant::now();
@@ -1433,7 +1627,11 @@ fn clean_mic(
         // manual sensitivity (voice activity only): over the threshold opens
         // the microphone, which stays open GATE_HOLD_MS after (voiceGate.ts)
         if !ptt && shared.manual_gate.load(Ordering::Relaxed) {
-            let db = if rms > 0.0 { 20.0 * rms.log10() } else { -100.0 };
+            let db = if rms > 0.0 {
+                20.0 * rms.log10()
+            } else {
+                -100.0
+            };
             if db >= f32::from_bits(shared.threshold_db.load(Ordering::Relaxed)) {
                 threshold_seen = Instant::now();
             }
@@ -1448,7 +1646,10 @@ fn clean_mic(
         if open && rms > 0.012 {
             last_voice = Instant::now();
         }
-        shared.speaking.store(open && last_voice.elapsed().as_millis() < 300, Ordering::Relaxed);
+        shared.speaking.store(
+            open && last_voice.elapsed().as_millis() < 300,
+            Ordering::Relaxed,
+        );
         if !open {
             frame.iter_mut().for_each(|s| *s = 0);
         }
@@ -1472,9 +1673,14 @@ fn open_output(
     far: std_mpsc::SyncSender<[i16; FRAME]>,
     broken: Arc<AtomicBool>,
 ) -> anyhow::Result<(cpal::Stream, bool)> {
-    let (device, fallback) = find_device(false, name).ok_or_else(|| anyhow::anyhow!("no speakers"))?;
+    let (device, fallback) =
+        find_device(false, name).ok_or_else(|| anyhow::anyhow!("no speakers"))?;
     let supported = best_config(&device, false)?;
-    log::info!("speakers: {:?} {:?}", device.description().map(|d| d.name().to_string()), supported);
+    log::info!(
+        "speakers: {:?} {:?}",
+        device.description().map(|d| d.name().to_string()),
+        supported
+    );
     let format = supported.sample_format();
     let config = steady_config(&supported);
     let channels = (config.channels as usize).max(1);
@@ -1532,7 +1738,9 @@ fn open_output(
 
     let err = on_stream_error("speaker", broken);
     let stream = match format {
-        cpal::SampleFormat::F32 => device.build_output_stream::<f32, _, _>(config, move |d, _| fill(d), err, None)?,
+        cpal::SampleFormat::F32 => {
+            device.build_output_stream::<f32, _, _>(config, move |d, _| fill(d), err, None)?
+        }
         cpal::SampleFormat::I16 => {
             let mut buf = Vec::with_capacity(8192);
             device.build_output_stream::<i16, _, _>(
@@ -1574,7 +1782,9 @@ mod tests {
     /// A tone, converted in pieces of odd sizes, against the true tone at
     /// the new rate: how far off the samples are, in dB under the tone
     fn resampled_error(from: u32, to: u32, hz: f64) -> f64 {
-        let tone = |i: usize, rate: u32| (0.5 * (2.0 * std::f64::consts::PI * hz * i as f64 / rate as f64).sin()) as f32;
+        let tone = |i: usize, rate: u32| {
+            (0.5 * (2.0 * std::f64::consts::PI * hz * i as f64 / rate as f64).sin()) as f32
+        };
         let input: Vec<f32> = (0..from as usize).map(|i| tone(i, from)).collect();
         let mut r = Resampler::new(from, to);
         let mut out = Vec::new();
@@ -1582,7 +1792,12 @@ mod tests {
             r.run(piece, &mut out);
         }
         let range = 200..out.len() - 200;
-        let err: f64 = range.clone().map(|n| (out[n] - tone(n, to)) as f64).map(|e| e * e).sum::<f64>() / range.len() as f64;
+        let err: f64 = range
+            .clone()
+            .map(|n| (out[n] - tone(n, to)) as f64)
+            .map(|e| e * e)
+            .sum::<f64>()
+            / range.len() as f64;
         10.0 * (err / 0.125).log10()
     }
 
@@ -1591,7 +1806,12 @@ mod tests {
         // a headset at 44.1 kHz and a Bluetooth one at 16 kHz: voice tones
         // come out within -60 dB (a straight line between samples: -36 dB
         // at 3 kHz, -19 dB at 8 kHz or from 16 kHz)
-        for (from, hz) in [(44_100, 1000.0), (44_100, 3000.0), (44_100, 8000.0), (16_000, 3000.0)] {
+        for (from, hz) in [
+            (44_100, 1000.0),
+            (44_100, 3000.0),
+            (44_100, 8000.0),
+            (16_000, 3000.0),
+        ] {
             let db = resampled_error(from, 48_000, hz);
             assert!(db < -60.0, "{from} Hz, {hz} Hz tone: {db:.1} dB");
         }
@@ -1600,7 +1820,11 @@ mod tests {
         // lowering the rate: a 40 kHz tone from a 96 kHz microphone does not
         // fold down into the voice
         let mut r = Resampler::new(96_000, 48_000);
-        let input: Vec<f32> = (0..96_000).map(|i| (0.5 * (2.0 * std::f64::consts::PI * 40_000.0 * i as f64 / 96_000.0).sin()) as f32).collect();
+        let input: Vec<f32> = (0..96_000)
+            .map(|i| {
+                (0.5 * (2.0 * std::f64::consts::PI * 40_000.0 * i as f64 / 96_000.0).sin()) as f32
+            })
+            .collect();
         let mut out = Vec::new();
         r.run(&input, &mut out);
         let rms = (out[200..].iter().map(|s| s * s).sum::<f32>() / (out.len() - 200) as f32).sqrt();
@@ -1635,7 +1859,9 @@ mod tests {
         // one loud voice: exactly what arrived
         assert_eq!(limit_step(1., 30_000.), 1.);
         let shared = Shared::new();
-        let tone = |k: usize, f: f32| ((k as f32 * f * std::f32::consts::TAU / 48_000.).sin() * 20_000.) as i16;
+        let tone = |k: usize, f: f32| {
+            ((k as f32 * f * std::f32::consts::TAU / 48_000.).sin() * 20_000.) as i16
+        };
         for id in 0..10 {
             shared.add_peer(&id.to_string(), 1.0);
         }
@@ -1643,11 +1869,16 @@ mod tests {
         let mut cut = 0;
         for n in 0..100 {
             for id in 0..10 {
-                let block: Vec<i16> = (0..FRAME).map(|i| tone(n * FRAME + i, 200. + 37. * id as f32)).collect();
+                let block: Vec<i16> = (0..FRAME)
+                    .map(|i| tone(n * FRAME + i, 200. + 37. * id as f32))
+                    .collect();
                 shared.push_peer(&id.to_string(), &block);
             }
             shared.mix(&mut out);
-            cut += out.iter().filter(|s| s.unsigned_abs() >= i16::MAX as u16).count();
+            cut += out
+                .iter()
+                .filter(|s| s.unsigned_abs() >= i16::MAX as u16)
+                .count();
         }
         // ten at once are far over full scale; without the limiter a large
         // part of the samples was cut
@@ -1689,7 +1920,10 @@ mod tests {
             }
         }
         assert!(started);
-        assert!(silent_after_start <= 2, "{silent_after_start} silent frames");
+        assert!(
+            silent_after_start <= 2,
+            "{silent_after_start} silent frames"
+        );
     }
 
     #[test]
@@ -1703,7 +1937,12 @@ mod tests {
         }
         // nothing left: this frame fades to silence instead of a hard cut
         shared.mix(&mut out);
-        assert!(out[0] > 900 && out[FRAME - 1].abs() < 50, "{} {}", out[0], out[FRAME - 1]);
+        assert!(
+            out[0] > 900 && out[FRAME - 1].abs() < 50,
+            "{} {}",
+            out[0],
+            out[FRAME - 1]
+        );
         assert_eq!(shared.peers.lock()["a"].target, START_TARGET + 1);
         assert!(!shared.peers.lock()["a"].playing);
     }
@@ -1717,7 +1956,13 @@ mod tests {
         shared.add_call_peer(1, "a", 1.0);
         shared.add_call_peer(1, "hiss", 1.0);
         shared.add_peer("test", 1.0);
-        let speaking = |id: &str| shared.call_voices().into_iter().find(|(p, _)| p == id).map(|(_, s)| s);
+        let speaking = |id: &str| {
+            shared
+                .call_voices()
+                .into_iter()
+                .find(|(p, _)| p == id)
+                .map(|(_, s)| s)
+        };
         let mut out = [0i16; FRAME];
         // waiting to start: heard, not yet played
         shared.push_peer("a", &[3000i16; FRAME * (START_TARGET - 1)]);
@@ -1793,7 +2038,12 @@ mod tests {
             assert!(shared.mix_wide(&mut out, &mut side, &mut far));
             // (the first frame fades in)
             if n > 0 {
-                assert!(out.iter().zip(&side).all(|(m, s)| (m + s, m - s) == (1100, 300)), "block {n}");
+                assert!(
+                    out.iter()
+                        .zip(&side)
+                        .all(|(m, s)| (m + s, m - s) == (1100, 300)),
+                    "block {n}"
+                );
             }
         }
         // both sides are used up together
@@ -1841,7 +2091,11 @@ mod tests {
         shared.clear_call_peers(1);
         let peers = shared.peers.lock();
         assert!(!peers.contains_key("old"));
-        assert!(peers.contains_key("new") && peers.contains_key("both") && peers.contains_key("\u{0}loopback"));
+        assert!(
+            peers.contains_key("new")
+                && peers.contains_key("both")
+                && peers.contains_key("\u{0}loopback")
+        );
     }
 
     /// The microphone callback's framing: any device buffer size, stereo,
@@ -1882,7 +2136,12 @@ mod tests {
     #[test]
     fn only_dead_streams_are_opened_again() {
         use cpal::ErrorKind as K;
-        for kind in [K::DeviceNotAvailable, K::StreamInvalidated, K::BackendError, K::HostUnavailable] {
+        for kind in [
+            K::DeviceNotAvailable,
+            K::StreamInvalidated,
+            K::BackendError,
+            K::HostUnavailable,
+        ] {
             assert!(stream_is_dead(kind), "{kind:?}");
         }
         for kind in [K::Xrun, K::DeviceChanged, K::RealtimeDenied] {
@@ -1991,7 +2250,11 @@ mod tests {
             assert!(at(i).iter().all(|s| *s == 3000), "hiss frame {}", i - hiss);
         }
         for i in vowel..vowel + 10 {
-            assert!(at(i).iter().all(|s| *s == 8000), "vowel frame {}", i - vowel);
+            assert!(
+                at(i).iter().all(|s| *s == 8000),
+                "vowel frame {}",
+                i - vowel
+            );
         }
         // the noise: shut again within half a second of its start
         for i in noise + 50..frames.len() - Gate::AHEAD {
@@ -2028,7 +2291,6 @@ mod tests {
         }
         assert!(opened > 0);
     }
-
 }
 
 #[cfg(test)]
@@ -2037,7 +2299,13 @@ mod listening_tests {
 
     /// 10 ms of a 200 Hz tone, this loud (RMS)
     fn tone(n: usize, rms: f32) -> Vec<i16> {
-        (0..FRAME).map(|k| (((n * FRAME + k) as f32 * 200. / RATE as f32 * std::f32::consts::TAU).sin() * rms * 2f32.sqrt()) as i16).collect()
+        (0..FRAME)
+            .map(|k| {
+                (((n * FRAME + k) as f32 * 200. / RATE as f32 * std::f32::consts::TAU).sin()
+                    * rms
+                    * 2f32.sqrt()) as i16
+            })
+            .collect()
     }
 
     fn rms(x: &[i16]) -> f32 {

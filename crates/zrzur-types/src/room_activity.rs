@@ -164,8 +164,13 @@ pub struct RoomActivities {
     pub activities: BTreeMap<String, RoomActivity>,
 }
 
-fn known_by_channel<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMap<String, RoomActivity>, D::Error> {
-    Ok(BTreeMap::<String, Value>::deserialize(d)?.into_iter().filter_map(|(id, v)| Some((id, serde_json::from_value(v).ok()?))).collect())
+fn known_by_channel<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<BTreeMap<String, RoomActivity>, D::Error> {
+    Ok(BTreeMap::<String, Value>::deserialize(d)?
+        .into_iter()
+        .filter_map(|(id, v)| Some((id, serde_json::from_value(v).ok()?)))
+        .collect())
 }
 
 fn known_place<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<RoomAppPlace>, D::Error> {
@@ -173,7 +178,10 @@ fn known_place<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<RoomAppP
 }
 
 fn known<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<RoomActivityKind>, D::Error> {
-    Ok(Vec::<Value>::deserialize(d)?.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect())
+    Ok(Vec::<Value>::deserialize(d)?
+        .into_iter()
+        .filter_map(|v| serde_json::from_value(v).ok())
+        .collect())
 }
 
 /// Servers that switched activities on
@@ -196,18 +204,31 @@ pub fn note_value(v: &Value) {
             let text = |k: &str| o.get(k).and_then(Value::as_str);
             let switch = o.get("activities_enabled").and_then(Value::as_bool);
             // a whole server: without the field it is off
-            if let (Some(id), Some(_), Some(true)) = (text("_id"), text("owner"), o.get("channels").map(Value::is_array)) {
+            if let (Some(id), Some(_), Some(true)) = (
+                text("_id"),
+                text("owner"),
+                o.get("channels").map(Value::is_array),
+            ) {
                 return set(id, switch.unwrap_or(false));
             }
             if let (Some("ServerUpdate"), Some(id)) = (text("type"), text("id")) {
-                if let Some(on) = o.get("data").and_then(|d| d.get("activities_enabled")).and_then(Value::as_bool) {
+                if let Some(on) = o
+                    .get("data")
+                    .and_then(|d| d.get("activities_enabled"))
+                    .and_then(Value::as_bool)
+                {
                     set(id, on);
                 }
                 return;
             }
-            o.values().filter(|v| v.is_object() || v.is_array()).for_each(note_value);
+            o.values()
+                .filter(|v| v.is_object() || v.is_array())
+                .for_each(note_value);
         }
-        Value::Array(a) => a.iter().filter(|v| v.is_object() || v.is_array()).for_each(note_value),
+        Value::Array(a) => a
+            .iter()
+            .filter(|v| v.is_object() || v.is_array())
+            .for_each(note_value),
         _ => {}
     }
 }
@@ -239,32 +260,53 @@ mod tests {
         assert!(enabled_in("A1") && !enabled_in("A2"));
         note_value(&json!({"type": "ServerUpdate", "id": "A1", "data": {"name": "x"}}));
         assert!(enabled_in("A1"));
-        note_value(&json!({"type": "ServerUpdate", "id": "A1", "data": {"activities_enabled": false}}));
+        note_value(
+            &json!({"type": "ServerUpdate", "id": "A1", "data": {"activities_enabled": false}}),
+        );
         assert!(!enabled_in("A1"));
     }
 
     #[test]
     fn a_newer_kind_is_left_out() {
-        let i: RoomActivityInfo = serde_json::from_value(json!({"available": ["watch", "chess"], "now": 5})).unwrap();
+        let i: RoomActivityInfo =
+            serde_json::from_value(json!({"available": ["watch", "chess"], "now": 5})).unwrap();
         assert_eq!(i.available, [RoomActivityKind::Watch]);
         let a: RoomActivity = serde_json::from_value(json!({"_id": "x", "kind": "app", "host": "u", "people": ["u"],
             "app": {"app_id": "b", "name": "Chess", "developer": "Studio", "server": "s", "max_people": 4, "known_as": {"u": {"id": "7", "name": "Lina"}}}})).unwrap();
         let app = a.app.unwrap();
         assert_eq!((app.known_as["u"].id.as_str(), app.max_people), ("7", 4));
-        assert!(serde_json::from_value::<RoomActivity>(json!({"_id": "x", "kind": "chess", "host": "u"})).is_err());
+        assert!(
+            serde_json::from_value::<RoomActivity>(
+                json!({"_id": "x", "kind": "chess", "host": "u"})
+            )
+            .is_err()
+        );
     }
 
     #[test]
     fn where_it_runs() {
         let read = |more: Value| {
             let mut v = json!({"_id": "x", "kind": "watch", "host": "u"});
-            v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            v.as_object_mut()
+                .unwrap()
+                .extend(more.as_object().unwrap().clone());
             serde_json::from_value::<RoomActivity>(v).unwrap()
         };
-        assert_eq!((read(json!({})).place, read(json!({})).ends_at), (None, None), "a voice room says nothing");
+        assert_eq!(
+            (read(json!({})).place, read(json!({})).ends_at),
+            (None, None),
+            "a voice room says nothing"
+        );
         let empty = read(json!({"place": "private", "ends_at": 1766666666000u64, "people": []}));
-        assert_eq!((empty.place, empty.ends_at), (Some(RoomAppPlace::Private), Some(1766666666000)));
-        assert_eq!(read(json!({"place": "moon"})).place, None, "a newer word does not lose the activity");
+        assert_eq!(
+            (empty.place, empty.ends_at),
+            (Some(RoomAppPlace::Private), Some(1766666666000))
+        );
+        assert_eq!(
+            read(json!({"place": "moon"})).place,
+            None,
+            "a newer word does not lose the activity"
+        );
         let all: RoomActivities = serde_json::from_value(json!({"activities": {
             "A": {"_id": "x", "kind": "watch", "host": "u", "place": "chat"}, "B": {"_id": "y", "kind": "chess", "host": "u"}}}))
         .unwrap();

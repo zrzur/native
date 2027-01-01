@@ -7,8 +7,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, SharedString, StatefulInteractiveElement, Styled,
-    StyledImage, Window, div, img, prelude::FluentBuilder, px,
+    App, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, StyledImage, Window, div, img, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 use zrzur_core::models as v0;
@@ -88,7 +88,11 @@ fn relative_time(ms: Option<i64>, future: bool) -> Option<String> {
 fn origin(url: &str) -> Option<String> {
     let (scheme, rest) = url.split_once("://")?;
     let host = rest.split(['/', '?', '#']).next()?;
-    Some(format!("{}://{}", scheme.to_ascii_lowercase(), host.to_ascii_lowercase()))
+    Some(format!(
+        "{}://{}",
+        scheme.to_ascii_lowercase(),
+        host.to_ascii_lowercase()
+    ))
 }
 
 /// `ownPicture`: a picture only from the media proxy or the file server.
@@ -107,7 +111,8 @@ fn own_picture(s: &AppState, url: Option<&String>) -> Option<String> {
 fn safe_url(url: &str) -> Option<String> {
     let rest = url.strip_prefix("https://")?;
     let authority = rest.split(['/', '?', '#']).next()?;
-    (!authority.is_empty() && !authority.contains('@') && !url.chars().any(char::is_whitespace)).then(|| url.to_owned())
+    (!authority.is_empty() && !authority.contains('@') && !url.chars().any(char::is_whitespace))
+        .then(|| url.to_owned())
 }
 
 /// The kind's own icon, bare, for an activity without a picture (it was a
@@ -127,9 +132,20 @@ fn kind_icon(kind: &v0::ActivityType) -> &'static str {
 /// picture on the end corner.
 fn art(kind: &v0::ActivityType, large: Option<String>, badge: Option<String>) -> gpui::Div {
     let rtl = crate::ui::is_rtl();
-    let mut tile = div().relative().flex_shrink_0().size(px(56.)).flex().items_center().justify_center();
+    let mut tile = div()
+        .relative()
+        .flex_shrink_0()
+        .size(px(56.))
+        .flex()
+        .items_center()
+        .justify_center();
     tile = match large {
-        Some(url) => tile.child(img(SharedString::from(url)).size(px(56.)).rounded(px(12.)).object_fit(ObjectFit::Contain)),
+        Some(url) => tile.child(
+            img(SharedString::from(url))
+                .size(px(56.))
+                .rounded(px(12.))
+                .object_fit(ObjectFit::Contain),
+        ),
         None => tile.child(icons::icon(kind_icon(kind), 36., super::tone::fg_primary())),
     };
     tile.when_some(badge, |d, url| {
@@ -145,7 +161,11 @@ fn art(kind: &v0::ActivityType, large: Option<String>, badge: Option<String>) ->
                 .border_color(super::tone::bg_raised())
                 .bg(super::tone::bg_raised())
                 .overflow_hidden()
-                .child(img(SharedString::from(url)).size_full().object_fit(ObjectFit::Cover)),
+                .child(
+                    img(SharedString::from(url))
+                        .size_full()
+                        .object_fit(ObjectFit::Cover),
+                ),
         )
     })
 }
@@ -171,7 +191,11 @@ fn link_chip(id: SharedString, label: String, url: String, ltr: bool) -> gpui::S
         .text_color(super::tone::fg_primary())
         .tooltip(crate::ui::profile::glass::tooltip(tip.clone()))
         .on_click(move |_, window, cx| crate::ui::interactions::open_link(&url, window, cx))
-        .child(icons::icon("arrow-square-out", 14., super::tone::fg_primary()))
+        .child(icons::icon(
+            "arrow-square-out",
+            14.,
+            super::tone::fg_primary(),
+        ))
         .child(div().truncate().when(ltr, |d| d.text_left()).child(label))
 }
 
@@ -205,17 +229,28 @@ pub fn render(
         }
         .into_owned();
         #[allow(deprecated)]
-        let (ends_ms, started_ms) =
-            (a.ends_at.as_ref().map(|x| x.to_unix_timestamp_ms()), a.started_at.as_ref().map(|x| x.to_unix_timestamp_ms()));
+        let (ends_ms, started_ms) = (
+            a.ends_at.as_ref().map(|x| x.to_unix_timestamp_ms()),
+            a.started_at.as_ref().map(|x| x.to_unix_timestamp_ms()),
+        );
         let when = match relative_time(ends_ms, true) {
             Some(time) => tf("Ends {0}", &[arg(time)]),
             None => match relative_time(started_ms, false) {
-                Some(time) => zrzur_i18n::t_ctx_args("activity", "Started {0}", &[("0", arg(time))]),
+                Some(time) => {
+                    zrzur_i18n::t_ctx_args("activity", "Started {0}", &[("0", arg(time))])
+                }
                 None => source.clone(),
             },
         };
         let has_pic = main.is_some();
-        let fact = |text: String| div().truncate().text_size(px(13.)).line_height(px(20.)).text_color(super::tone::ink2()).child(text);
+        let fact = |text: String| {
+            div()
+                .truncate()
+                .text_size(px(13.))
+                .line_height(px(20.))
+                .text_color(super::tone::ink2())
+                .child(text)
+        };
         let head = row()
             .items_center()
             .gap(px(12.))
@@ -225,10 +260,30 @@ pub fn render(
                 v_flex()
                     .flex_1()
                     .min_w(px(0.))
-                    .child(div().truncate().text_size(px(12.)).line_height(px(16.)).font_weight(FontWeight::MEDIUM).text_color(super::tone::ink2()).child(kind(a)))
-                    .child(div().truncate().text_size(px(15.)).line_height(px(20.)).font_weight(FontWeight::SEMIBOLD).text_color(super::tone::fg_primary()).child(a.name.clone()))
-                    .when_some(a.details.clone().filter(|d| !d.is_empty()), |d, x| d.child(fact(x)))
-                    .when_some(a.state.clone().filter(|d| !d.is_empty()), |d, x| d.child(fact(x)))
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(12.))
+                            .line_height(px(16.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(super::tone::ink2())
+                            .child(kind(a)),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(15.))
+                            .line_height(px(20.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(super::tone::fg_primary())
+                            .child(a.name.clone()),
+                    )
+                    .when_some(a.details.clone().filter(|d| !d.is_empty()), |d, x| {
+                        d.child(fact(x))
+                    })
+                    .when_some(a.state.clone().filter(|d| !d.is_empty()), |d, x| {
+                        d.child(fact(x))
+                    })
                     .child(
                         div()
                             .id(SharedString::from(format!("activity-time-{i}")))
@@ -240,13 +295,21 @@ pub fn render(
                             .child(when),
                     ),
             );
-        let mut panel = v_flex().gap(px(12.)).min_w(px(0.)).p(px(12.)).rounded(px(10.)).bg(super::tone::panel()).child(head);
+        let mut panel = v_flex()
+            .gap(px(12.))
+            .min_w(px(0.))
+            .p(px(12.))
+            .rounded(px(10.))
+            .bg(super::tone::panel())
+            .child(head);
 
         // canAskToJoin: never your own; "Mutual" for anyone who sees it, "Friends" for friends
         let askable = !is_self
             && match &a.join_requests {
                 Some(v0::JoinAudience::Mutual) => true,
-                Some(v0::JoinAudience::Friends) => user.relationship == v0::RelationshipStatus::Friend,
+                Some(v0::JoinAudience::Friends) => {
+                    user.relationship == v0::RelationshipStatus::Friend
+                }
                 None => false,
             };
         if askable {
@@ -273,8 +336,16 @@ pub fn render(
                         .bg(super::tone::bg_raised())
                         .text_size(px(13.))
                         .font_weight(FontWeight::MEDIUM)
-                        .text_color(if busy { super::tone::fg_muted() } else { super::tone::fg_primary() })
-                        .when(!busy, |d| d.cursor_pointer().hover(|d| d.bg(super::tone::nav_hover())).on_click(move |_, window, cx| ask(window, cx)))
+                        .text_color(if busy {
+                            super::tone::fg_muted()
+                        } else {
+                            super::tone::fg_primary()
+                        })
+                        .when(!busy, |d| {
+                            d.cursor_pointer()
+                                .hover(|d| d.bg(super::tone::nav_hover()))
+                                .on_click(move |_, window, cx| ask(window, cx))
+                        })
                         .child(icons::icon("user-plus", 14., super::tone::fg_primary()))
                         .child(label),
                 ),
@@ -288,11 +359,39 @@ pub fn render(
             .flatten();
         let mut links: Vec<gpui::AnyElement> = Vec::new();
         if let Some(url) = &page {
-            let host = url.trim_start_matches("https://").split(['/', '?', '#', ':']).next().unwrap_or("").trim_start_matches("www.").to_owned();
-            links.push(link_chip(SharedString::from(format!("activity-page-{i}")), host, url.clone(), true).into_any_element());
+            let host = url
+                .trim_start_matches("https://")
+                .split(['/', '?', '#', ':'])
+                .next()
+                .unwrap_or("")
+                .trim_start_matches("www.")
+                .to_owned();
+            links.push(
+                link_chip(
+                    SharedString::from(format!("activity-page-{i}")),
+                    host,
+                    url.clone(),
+                    true,
+                )
+                .into_any_element(),
+            );
         } else {
-            for (j, b) in a.buttons.iter().filter_map(|b| safe_url(&b.url).map(|u| (b.label.clone(), u))).take(2).enumerate() {
-                links.push(link_chip(SharedString::from(format!("activity-button-{i}-{j}")), b.0, b.1, false).into_any_element());
+            for (j, b) in a
+                .buttons
+                .iter()
+                .filter_map(|b| safe_url(&b.url).map(|u| (b.label.clone(), u)))
+                .take(2)
+                .enumerate()
+            {
+                links.push(
+                    link_chip(
+                        SharedString::from(format!("activity-button-{i}-{j}")),
+                        b.0,
+                        b.1,
+                        false,
+                    )
+                    .into_any_element(),
+                );
             }
         }
         if !links.is_empty() {
@@ -313,8 +412,15 @@ pub fn render(
 }
 
 /// `askToJoin`: POST `/game-invites/requests/{user}`.
-pub fn ask_to_join(state: &gpui::Entity<AppState>, user: &str, cx: &mut App, done: impl FnOnce(bool, &mut gpui::AsyncApp) + 'static) {
-    let Some(api) = state.read(cx).api.clone() else { return };
+pub fn ask_to_join(
+    state: &gpui::Entity<AppState>,
+    user: &str,
+    cx: &mut App,
+    done: impl FnOnce(bool, &mut gpui::AsyncApp) + 'static,
+) {
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     let who = user.to_owned();
     cx.spawn(async move |cx| {
         let result = crate::runtime::run(async move { api.ask_game_invite(&who).await }).await;
@@ -342,11 +448,22 @@ pub fn label(a: &v0::UserActivity) -> String {
 /// and "Playing <name>", 12/16 secondary. Nothing without an activity.
 pub fn line(s: &AppState, user: &v0::User) -> Option<gpui::AnyElement> {
     let a = shown(&user.activities).into_iter().next()?;
-    let picture = own_picture(s, a.large_image.as_ref()).or_else(|| own_picture(s, a.small_image.as_ref()));
-    let art = div().flex_shrink_0().size(px(16.)).flex().items_center().justify_center();
+    let picture =
+        own_picture(s, a.large_image.as_ref()).or_else(|| own_picture(s, a.small_image.as_ref()));
+    let art = div()
+        .flex_shrink_0()
+        .size(px(16.))
+        .flex()
+        .items_center()
+        .justify_center();
     let art = match picture {
         // `picture` contain + 22 % corners
-        Some(url) => art.child(img(SharedString::from(url)).size(px(16.)).rounded(px(3.5)).object_fit(ObjectFit::Contain)),
+        Some(url) => art.child(
+            img(SharedString::from(url))
+                .size(px(16.))
+                .rounded(px(3.5))
+                .object_fit(ObjectFit::Contain),
+        ),
         None => art.child(icons::icon(kind_icon(&a.kind), 14., tok::fg_secondary())),
     };
     let text = label(&a);
@@ -360,7 +477,12 @@ pub fn line(s: &AppState, user: &v0::User) -> Option<gpui::AnyElement> {
             .text_color(tok::fg_secondary())
             .tooltip(crate::ui::profile::glass::tooltip(text.clone()))
             .child(art)
-            .child(div().min_w(px(0.)).truncate().child(crate::ui::dir_text::auto_one(&text)))
+            .child(
+                div()
+                    .min_w(px(0.))
+                    .truncate()
+                    .child(crate::ui::dir_text::auto_one(&text)),
+            )
             .into_any_element(),
     )
 }
@@ -371,11 +493,18 @@ pub fn line(s: &AppState, user: &v0::User) -> Option<gpui::AnyElement> {
 #[cfg(debug_assertions)]
 pub fn dev(state: &gpui::Entity<AppState>, who: &str, what: &str, cx: &mut App) {
     let now = chrono::Utc::now();
-    let ago = |minutes: i64| (now - chrono::Duration::minutes(minutes)).to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    let ago = |minutes: i64| {
+        (now - chrono::Duration::minutes(minutes))
+            .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+    };
     let list = match what {
         "none" => serde_json::json!([]),
-        "listening" => serde_json::json!([{ "source": "Rpc", "type": "Listening", "name": "Test music", "details": "A track with a rather long name to cut off", "state": "An artist", "started_at": ago(2) }]),
-        "watching" => serde_json::json!([{ "source": "Rpc", "type": "Watching", "name": "Test film", "started_at": ago(75) }]),
+        "listening" => {
+            serde_json::json!([{ "source": "Rpc", "type": "Listening", "name": "Test music", "details": "A track with a rather long name to cut off", "state": "An artist", "started_at": ago(2) }])
+        }
+        "watching" => {
+            serde_json::json!([{ "source": "Rpc", "type": "Watching", "name": "Test film", "started_at": ago(75) }])
+        }
         _ => serde_json::json!([
             { "source": "Rpc", "type": "Playing", "name": "Test game", "details": "Level 4", "state": "In a group (2 of 4)", "started_at": ago(42), "join_requests": "Mutual" },
             { "source": "Desktop", "type": "Using", "name": "Test editor", "started_at": ago(190), "buttons": [{ "label": "Page", "url": "https://example.test/" }] },

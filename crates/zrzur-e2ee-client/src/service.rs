@@ -29,7 +29,7 @@ use zrzur_core::runtime;
 use zrzur_types::EventV1;
 
 use crate::keys::{KeyError, Keys, Read};
-use crate::wire::{self, ArchiveEntry, ClaimedPackage, Wire, WelcomeOut, Wrap, from_b64, to_b64};
+use crate::wire::{self, ArchiveEntry, ClaimedPackage, WelcomeOut, Wire, Wrap, from_b64, to_b64};
 
 /// Where encryption stands on this device (the web's `E2eeStatus`)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,7 +53,11 @@ pub enum Status {
 pub enum Event {
     Status(Status),
     /// A message was read (`Some`) or cannot be read on this device (`None`)
-    Text { channel: String, message: String, text: Option<String> },
+    Text {
+        channel: String,
+        message: String,
+        text: Option<String>,
+    },
     /// This chat is known to be encrypted (its bar, the call lock)
     Encrypted(String),
     /// Look again for encrypted messages without text (after an unlock,
@@ -62,7 +66,11 @@ pub enum Event {
     /// Locked: forget every decrypted text
     Locked,
     /// A call in `channel` moves to the key of `epoch` (0029)
-    CallKey { channel: String, epoch: u64, key: Zeroizing<Vec<u8>> },
+    CallKey {
+        channel: String,
+        epoch: u64,
+        key: Zeroizing<Vec<u8>>,
+    },
 }
 
 /// An encrypted message to read
@@ -217,7 +225,8 @@ pub fn safety_digits(code: &[u8]) -> Option<String> {
     let mut i = 0.0f64;
     while i + 2.0 < 30.0 {
         let at = i.floor() as usize;
-        let value = ((code[at] as u32) << 16 | (code[at + 1] as u32) << 8 | code[at + 2] as u32) % 100_000;
+        let value =
+            ((code[at] as u32) << 16 | (code[at + 1] as u32) << 8 | code[at + 2] as u32) % 100_000;
         digits.push(format!("{value:05}"));
         i += 2.5;
     }
@@ -229,10 +238,15 @@ pub fn safety_digits(code: &[u8]) -> Option<String> {
 /// bytes: only those whose MLS identity (read from the KeyPackage itself,
 /// not from what the server says about it) is the claimed `user:device` of
 /// one of the chat's `people`. Anything else is skipped with a warning.
-fn accepted_packages<'a>(claimed: &'a [ClaimedPackage], people: &[String]) -> Vec<(&'a ClaimedPackage, Vec<u8>)> {
+fn accepted_packages<'a>(
+    claimed: &'a [ClaimedPackage],
+    people: &[String],
+) -> Vec<(&'a ClaimedPackage, Vec<u8>)> {
     let mut out = Vec::new();
     for kp in claimed {
-        let Some(data) = from_b64(&kp.data) else { continue };
+        let Some(data) = from_b64(&kp.data) else {
+            continue;
+        };
         let Some(identity) = crate::keys::key_package_identity(&data) else {
             log::warn!("e2ee: skipped a claimed key package that could not be read");
             continue;
@@ -256,7 +270,10 @@ fn accepted_packages<'a>(claimed: &'a [ClaimedPackage], people: &[String]) -> Ve
 const RESUME_INDEX: &str = "zrzur-e2ee-resume-index";
 
 fn resume_index(store: &dyn SecureStore) -> Vec<String> {
-    store.get(RESUME_INDEX).and_then(|raw| serde_json::from_str(&raw).ok()).unwrap_or_default()
+    store
+        .get(RESUME_INDEX)
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default()
 }
 
 fn resume_index_edit(store: &dyn SecureStore, account: &str, add: bool) {
@@ -270,7 +287,11 @@ fn resume_index_edit(store: &dyn SecureStore, account: &str, add: bool) {
     } else {
         list.retain(|a| a != account);
     }
-    let _ = if list.is_empty() { store.delete(RESUME_INDEX) } else { store.set(RESUME_INDEX, &json!(list).to_string()) };
+    let _ = if list.is_empty() {
+        store.delete(RESUME_INDEX)
+    } else {
+        store.set(RESUME_INDEX, &json!(list).to_string())
+    };
 }
 
 /// (security M2) At start: drop the staying-unlocked entries of accounts
@@ -285,7 +306,9 @@ pub fn sweep_resume(store: &dyn SecureStore, live: &[String]) {
             .get(&key)
             .and_then(|raw| serde_json::from_str::<Value>(&Zeroizing::new(raw)).ok())
             .and_then(|v| v.get("t").and_then(Value::as_u64))
-            .is_some_and(|t| now.saturating_sub(t) <= RESUME_FOR.as_millis() as u64 && t <= now + 60_000);
+            .is_some_and(|t| {
+                now.saturating_sub(t) <= RESUME_FOR.as_millis() as u64 && t <= now + 60_000
+            });
         if !fresh || !live.iter().any(|a| *a == account) {
             let _ = store.delete(&key);
             resume_index_edit(store, &account, false);
@@ -294,7 +317,10 @@ pub fn sweep_resume(store: &dyn SecureStore, live: &[String]) {
 }
 
 fn now_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 impl E2ee {
@@ -367,7 +393,11 @@ impl E2ee {
 
     fn device(&self) -> String {
         let d = self.inner.device.lock().clone();
-        if d.is_empty() { self.inner.session.clone() } else { d }
+        if d.is_empty() {
+            self.inner.session.clone()
+        } else {
+            d
+        }
     }
 
     fn me(&self) -> String {
@@ -466,7 +496,11 @@ impl E2ee {
     pub fn begin_setup(&self) -> Res<Zeroizing<String>> {
         let mut keys = Keys::new(&self.inner.account);
         let (words, recovery_wrap) = keys.create()?;
-        *self.inner.setup.lock() = Some(Setup { words: words.clone(), recovery_wrap, keys });
+        *self.inner.setup.lock() = Some(Setup {
+            words: words.clone(),
+            recovery_wrap,
+            keys,
+        });
         Ok(words)
     }
 
@@ -494,8 +528,14 @@ impl E2ee {
     /// and passkeys were lost; new keys replace the old ones and this
     /// session goes on as a new device.
     pub async fn finish_setup(&self, ticket: &str, start_over: bool) -> Res<()> {
-        let Some(setup) = self.inner.setup.lock().take() else { return Err(Failure::NotReady) };
-        let wraps = vec![Wrap { kind: "recovery".into(), credential_id: None, data: to_b64(&setup.recovery_wrap) }];
+        let Some(setup) = self.inner.setup.lock().take() else {
+            return Err(Failure::NotReady);
+        };
+        let wraps = vec![Wrap {
+            kind: "recovery".into(),
+            credential_id: None,
+            data: to_b64(&setup.recovery_wrap),
+        }];
         if let Err(e) = self.inner.wire.save_bundle(&wraps, ticket).await {
             // keep the setup: the person may try the confirmation again
             *self.inner.setup.lock() = Some(setup);
@@ -505,7 +545,10 @@ impl E2ee {
         if start_over {
             self.inner.wire.drop_device().await?;
         }
-        let mut h = Held { keys: setup.keys, version: 0 };
+        let mut h = Held {
+            keys: setup.keys,
+            version: 0,
+        };
         self.new_device(&mut h).await?;
         *held = Some(h);
         drop(held);
@@ -522,7 +565,11 @@ impl E2ee {
         };
         let bundle = self.inner.wire.bundle().await?.unwrap_or_default();
         let mut wraps: Vec<Wrap> = bundle.into_iter().filter(|w| w.kind == "passkey").collect();
-        wraps.push(Wrap { kind: "recovery".into(), credential_id: None, data: to_b64(&wrap) });
+        wraps.push(Wrap {
+            kind: "recovery".into(),
+            credential_id: None,
+            data: to_b64(&wrap),
+        });
         self.inner.wire.save_bundle(&wraps, ticket).await?;
         Ok(words)
     }
@@ -530,13 +577,20 @@ impl E2ee {
     /// Passkeys that unlock, by credential id
     pub async fn passkeys(&self) -> Res<Vec<String>> {
         let bundle = self.inner.wire.bundle().await?.unwrap_or_default();
-        Ok(bundle.into_iter().filter(|w| w.kind == "passkey").filter_map(|w| w.credential_id).collect())
+        Ok(bundle
+            .into_iter()
+            .filter(|w| w.kind == "passkey")
+            .filter_map(|w| w.credential_id)
+            .collect())
     }
 
     /// Remove a passkey's wrap (it no longer unlocks)
     pub async fn remove_passkey(&self, credential_id: &str, ticket: &str) -> Res<()> {
         let bundle = self.inner.wire.bundle().await?.unwrap_or_default();
-        let wraps: Vec<Wrap> = bundle.into_iter().filter(|w| w.credential_id.as_deref() != Some(credential_id)).collect();
+        let wraps: Vec<Wrap> = bundle
+            .into_iter()
+            .filter(|w| w.credential_id.as_deref() != Some(credential_id))
+            .collect();
         self.inner.wire.save_bundle(&wraps, ticket).await?;
         Ok(())
     }
@@ -559,7 +613,11 @@ impl E2ee {
         let wire = self.inner.wire.clone();
         self.unlock(move || async move {
             let bundle = wire.bundle().await?.unwrap_or_default();
-            let Some(wrap) = bundle.iter().find(|w| w.kind == "recovery").and_then(|w| from_b64(&w.data)) else {
+            let Some(wrap) = bundle
+                .iter()
+                .find(|w| w.kind == "recovery")
+                .and_then(|w| from_b64(&w.data))
+            else {
                 return Ok(None);
             };
             let mut keys = Keys::new(&account);
@@ -573,19 +631,27 @@ impl E2ee {
     }
 
     /// Unlock with a passkey's PRF output (`credential_id` base64url)
-    pub async fn unlock_with_passkey(&self, credential_id: &[u8], prf: Zeroizing<Vec<u8>>) -> Res<bool> {
+    pub async fn unlock_with_passkey(
+        &self,
+        credential_id: &[u8],
+        prf: Zeroizing<Vec<u8>>,
+    ) -> Res<bool> {
         let id = wire::to_b64url(credential_id);
         let account = self.inner.account.clone();
         let wire = self.inner.wire.clone();
         let credential = credential_id.to_vec();
         self.unlock(move || async move {
             let bundle = wire.bundle().await?.unwrap_or_default();
-            let Some(wrap) = bundle.iter().find(|w| w.credential_id.as_deref() == Some(id.as_str())).and_then(|w| from_b64(&w.data))
+            let Some(wrap) = bundle
+                .iter()
+                .find(|w| w.credential_id.as_deref() == Some(id.as_str()))
+                .and_then(|w| from_b64(&w.data))
             else {
                 return Ok(None);
             };
             let mut keys = Keys::new(&account);
-            keys.unlock_passkey(&credential, &prf, &wrap).map_err(|_| Failure::Words)?;
+            keys.unlock_passkey(&credential, &prf, &wrap)
+                .map_err(|_| Failure::Words)?;
             Ok(Some(keys))
         })
         .await
@@ -603,12 +669,17 @@ impl E2ee {
         self.set_status(Status::Unlocking);
         let generation = self.inner.generation.load(Ordering::SeqCst);
         let result = async {
-            let Some(keys) = open().await? else { return Ok(false) };
+            let Some(keys) = open().await? else {
+                return Ok(false);
+            };
             let saved = self.inner.wire.state().await?;
             let mut h = Held { keys, version: 0 };
             let mut opened = false;
             if let Some(state) = saved.state.as_deref().and_then(from_b64) {
-                let device = saved.device.clone().unwrap_or_else(|| self.inner.session.clone());
+                let device = saved
+                    .device
+                    .clone()
+                    .unwrap_or_else(|| self.inner.session.clone());
                 match h.keys.open_device(&state, &device) {
                     Ok(()) => {
                         h.version = saved.version;
@@ -638,7 +709,11 @@ impl E2ee {
                 Ok(true)
             }
             Ok(false) => {
-                self.set_status(if before == Status::Unlocking { Status::Locked } else { before });
+                self.set_status(if before == Status::Unlocking {
+                    Status::Locked
+                } else {
+                    before
+                });
                 Ok(false)
             }
             Err(e) => {
@@ -703,7 +778,11 @@ impl E2ee {
         if was == Status::Unlocked || was == Status::Unlocking {
             self.emit(Event::Locked);
         }
-        self.set_status(if self.inner.available { Status::Locked } else { Status::Unavailable });
+        self.set_status(if self.inner.available {
+            Status::Locked
+        } else {
+            Status::Unavailable
+        });
     }
 
     /// Signing out: lock and forget
@@ -726,7 +805,10 @@ impl E2ee {
     }
 
     fn has_resume(&self) -> bool {
-        self.inner.secure.as_ref().is_some_and(|s| s.get(&self.resume_key()).is_some())
+        self.inner
+            .secure
+            .as_ref()
+            .is_some_and(|s| s.get(&self.resume_key()).is_some())
     }
 
     fn clear_resume(&self) {
@@ -741,19 +823,26 @@ impl E2ee {
         if self.inner.resumed.load(Ordering::SeqCst) {
             return;
         }
-        let Some(store) = self.inner.secure.clone() else { return };
+        let Some(store) = self.inner.secure.clone() else {
+            return;
+        };
         let mut secret = Zeroizing::new([0u8; 32]);
         if getrandom::fill(secret.as_mut()).is_err() {
             return;
         }
         let wrap = {
             let held = self.inner.held.lock().await;
-            match held.as_ref().map(|h| h.keys.wrap_passkey(RESUME_ID, secret.as_ref())) {
+            match held
+                .as_ref()
+                .map(|h| h.keys.wrap_passkey(RESUME_ID, secret.as_ref()))
+            {
                 Some(Ok(w)) => w,
                 _ => return,
             }
         };
-        let value = Zeroizing::new(json!({ "t": now_ms(), "s": to_b64(secret.as_ref()), "w": to_b64(&wrap) }).to_string());
+        let value = Zeroizing::new(
+            json!({ "t": now_ms(), "s": to_b64(secret.as_ref()), "w": to_b64(&wrap) }).to_string(),
+        );
         if store.set(&self.resume_key(), &value).is_err() {
             log::warn!("e2ee: could not keep the unlock for a restart");
         } else {
@@ -762,17 +851,23 @@ impl E2ee {
     }
 
     async fn resume(&self) -> bool {
-        let Some(store) = self.inner.secure.clone() else { return false };
-        let Some(raw) = store.get(&self.resume_key()).map(Zeroizing::new) else { return false };
-        let parsed: Option<(u64, Zeroizing<Vec<u8>>, Vec<u8>)> = serde_json::from_str::<Value>(&raw).ok().and_then(|v| {
-            let t = v.get("t")?.as_u64()?;
-            let s = Zeroizing::new(from_b64(v.get("s")?.as_str()?)?);
-            let w = from_b64(v.get("w")?.as_str()?)?;
-            Some((t, s, w))
-        });
+        let Some(store) = self.inner.secure.clone() else {
+            return false;
+        };
+        let Some(raw) = store.get(&self.resume_key()).map(Zeroizing::new) else {
+            return false;
+        };
+        let parsed: Option<(u64, Zeroizing<Vec<u8>>, Vec<u8>)> =
+            serde_json::from_str::<Value>(&raw).ok().and_then(|v| {
+                let t = v.get("t")?.as_u64()?;
+                let s = Zeroizing::new(from_b64(v.get("s")?.as_str()?)?);
+                let w = from_b64(v.get("w")?.as_str()?)?;
+                Some((t, s, w))
+            });
         let now = now_ms();
-        let Some((t, secret, wrap)) = parsed.filter(|(t, _, _)| now.saturating_sub(*t) <= RESUME_FOR.as_millis() as u64 && *t <= now + 60_000)
-        else {
+        let Some((t, secret, wrap)) = parsed.filter(|(t, _, _)| {
+            now.saturating_sub(*t) <= RESUME_FOR.as_millis() as u64 && *t <= now + 60_000
+        }) else {
             self.clear_resume();
             return false;
         };
@@ -782,7 +877,8 @@ impl E2ee {
         let ok = self
             .unlock(move || async move {
                 let mut keys = Keys::new(&account);
-                keys.unlock_passkey(RESUME_ID, &secret, &wrap).map_err(|_| Failure::Words)?;
+                keys.unlock_passkey(RESUME_ID, &secret, &wrap)
+                    .map_err(|_| Failure::Words)?;
                 Ok(Some(keys))
             })
             .await;
@@ -806,7 +902,11 @@ impl E2ee {
     async fn save_state(&self, h: &mut Held) -> Res<()> {
         let locked = h.keys.lock_device()?;
         let device = (h.version == 0).then(|| h.keys.device_id().to_owned());
-        let saved = self.inner.wire.save_state(&locked, h.version, device.as_deref()).await?;
+        let saved = self
+            .inner
+            .wire
+            .save_state(&locked, h.version, device.as_deref())
+            .await?;
         h.version = saved.version;
         Ok(())
     }
@@ -841,7 +941,9 @@ impl E2ee {
         if answer.count >= KEY_PACKAGES {
             return Ok(());
         }
-        let more = h.keys.key_packages((KEY_PACKAGES - answer.count) as usize)?;
+        let more = h
+            .keys
+            .key_packages((KEY_PACKAGES - answer.count) as usize)?;
         self.save_state(h).await?;
         self.inner.wire.upload_key_packages(&more).await?;
         Ok(())
@@ -854,7 +956,9 @@ impl E2ee {
             return Ok(());
         }
         for welcome in &welcomes {
-            let Some(data) = from_b64(&welcome.data) else { continue };
+            let Some(data) = from_b64(&welcome.data) else {
+                continue;
+            };
             // not for this device's KeyPackages any more: it joins from outside
             match h.keys.join(&welcome.channel, &data) {
                 Ok(group) => self.mark_encrypted(&group),
@@ -914,10 +1018,21 @@ impl E2ee {
     async fn join_from_outside(&self, h: &mut Held, channel: &str) -> Res<bool> {
         for _ in 0..3 {
             let info = self.inner.wire.group_info(channel).await?;
-            let Some(group_info) = info.group_info.as_deref().and_then(from_b64) else { return Ok(false) };
+            let Some(group_info) = info.group_info.as_deref().and_then(from_b64) else {
+                return Ok(false);
+            };
             let (_, change) = h.keys.join_external(channel, &group_info)?;
-            if let Err(e) =
-                self.inner.wire.commit(channel, info.epoch, &change.commit, vec![], change.group_info.as_deref()).await
+            if let Err(e) = self
+                .inner
+                .wire
+                .commit(
+                    channel,
+                    info.epoch,
+                    &change.commit,
+                    vec![],
+                    change.group_info.as_deref(),
+                )
+                .await
             {
                 let _ = h.keys.discard(channel);
                 if wire::is_conflict(&e) {
@@ -941,16 +1056,26 @@ impl E2ee {
             return Some(chat);
         }
         let value = self.inner.wire.chat(channel).await.ok()?;
-        let kind = value.get("channel_type").and_then(Value::as_str).unwrap_or_default();
+        let kind = value
+            .get("channel_type")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
         let chat = Chat {
             private: matches!(kind, "DirectMessage" | "Group"),
             recipients: value
                 .get("recipients")
                 .and_then(Value::as_array)
-                .map(|r| r.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
+                .map(|r| {
+                    r.iter()
+                        .filter_map(|v| v.as_str().map(str::to_owned))
+                        .collect()
+                })
                 .unwrap_or_default(),
         };
-        self.inner.chats.lock().insert(channel.to_owned(), chat.clone());
+        self.inner
+            .chats
+            .lock()
+            .insert(channel.to_owned(), chat.clone());
         Some(chat)
     }
 
@@ -988,21 +1113,44 @@ impl E2ee {
 
     /// Make the group's members the chat's people's devices: add new
     /// sessions, remove signed-out ones and people who left
-    async fn sync_members(&self, h: &mut Held, id: &str, people: &[String], force: bool) -> Res<()> {
-        if !force && self.inner.last_sync.lock().get(id).is_some_and(|t| t.elapsed() < SYNC_EVERY) {
+    async fn sync_members(
+        &self,
+        h: &mut Held,
+        id: &str,
+        people: &[String],
+        force: bool,
+    ) -> Res<()> {
+        if !force
+            && self
+                .inner
+                .last_sync
+                .lock()
+                .get(id)
+                .is_some_and(|t| t.elapsed() < SYNC_EVERY)
+        {
             return Ok(());
         }
         for _ in 0..4 {
             let members = h.keys.members(id)?;
             let me = self.me();
-            let have: Vec<String> = members.iter().map(|m| m.split(':').nth(1).unwrap_or_default().to_owned()).collect();
+            let have: Vec<String> = members
+                .iter()
+                .map(|m| m.split(':').nth(1).unwrap_or_default().to_owned())
+                .collect();
             let claim = self.inner.wire.claim(people, Some(&have), false).await?;
-            let current: HashSet<String> = claim.devices.iter().map(|d| format!("{}:{}", d.user, d.device)).collect();
+            let current: HashSet<String> = claim
+                .devices
+                .iter()
+                .map(|d| format!("{}:{}", d.user, d.device))
+                .collect();
             let mut remove: Vec<String> = members
                 .iter()
                 .filter(|m| {
                     **m != me
-                        && (!current.contains(*m) || !people.iter().any(|p| p == m.split(':').next().unwrap_or_default()))
+                        && (!current.contains(*m)
+                            || !people
+                                .iter()
+                                .any(|p| p == m.split(':').next().unwrap_or_default()))
                 })
                 .cloned()
                 .collect();
@@ -1015,13 +1163,19 @@ impl E2ee {
                 if epoch == 0 {
                     return Ok(()); // alone in a new group: nothing to send yet
                 }
-                self.inner.last_sync.lock().insert(id.to_owned(), Instant::now());
+                self.inner
+                    .last_sync
+                    .lock()
+                    .insert(id.to_owned(), Instant::now());
                 return Ok(());
             }
             let accepted = accepted_packages(&claim.key_packages, people);
             if accepted.is_empty() && remove.is_empty() {
                 if epoch > 0 {
-                    self.inner.last_sync.lock().insert(id.to_owned(), Instant::now());
+                    self.inner
+                        .last_sync
+                        .lock()
+                        .insert(id.to_owned(), Instant::now());
                 }
                 return Ok(());
             }
@@ -1030,11 +1184,28 @@ impl E2ee {
             let welcomes = match &change.welcome {
                 Some(w) => {
                     let data = to_b64(w);
-                    accepted.iter().map(|(kp, _)| WelcomeOut { device: kp.device.clone(), data: data.clone() }).collect()
+                    accepted
+                        .iter()
+                        .map(|(kp, _)| WelcomeOut {
+                            device: kp.device.clone(),
+                            data: data.clone(),
+                        })
+                        .collect()
                 }
                 None => vec![],
             };
-            if let Err(e) = self.inner.wire.commit(id, epoch, &change.commit, welcomes, change.group_info.as_deref()).await {
+            if let Err(e) = self
+                .inner
+                .wire
+                .commit(
+                    id,
+                    epoch,
+                    &change.commit,
+                    welcomes,
+                    change.group_info.as_deref(),
+                )
+                .await
+            {
                 let _ = h.keys.discard(id);
                 if !wire::is_conflict(&e) {
                     return Err(e.into());
@@ -1053,7 +1224,10 @@ impl E2ee {
             h.keys.confirm(id)?;
             self.save_state(h).await?;
             self.mark_encrypted(id);
-            self.inner.last_sync.lock().insert(id.to_owned(), Instant::now());
+            self.inner
+                .last_sync
+                .lock()
+                .insert(id.to_owned(), Instant::now());
             return Ok(());
         }
         Err(Failure::NotReady)
@@ -1070,17 +1244,28 @@ impl E2ee {
 
     /// A message to send: `Ok(None)` sends it as it is
     pub async fn encode(&self, channel: &str, body: &Value) -> Res<Option<Value>> {
-        let Some(chat) = self.chat(channel).await.filter(|c| c.private) else { return Ok(None) };
+        let Some(chat) = self.chat(channel).await.filter(|c| c.private) else {
+            return Ok(None);
+        };
         if self.status() != Status::Unlocked {
             // locked here: never readable text where the chat is encrypted
-            if !matches!(self.status(), Status::Off | Status::Unavailable) && self.chat_encryptable(channel).await {
+            if !matches!(self.status(), Status::Off | Status::Unavailable)
+                && self.chat_encryptable(channel).await
+            {
                 return Err(Failure::Locked);
             }
             return Ok(None);
         }
         self.touch();
-        let text = body.get("content").and_then(Value::as_str).unwrap_or_default().to_owned();
-        let has_files = body.get("attachments").and_then(Value::as_array).is_some_and(|a| !a.is_empty());
+        let text = body
+            .get("content")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        let has_files = body
+            .get("attachments")
+            .and_then(Value::as_array)
+            .is_some_and(|a| !a.is_empty());
         let result = {
             let mut held = self.inner.held.lock().await;
             let h = held.as_mut().ok_or(Failure::Locked)?;
@@ -1099,12 +1284,17 @@ impl E2ee {
             }
         };
         self.check_call_keys().await;
-        let Some((data, epoch)) = result else { return Ok(None) };
+        let Some((data, epoch)) = result else {
+            return Ok(None);
+        };
         self.inner.outgoing.lock().insert(data.clone(), text);
         let mut out = body.clone();
         if let Some(map) = out.as_object_mut() {
             map.remove("content");
-            map.insert("e2ee".into(), json!({ "epoch": epoch, "device": self.device(), "data": data }));
+            map.insert(
+                "e2ee".into(),
+                json!({ "epoch": epoch, "device": self.device(), "data": data }),
+            );
         }
         Ok(Some(out))
     }
@@ -1131,7 +1321,10 @@ impl E2ee {
             self.save_state(h).await?;
             (to_b64(&ciphertext), epoch)
         };
-        self.inner.outgoing.lock().insert(data.clone(), content.to_owned());
+        self.inner
+            .outgoing
+            .lock()
+            .insert(data.clone(), content.to_owned());
         Ok(json!({ "e2ee": { "epoch": epoch, "device": self.device(), "data": data } }))
     }
 
@@ -1140,8 +1333,15 @@ impl E2ee {
         self.mark_encrypted(channel);
         let text = self.inner.outgoing.lock().get(data).cloned();
         if let Some(text) = text {
-            self.inner.texts.lock().insert(message.to_owned(), (channel.to_owned(), Decoded::Text(text.clone())));
-            self.emit(Event::Text { channel: channel.to_owned(), message: message.to_owned(), text: Some(text.clone()) });
+            self.inner.texts.lock().insert(
+                message.to_owned(),
+                (channel.to_owned(), Decoded::Text(text.clone())),
+            );
+            self.emit(Event::Text {
+                channel: channel.to_owned(),
+                message: message.to_owned(),
+                text: Some(text.clone()),
+            });
             self.archive(message, &text);
         }
     }
@@ -1154,20 +1354,34 @@ impl E2ee {
             // already read here, or being read
             if let Some((_, d)) = self.inner.texts.lock().get(&sealed.id).cloned() {
                 if let Decoded::Text(text) = d {
-                    self.emit(Event::Text { channel: sealed.channel.clone(), message: sealed.id.clone(), text: Some(text) });
+                    self.emit(Event::Text {
+                        channel: sealed.channel.clone(),
+                        message: sealed.id.clone(),
+                        text: Some(text),
+                    });
                 }
                 continue;
             }
             let known = self.inner.outgoing.lock().get(&sealed.data).cloned();
             if let Some(text) = known {
-                self.inner.texts.lock().insert(sealed.id.clone(), (sealed.channel.clone(), Decoded::Text(text.clone())));
-                self.emit(Event::Text { channel: sealed.channel, message: sealed.id, text: Some(text) });
+                self.inner.texts.lock().insert(
+                    sealed.id.clone(),
+                    (sealed.channel.clone(), Decoded::Text(text.clone())),
+                );
+                self.emit(Event::Text {
+                    channel: sealed.channel,
+                    message: sealed.id,
+                    text: Some(text),
+                });
                 continue;
             }
             if self.status() != Status::Unlocked {
                 continue;
             }
-            self.inner.texts.lock().insert(sealed.id.clone(), (sealed.channel.clone(), Decoded::Pending));
+            self.inner.texts.lock().insert(
+                sealed.id.clone(),
+                (sealed.channel.clone(), Decoded::Pending),
+            );
             self.inner.pending.lock().push(sealed);
             queued = true;
         }
@@ -1186,8 +1400,15 @@ impl E2ee {
             Some(t) => Decoded::Text(t.clone()),
             None => Decoded::Failed,
         };
-        self.inner.texts.lock().insert(sealed.id.clone(), (sealed.channel.clone(), decoded));
-        self.emit(Event::Text { channel: sealed.channel.clone(), message: sealed.id.clone(), text });
+        self.inner
+            .texts
+            .lock()
+            .insert(sealed.id.clone(), (sealed.channel.clone(), decoded));
+        self.emit(Event::Text {
+            channel: sealed.channel.clone(),
+            message: sealed.id.clone(),
+            text,
+        });
     }
 
     async fn decode_waiting(&self) {
@@ -1200,12 +1421,21 @@ impl E2ee {
         let mut rest = Vec::new();
         for chunk in batch.chunks(100) {
             let ids: Vec<String> = chunk.iter().map(|m| m.id.clone()).collect();
-            let entries = self.inner.wire.archive_fetch(&ids).await.unwrap_or_default();
-            let found: HashMap<String, String> = entries.into_iter().map(|e| (e.message, e.data)).collect();
+            let entries = self
+                .inner
+                .wire
+                .archive_fetch(&ids)
+                .await
+                .unwrap_or_default();
+            let found: HashMap<String, String> =
+                entries.into_iter().map(|e| (e.message, e.data)).collect();
             let held = self.inner.held.lock().await;
             let Some(h) = held.as_ref() else { return };
             for sealed in chunk {
-                let opened = found.get(&sealed.id).and_then(|d| from_b64(d)).and_then(|d| h.keys.archive_open(&sealed.id, &d).ok());
+                let opened = found
+                    .get(&sealed.id)
+                    .and_then(|d| from_b64(d))
+                    .and_then(|d| h.keys.archive_open(&sealed.id, &d).ok());
                 match opened {
                     Some(text) => self.settle(sealed, Some(text.to_string())),
                     None => rest.push(sealed.clone()),
@@ -1254,8 +1484,12 @@ impl E2ee {
         if sealed.epoch > h.keys.epoch(group)? {
             self.catch_up(h, group).await?;
         }
-        let Some(data) = from_b64(&sealed.data) else { return Ok(None) };
-        let Read::Text { sender, text } = h.keys.read(group, &data)? else { return Ok(None) };
+        let Some(data) = from_b64(&sealed.data) else {
+            return Ok(None);
+        };
+        let Read::Text { sender, text } = h.keys.read(group, &data)? else {
+            return Ok(None);
+        };
         // the signature says which device wrote it: it must be the author's
         if sender.split(':').next() != Some(sealed.author.as_str()) {
             return Ok(None);
@@ -1266,12 +1500,18 @@ impl E2ee {
 
     /// Try again the unreadable messages of a chat this device just joined
     fn retry_channel(&self, channel: &str) {
-        self.inner.texts.lock().retain(|_, (c, d)| !(c == channel && *d == Decoded::Failed));
+        self.inner
+            .texts
+            .lock()
+            .retain(|_, (c, d)| !(c == channel && *d == Decoded::Failed));
         self.emit(Event::Rescan(Some(channel.to_owned())));
     }
 
     fn archive(&self, message: &str, text: &str) {
-        self.inner.archive_queue.lock().push((message.to_owned(), text.to_owned()));
+        self.inner
+            .archive_queue
+            .lock()
+            .push((message.to_owned(), text.to_owned()));
         if self.inner.archive_scheduled.swap(true, Ordering::SeqCst) {
             return;
         }
@@ -1291,7 +1531,12 @@ impl E2ee {
         for chunk in waiting.chunks(100) {
             let entries: Vec<ArchiveEntry> = chunk
                 .iter()
-                .filter_map(|(m, t)| keys.archive_lock(m, t).ok().map(|d| ArchiveEntry { message: m.clone(), data: to_b64(&d) }))
+                .filter_map(|(m, t)| {
+                    keys.archive_lock(m, t).ok().map(|d| ArchiveEntry {
+                        message: m.clone(),
+                        data: to_b64(&d),
+                    })
+                })
                 .collect();
             let _ = self.inner.wire.archive_put(&entries).await;
         }
@@ -1330,7 +1575,10 @@ impl E2ee {
         }
         .await
         .unwrap_or(false);
-        self.inner.encryptable.lock().insert(channel.to_owned(), (Instant::now(), yes));
+        self.inner
+            .encryptable
+            .lock()
+            .insert(channel.to_owned(), (Instant::now(), yes));
         if yes {
             self.mark_encrypted(channel);
         }
@@ -1398,7 +1646,9 @@ impl E2ee {
                     me.check_call_keys().await;
                 });
             }
-            EventV1::E2eeCommit { channel, device, .. } => {
+            EventV1::E2eeCommit {
+                channel, device, ..
+            } => {
                 self.mark_encrypted(channel);
                 if *device == self.device() || self.status() != Status::Unlocked {
                     return;
@@ -1427,7 +1677,9 @@ impl E2ee {
                 }
                 self.inner.last_sync.lock().remove(id);
                 // in a call here: the group follows the chat now, so the call key changes with it
-                if self.inner.call_watch.lock().contains_key(id) && self.status() == Status::Unlocked {
+                if self.inner.call_watch.lock().contains_key(id)
+                    && self.status() == Status::Unlocked
+                {
                     let (me, id) = (self.clone(), id.clone());
                     runtime::spawn(async move {
                         let people = me.chat(&id).await.map(|c| c.recipients).unwrap_or_default();
@@ -1474,7 +1726,13 @@ impl E2ee {
     }
 
     async fn check_call_keys(&self) {
-        let watched: Vec<(String, u64)> = self.inner.call_watch.lock().iter().map(|(c, e)| (c.clone(), *e)).collect();
+        let watched: Vec<(String, u64)> = self
+            .inner
+            .call_watch
+            .lock()
+            .iter()
+            .map(|(c, e)| (c.clone(), *e))
+            .collect();
         if watched.is_empty() {
             return;
         }
@@ -1484,14 +1742,20 @@ impl E2ee {
             if !h.keys.has_group(&channel) {
                 continue;
             }
-            let Ok((key, epoch)) = h.keys.call_key(&channel) else { continue };
+            let Ok((key, epoch)) = h.keys.call_key(&channel) else {
+                continue;
+            };
             if epoch <= at {
                 continue;
             }
             if let Some(e) = self.inner.call_watch.lock().get_mut(&channel) {
                 *e = epoch;
             }
-            self.emit(Event::CallKey { channel, epoch, key });
+            self.emit(Event::CallKey {
+                channel,
+                epoch,
+                key,
+            });
         }
     }
 
@@ -1517,7 +1781,18 @@ impl E2ee {
             }
             let epoch = h.keys.epoch(channel)?;
             let change = h.keys.refresh(channel)?;
-            if let Err(e) = self.inner.wire.commit(channel, epoch, &change.commit, vec![], change.group_info.as_deref()).await {
+            if let Err(e) = self
+                .inner
+                .wire
+                .commit(
+                    channel,
+                    epoch,
+                    &change.commit,
+                    vec![],
+                    change.group_info.as_deref(),
+                )
+                .await
+            {
                 let _ = h.keys.discard(channel);
                 if wire::is_conflict(&e) {
                     continue;
@@ -1537,8 +1812,15 @@ mod tests {
     use super::*;
 
     fn claimed(identity: &str, user: &str, device: &str) -> ClaimedPackage {
-        let package = mls::Device::new(identity.as_bytes()).unwrap().key_package().unwrap();
-        ClaimedPackage { user: user.to_owned(), device: device.to_owned(), data: to_b64(&package) }
+        let package = mls::Device::new(identity.as_bytes())
+            .unwrap()
+            .key_package()
+            .unwrap();
+        ClaimedPackage {
+            user: user.to_owned(),
+            device: device.to_owned(),
+            data: to_b64(&package),
+        }
     }
 
     #[derive(Default)]
@@ -1562,8 +1844,14 @@ mod tests {
         let store = Mem::default();
         let entry = |t: u64| json!({ "t": t, "s": "", "w": "" }).to_string();
         let now = now_ms();
-        for (account, t) in [("kept", now), ("removed", now), ("old", now - RESUME_FOR.as_millis() as u64 - 1000)] {
-            store.set(&format!("zrzur-e2ee-resume:{account}"), &entry(t)).unwrap();
+        for (account, t) in [
+            ("kept", now),
+            ("removed", now),
+            ("old", now - RESUME_FOR.as_millis() as u64 - 1000),
+        ] {
+            store
+                .set(&format!("zrzur-e2ee-resume:{account}"), &entry(t))
+                .unwrap();
             resume_index_edit(&store, account, true);
         }
         sweep_resume(&store, &["kept".to_owned(), "old".to_owned()]);
@@ -1577,8 +1865,14 @@ mod tests {
     fn key_package_identity_reads_the_credential() {
         let kp = claimed("alice:D1", "alice", "D1");
         let data = from_b64(&kp.data).unwrap();
-        assert_eq!(crate::keys::key_package_identity(&data).as_deref(), Some("alice:D1"));
-        assert_eq!(crate::keys::key_package_identity(b"not a key package"), None);
+        assert_eq!(
+            crate::keys::key_package_identity(&data).as_deref(),
+            Some("alice:D1")
+        );
+        assert_eq!(
+            crate::keys::key_package_identity(b"not a key package"),
+            None
+        );
         let mut changed = data.clone();
         let last = changed.len() - 1;
         changed[last] ^= 1;
@@ -1597,7 +1891,11 @@ mod tests {
             claimed("mallory:D4", "bob", "D4"),
             // bob's KeyPackage listed under another device
             claimed("bob:D5", "bob", "D6"),
-            ClaimedPackage { user: "bob".into(), device: "D7".into(), data: to_b64(b"garbage") },
+            ClaimedPackage {
+                user: "bob".into(),
+                device: "D7".into(),
+                data: to_b64(b"garbage"),
+            },
         ];
         let accepted = accepted_packages(&claim, &people);
         let devices: Vec<&str> = accepted.iter().map(|(kp, _)| kp.device.as_str()).collect();

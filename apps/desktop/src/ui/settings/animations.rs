@@ -21,7 +21,9 @@ fn label(s: std::borrow::Cow<'static, str>) -> SharedString {
 /// The "Animations" section.
 pub fn animations_section(p: &Palette, cx: &App) -> AnyElement {
     let m = motion::settings(cx);
-    let low_power = !std::thread::available_parallelism().map(|n| n.get() >= 4).unwrap_or(true);
+    let low_power = !std::thread::available_parallelism()
+        .map(|n| n.get() >= 4)
+        .unwrap_or(true);
     let mode = match m.mode {
         MotionMode::Off => "off",
         MotionMode::Auto => "auto",
@@ -29,7 +31,9 @@ pub fn animations_section(p: &Palette, cx: &App) -> AnyElement {
     };
     let mode_text = match m.mode {
         MotionMode::Off => t("The default. Menus and pages appear at once."),
-        MotionMode::Auto if low_power => t("Only on strong devices. This one is not, so they stay off."),
+        MotionMode::Auto if low_power => {
+            t("Only on strong devices. This one is not, so they stay off.")
+        }
         MotionMode::Auto => t("Only on strong devices. This one is, so they play."),
         MotionMode::On => t("Animations always play, with the settings below."),
     };
@@ -70,7 +74,11 @@ pub fn animations_section(p: &Palette, cx: &App) -> AnyElement {
         s = s.row(
             row("anim-reduce", t("Reduce motion"))
                 .icon(L::PersonStanding)
-                .description(format!("{} {}", t("Swaps movement and zoom for short fades."), device))
+                .description(format!(
+                    "{} {}",
+                    t("Swaps movement and zoom for short fades."),
+                    device
+                ))
                 .control(segmented(
                     p,
                     "anim_reduce",

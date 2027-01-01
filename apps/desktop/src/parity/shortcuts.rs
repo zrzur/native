@@ -12,11 +12,21 @@ use crate::state::{AppState, Route};
 /// events on (not with a dialog open: the shell checks)
 pub fn open_events(state: &Entity<AppState>, cx: &mut App) -> bool {
     let s = state.read(cx);
-    let Some(server) = s.current_server().map(str::to_owned) else { return false };
+    let Some(server) = s.current_server().map(str::to_owned) else {
+        return false;
+    };
     if !crate::ui::pages::events::server_events_on(s, &server) {
         return false;
     }
-    state.update(cx, |s, cx| s.navigate(Route::ServerEvents { server, event: None }, cx));
+    state.update(cx, |s, cx| {
+        s.navigate(
+            Route::ServerEvents {
+                server,
+                event: None,
+            },
+            cx,
+        )
+    });
     true
 }
 

@@ -1,7 +1,10 @@
 //! Settings › Keyboard shortcuts: Stream Deck and other controllers.
 
 use gpui::prelude::FluentBuilder as _;
-use gpui::{Context, Entity, IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Window, div};
+use gpui::{
+    Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
+    StatefulInteractiveElement as _, Window, div,
+};
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::t;
 
@@ -25,7 +28,9 @@ impl Rows {
 
 impl Render for Rows {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let Some(controls) = self.controls.clone() else { return div() };
+        let Some(controls) = self.controls.clone() else {
+            return div();
+        };
         let p = colors(cx);
         let (on, no_port, allowed) = {
             let c = controls.read(cx);
@@ -50,11 +55,17 @@ impl Render for Rows {
         if on {
             for a in allowed {
                 let (controls, hash) = (controls.clone(), a.hash.clone());
-                let id = |what: &str| SharedString::from(format!("controls-{what}-{}", &a.hash[..12.min(a.hash.len())]));
+                let id = |what: &str| {
+                    SharedString::from(format!(
+                        "controls-{what}-{}",
+                        &a.hash[..12.min(a.hash.len())]
+                    ))
+                };
                 out = out.row(
                     row(id("row"), crate::ui::pages::applications::isolate(&a.name)).control(
-                        row_button(&p, id("b"), t("Remove"), Variant::Tonal)
-                            .on_click(move |_, _, cx| controls.update(cx, |c, cx| c.forget(&hash, cx))),
+                        row_button(&p, id("b"), t("Remove"), Variant::Tonal).on_click(
+                            move |_, _, cx| controls.update(cx, |c, cx| c.forget(&hash, cx)),
+                        ),
                     ),
                 );
             }

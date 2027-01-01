@@ -16,15 +16,16 @@
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use gpui::Focusable as _;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, AppContext as _, Context, Entity, FocusHandle, FontWeight, InteractiveElement, IntoElement,
-    KeyDownEvent, ObjectFit, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, StyledImage,
-    Subscription, Task, Window, deferred, div, img, linear_color_stop, linear_gradient, px,
+    AnyElement, App, AppContext as _, Context, Entity, FocusHandle, FontWeight, InteractiveElement,
+    IntoElement, KeyDownEvent, ObjectFit, ParentElement, Render, SharedString,
+    StatefulInteractiveElement, Styled, StyledImage, Subscription, Task, Window, deferred, div,
+    img, linear_color_stop, linear_gradient, px,
 };
-use gpui_component::input::{Escape, Input, InputEvent, InputState};
-use gpui::Focusable as _;
 use gpui_component::Sizable as _;
+use gpui_component::input::{Escape, Input, InputEvent, InputState};
 use gpui_component::v_flex;
 use serde::Deserialize;
 use zrzur_i18n::t;
@@ -71,23 +72,39 @@ pub fn close(cx: &mut App) {
 
 /// Whether the GIF or sticker side is open for `channel`.
 pub fn is_open(channel: &str, side: Side, cx: &App) -> bool {
-    cx.try_global::<Picker>().and_then(|p| p.0.as_ref()).is_some_and(|o| o.channel == channel && o.side == side)
+    cx.try_global::<Picker>()
+        .and_then(|p| p.0.as_ref())
+        .is_some_and(|o| o.channel == channel && o.side == side)
 }
 
 /// `onClickGif` / `onClickSticker`: opens that side, or closes it when it
 /// is the one showing.
-pub fn toggle(state: &Entity<AppState>, channel: &str, side: Side, window: &mut Window, cx: &mut App) {
+pub fn toggle(
+    state: &Entity<AppState>,
+    channel: &str,
+    side: Side,
+    window: &mut Window,
+    cx: &mut App,
+) {
     if is_open(channel, side, cx) {
         close(cx);
         return;
     }
     // the click outside that just closed it was on this button
-    if picker(cx).1.is_some_and(|at| at.elapsed() < Duration::from_millis(250)) {
+    if picker(cx)
+        .1
+        .is_some_and(|at| at.elapsed() < Duration::from_millis(250))
+    {
         return;
     }
     let (st, ch) = (state.clone(), channel.to_owned());
     let view = cx.new(|cx| MediaPicker::new(st, ch, side, window, cx));
-    picker(cx).0 = Some(Open { channel: channel.to_owned(), side, view, closed_at: None });
+    picker(cx).0 = Some(Open {
+        channel: channel.to_owned(),
+        side,
+        view,
+        closed_at: None,
+    });
     let _ = picker(cx).0.as_ref().map(|o| o.closed_at);
     cx.refresh_windows();
 }
@@ -129,7 +146,9 @@ pub fn overlay(channel: &str, cx: &App) -> Option<AnyElement> {
 fn gifbox_for(api: Option<&str>) -> Option<String> {
     // (secfix) the token goes there: only a development build takes another address
     if cfg!(debug_assertions)
-        && let Some(url) = std::env::var("ZRZUR_GIFBOX_URL").ok().and_then(|s| service_url(&s))
+        && let Some(url) = std::env::var("ZRZUR_GIFBOX_URL")
+            .ok()
+            .and_then(|s| service_url(&s))
     {
         return Some(url);
     }
@@ -157,7 +176,11 @@ pub(crate) fn service_url(raw: &str) -> Option<String> {
         }
         None => crate::platform::update::is_loopback_http(&lower),
     };
-    let authority = lower.split("://").nth(1).and_then(|r| r.split(['/', '?', '#']).next()).unwrap_or_default();
+    let authority = lower
+        .split("://")
+        .nth(1)
+        .and_then(|r| r.split(['/', '?', '#']).next())
+        .unwrap_or_default();
     let host = authority.rsplit(':').last().unwrap_or_default();
     let upstream = ["stoat.chat", "revolt.chat", "gifbox.me", "revolt.wtf"]
         .iter()
@@ -247,7 +270,10 @@ fn media_src(base: &str, m: Option<&Media>) -> Option<String> {
     m.and_then(|m| m.src.as_ref()).map(|s| format!("{base}{s}"))
 }
 
-async fn gif_get<T: serde::de::DeserializeOwned>(url: String, token: Option<String>) -> Result<T, String> {
+async fn gif_get<T: serde::de::DeserializeOwned>(
+    url: String,
+    token: Option<String>,
+) -> Result<T, String> {
     // (lane infra) the client lives in the core: no redirects (the token must
     // never follow one to another host), timeouts, `{ result: false }` check
     let data = zrzur_core::routes_ui::gif_service_get(&url, token).await?;
@@ -255,7 +281,12 @@ async fn gif_get<T: serde::de::DeserializeOwned>(url: String, token: Option<Stri
 }
 
 fn locale_code() -> String {
-    zrzur_i18n::locale().code().split(['-', '_']).next().unwrap_or("en").to_owned()
+    zrzur_i18n::locale()
+        .code()
+        .split(['-', '_'])
+        .next()
+        .unwrap_or("en")
+        .to_owned()
 }
 
 // ------------------------------------------------------------ stickers
@@ -283,8 +314,12 @@ fn matches(s: &StickerLike, filter: &str) -> bool {
     let f = filter.trim().to_lowercase();
     f.is_empty()
         || s.name.to_lowercase().contains(&f)
-        || s.emoji.as_deref().is_some_and(|e| e.contains(filter.trim()))
-        || s.description.as_deref().is_some_and(|d| d.to_lowercase().contains(&f))
+        || s.emoji
+            .as_deref()
+            .is_some_and(|e| e.contains(filter.trim()))
+        || s.description
+            .as_deref()
+            .is_some_and(|d| d.to_lowercase().contains(&f))
 }
 
 #[derive(Clone, PartialEq)]
@@ -333,17 +368,25 @@ pub(crate) const WIDTH: f32 = 360.;
 pub(crate) const HEIGHT: f32 = 420.;
 
 impl MediaPicker {
-    fn new(state: Entity<AppState>, channel: String, side: Side, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(
+        state: Entity<AppState>,
+        channel: String,
+        side: Side,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let placeholder = match side {
             Side::Gif => t("Search KLIPY").into_owned(),
             Side::Sticker => t("Search stickers").into_owned(),
         };
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
-        let subs = vec![cx.subscribe(&search, |this: &mut Self, _, ev: &InputEvent, cx| {
-            if matches!(ev, InputEvent::Change) {
-                this.on_filter(cx);
-            }
-        })];
+        let subs = vec![
+            cx.subscribe(&search, |this: &mut Self, _, ev: &InputEvent, cx| {
+                if matches!(ev, InputEvent::Change) {
+                    this.on_filter(cx);
+                }
+            }),
+        ];
         search.update(cx, |s, cx| s.focus(window, cx));
         let mut this = Self {
             state,
@@ -393,7 +436,11 @@ impl MediaPicker {
     }
 
     fn token(&self, cx: &App) -> Option<String> {
-        self.state.read(cx).api.as_ref().and_then(|a| a.token().map(str::to_owned))
+        self.state
+            .read(cx)
+            .api
+            .as_ref()
+            .and_then(|a| a.token().map(str::to_owned))
     }
 
     fn gifbox(&self, cx: &App) -> Option<String> {
@@ -409,7 +456,9 @@ impl MediaPicker {
         self.trending = false;
         let value = self.filter(cx).trim().to_owned();
         self._debounce = cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(Duration::from_millis(300)).await;
+            cx.background_executor()
+                .timer(Duration::from_millis(300))
+                .await;
             let _ = this.update(cx, |this, cx| {
                 if this.query != value {
                     this.query = value;
@@ -432,7 +481,11 @@ impl MediaPicker {
                 #[serde(default)]
                 categories: Vec<Category>,
             }
-            let cats = crate::runtime::run(gif_get::<Cats>(format!("{b1}/klipy/categories?locale={loc}"), token)).await;
+            let cats = crate::runtime::run(gif_get::<Cats>(
+                format!("{b1}/klipy/categories?locale={loc}"),
+                token,
+            ))
+            .await;
             let loc2 = locale_code();
             let cover = crate::runtime::run(gif_get::<Page>(
                 format!("{b2}/klipy/gifs?query=&page=1&per_page=24&locale={loc2}"),
@@ -445,7 +498,9 @@ impl MediaPicker {
                     _ => Load::Failed,
                 };
                 this.cover = cover.ok().and_then(|r| r.ok()).and_then(|p| {
-                    p.data.first().and_then(|g| media_src(&base, g.preview().or(g.still())))
+                    p.data
+                        .first()
+                        .and_then(|g| media_src(&base, g.preview().or(g.still())))
                 });
                 cx.notify();
             });
@@ -463,7 +518,10 @@ impl MediaPicker {
         }
         let token = self.token(cx);
         let q: String = url::form_urlencoded::byte_serialize(self.query.as_bytes()).collect();
-        let url = format!("{base}/klipy/gifs?query={q}&page={page}&per_page=24&locale={}", locale_code());
+        let url = format!(
+            "{base}/klipy/gifs?query={q}&page={page}&per_page=24&locale={}",
+            locale_code()
+        );
         let want = self.query.clone();
         cx.spawn(async move |this, cx| {
             let r = crate::runtime::run(gif_get::<Page>(url, token)).await;
@@ -493,15 +551,28 @@ impl MediaPicker {
     }
 
     fn load_stickers(&mut self, cx: &mut Context<Self>) {
-        let server = self.state.read(cx).store.channels.get(&self.channel).and_then(server_of);
-        let Some(api) = self.state.read(cx).api.clone() else { return };
+        let server = self
+            .state
+            .read(cx)
+            .store
+            .channels
+            .get(&self.channel)
+            .and_then(server_of);
+        let Some(api) = self.state.read(cx).api.clone() else {
+            return;
+        };
         let api2 = api.clone();
         cx.spawn(async move |this, cx| {
-            let mine = crate::runtime::run(async move { api.stickers::<StickerList>(&StickerOwner::Me).await }).await;
+            let mine =
+                crate::runtime::run(
+                    async move { api.stickers::<StickerList>(&StickerOwner::Me).await },
+                )
+                .await;
             let theirs = match server {
                 Some(sv) => Some(
                     crate::runtime::run(async move {
-                        api2.stickers::<StickerList>(&StickerOwner::Server(sv)).await
+                        api2.stickers::<StickerList>(&StickerOwner::Server(sv))
+                            .await
                     })
                     .await,
                 ),
@@ -525,7 +596,8 @@ impl MediaPicker {
 
     fn send_gif(&mut self, url: String, cx: &mut Context<Self>) {
         let ch = self.channel.clone();
-        self.state.update(cx, |s, cx| s.send_message(&ch, &url, vec![], cx));
+        self.state
+            .update(cx, |s, cx| s.send_message(&ch, &url, vec![], cx));
         close(cx);
     }
 
@@ -555,9 +627,14 @@ impl MediaPicker {
             Some(Remove::Confirm(c)) if *c == id => {
                 self.removing = Some(Remove::Busy(id.clone()));
                 let sticker = id.clone();
-                let Some(api) = self.state.read(cx).api.clone() else { return };
+                let Some(api) = self.state.read(cx).api.clone() else {
+                    return;
+                };
                 cx.spawn(async move |this, cx| {
-                    let r = crate::runtime::run(async move { api.delete_sticker(&StickerOwner::Me, &sticker).await }).await;
+                    let r = crate::runtime::run(async move {
+                        api.delete_sticker(&StickerOwner::Me, &sticker).await
+                    })
+                    .await;
                     let _ = this.update(cx, |this, cx| {
                         match r {
                             Ok(Ok(())) => {
@@ -618,7 +695,13 @@ fn server_of(c: &zrzur_core::models::Channel) -> Option<String> {
 
 /// `PickerState`: the bare 30 px icon in a 48 px slot (no tile: Maher
 /// 2026-12-15; the web still draws one), the title, the words.
-pub(crate) fn picker_state(icon: &str, title: String, body: Option<String>, action: Option<AnyElement>, p: &crate::theme::Palette) -> AnyElement {
+pub(crate) fn picker_state(
+    icon: &str,
+    title: String,
+    body: Option<String>,
+    action: Option<AnyElement>,
+    p: &crate::theme::Palette,
+) -> AnyElement {
     v_flex()
         .flex_1()
         .min_h(px(140.))
@@ -635,9 +718,20 @@ pub(crate) fn picker_state(icon: &str, title: String, body: Option<String>, acti
                 .justify_center()
                 .child(icons::icon(icon, 30., p.fg_muted)),
         )
-        .child(div().text_size(px(16.)).line_height(px(22.)).font_weight(FontWeight::BOLD).text_center().child(title))
+        .child(
+            div()
+                .text_size(px(16.))
+                .line_height(px(22.))
+                .font_weight(FontWeight::BOLD)
+                .text_center()
+                .child(title),
+        )
         .children(body.map(|b| {
-            let d = div().max_w(px(290.)).text_size(px(13.)).line_height(px(20.)).text_color(p.fg_muted);
+            let d = div()
+                .max_w(px(290.))
+                .text_size(px(13.))
+                .line_height(px(20.))
+                .text_color(p.fg_muted);
             // Arabic wraps through BidiText (plain text puts the lines in reverse order)
             if crate::ui::is_rtl() {
                 d.child(crate::ui::bidi_text::BidiText::new("picker-state-body", b))
@@ -656,11 +750,21 @@ fn skeletons(square: bool, p: &crate::theme::Palette) -> AnyElement {
     let cell = |i: usize| {
         let d = div().flex_1().rounded(px(8.)).bg(p.boxed);
         let d = if square { d.h(px(88.)) } else { d.h(px(112.)) };
-        crate::ui::kit::skeleton::pulse_with(d, SharedString::from(format!("gif-skeleton:{i}")), 2400, 0.35)
+        crate::ui::kit::skeleton::pulse_with(
+            d,
+            SharedString::from(format!("gif-skeleton:{i}")),
+            2400,
+            0.35,
+        )
     };
     v_flex()
         .gap(px(6.))
-        .children((0..4).map(|r| crate::ui::kit::hrow().gap(px(6.)).child(cell(r * 2)).child(cell(r * 2 + 1))))
+        .children((0..4).map(|r| {
+            crate::ui::kit::hrow()
+                .gap(px(6.))
+                .child(cell(r * 2))
+                .child(cell(r * 2 + 1))
+        }))
         .into_any_element()
 }
 
@@ -684,8 +788,18 @@ impl Render for MediaPicker {
                 .items_center()
                 .justify_center()
                 .hover(|d| d.bg(p.boxed))
-                .child(icons::icon(if crate::ui::is_rtl() { "arrow-right" } else { "arrow-left" }, 18., p.fg_muted))
-                .tooltip(crate::ui::kit::tooltip::tooltip(t("Back to categories").into_owned()))
+                .child(icons::icon(
+                    if crate::ui::is_rtl() {
+                        "arrow-right"
+                    } else {
+                        "arrow-left"
+                    },
+                    18.,
+                    p.fg_muted,
+                ))
+                .tooltip(crate::ui::kit::tooltip::tooltip(
+                    t("Back to categories").into_owned(),
+                ))
                 .on_click(move |_, window, cx| {
                     w.update(cx, |this, cx| this.reset(window, cx)).ok();
                 })
@@ -702,7 +816,9 @@ impl Render for MediaPicker {
                 .justify_center()
                 .hover(|d| d.bg(p.boxed))
                 .child(icons::icon("x", 16., p.fg_muted))
-                .tooltip(crate::ui::kit::tooltip::tooltip(t("Clear search").into_owned()))
+                .tooltip(crate::ui::kit::tooltip::tooltip(
+                    t("Clear search").into_owned(),
+                ))
                 .on_click(move |_, window, cx| {
                     w.update(cx, |this, cx| this.reset(window, cx)).ok();
                 })
@@ -720,11 +836,22 @@ impl Render for MediaPicker {
                 .gap(px(8.))
                 .rounded(px(7.))
                 .border_1()
-                .border_color(if focused { p.accent } else { tokens::border_subtle() })
+                .border_color(if focused {
+                    p.accent
+                } else {
+                    tokens::border_subtle()
+                })
                 .bg(p.bg_input)
-                .when(back.is_none(), |d| d.child(icons::icon("magnifying-glass", 18., p.fg_muted)))
+                .when(back.is_none(), |d| {
+                    d.child(icons::icon("magnifying-glass", 18., p.fg_muted))
+                })
                 .children(back)
-                .child(div().flex_1().min_w_0().child(Input::new(&self.search).appearance(false).small()))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(Input::new(&self.search).appearance(false).small()),
+                )
                 .children(clear)
         });
 
@@ -838,7 +965,9 @@ impl MediaPicker {
                     tiles.push(category_tile(
                         "gif-trending".into(),
                         t("Trending GIFs").into_owned(),
-                        self.cover.clone().map(|s| crate::image_cache::fit(&s, WIDTH / 2., 84., self.scale)),
+                        self.cover
+                            .clone()
+                            .map(|s| crate::image_cache::fit(&s, WIDTH / 2., 84., self.scale)),
                         true,
                         p,
                         Rc::new(move |cx: &mut App| {
@@ -861,7 +990,14 @@ impl MediaPicker {
                             c.preview_src
                                 .as_ref()
                                 .filter(|_| self.near(y, 84.))
-                                .map(|s| crate::image_cache::fit(&format!("{base}{s}"), WIDTH / 2., 84., self.scale)),
+                                .map(|s| {
+                                    crate::image_cache::fit(
+                                        &format!("{base}{s}"),
+                                        WIDTH / 2.,
+                                        84.,
+                                        self.scale,
+                                    )
+                                }),
                             false,
                             p,
                             Rc::new(move |cx: &mut App| {
@@ -920,7 +1056,11 @@ impl MediaPicker {
                         };
                         let url = g.send_url();
                         let w = weak.clone();
-                        let title = g.title.clone().filter(|s| !s.is_empty()).unwrap_or_else(|| t("Send GIF").into_owned());
+                        let title = g
+                            .title
+                            .clone()
+                            .filter(|s| !s.is_empty())
+                            .unwrap_or_else(|| t("Send GIF").into_owned());
                         let accent = p.accent;
                         let raised = p.boxed;
                         let muted = p.fg_muted;
@@ -940,8 +1080,20 @@ impl MediaPicker {
                             // decoded at the tile's drawn size: KLIPY's animated
                             // previews kept whole took the picker past 2 GB
                             .children(src.map(|s| {
-                                img(SharedString::from(crate::image_cache::fit(&s, col_w, h, scale))).size_full().rounded(px(8.)).object_fit(ObjectFit::Cover).with_fallback(move || {
-                                    div().size_full().flex().items_center().justify_center().child(icons::icon("gif", 28., muted)).into_any_element()
+                                img(SharedString::from(crate::image_cache::fit(
+                                    &s, col_w, h, scale,
+                                )))
+                                .size_full()
+                                .rounded(px(8.))
+                                .object_fit(ObjectFit::Cover)
+                                .with_fallback(move || {
+                                    div()
+                                        .size_full()
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .child(icons::icon("gif", 28., muted))
+                                        .into_any_element()
                                 })
                             }))
                             .child(
@@ -963,7 +1115,9 @@ impl MediaPicker {
                                     .text_color(gpui::white())
                                     .text_size(px(11.))
                                     .opacity(0.)
-                                    .group_hover(SharedString::from(format!("gif:{i}")), |s| s.opacity(1.))
+                                    .group_hover(SharedString::from(format!("gif:{i}")), |s| {
+                                        s.opacity(1.)
+                                    })
                                     .truncate()
                                     .child(title.clone()),
                             )
@@ -986,7 +1140,11 @@ impl MediaPicker {
                             .text_size(px(12.))
                             .text_color(p.fg_muted)
                             .cursor_pointer()
-                            .child(if busy { t("Loading GIFs").into_owned() } else { "…".to_owned() })
+                            .child(if busy {
+                                t("Loading GIFs").into_owned()
+                            } else {
+                                "…".to_owned()
+                            })
                             .on_click(move |_, _, cx| {
                                 w.update(cx, |this, cx| {
                                     if !this.more_busy {
@@ -1011,11 +1169,22 @@ impl MediaPicker {
         }
     }
 
-    fn render_stickers(&mut self, filter: &str, p: &crate::theme::Palette, cx: &mut Context<Self>) -> AnyElement {
+    fn render_stickers(
+        &mut self,
+        filter: &str,
+        p: &crate::theme::Palette,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let (mine, theirs) = match (&self.mine, &self.theirs) {
             (Load::Loading, _) | (_, Load::Loading) => return skeletons(true, p),
             (Load::Failed, _) | (_, Load::Failed) => {
-                return picker_state("arrow-clockwise", t("Couldn't load stickers").into_owned(), None, None, p);
+                return picker_state(
+                    "arrow-clockwise",
+                    t("Couldn't load stickers").into_owned(),
+                    None,
+                    None,
+                    p,
+                );
             }
             (Load::Ready(a), Load::Ready(b)) => (a.clone(), b.clone()),
         };
@@ -1028,14 +1197,27 @@ impl MediaPicker {
                 p,
             );
         }
-        let shown_mine: Vec<StickerLike> = mine.into_iter().filter(|s| matches(s, filter)).collect();
-        let shown_theirs: Vec<StickerLike> = theirs.into_iter().filter(|s| matches(s, filter)).collect();
+        let shown_mine: Vec<StickerLike> =
+            mine.into_iter().filter(|s| matches(s, filter)).collect();
+        let shown_theirs: Vec<StickerLike> =
+            theirs.into_iter().filter(|s| matches(s, filter)).collect();
         if shown_mine.is_empty() && shown_theirs.is_empty() {
-            return picker_state("magnifying-glass", t("No stickers found").into_owned(), None, None, p);
+            return picker_state(
+                "magnifying-glass",
+                t("No stickers found").into_owned(),
+                None,
+                None,
+                p,
+            );
         }
         let server_name = {
             let s = self.state.read(cx);
-            s.store.channels.get(&self.channel).and_then(server_of).and_then(|sv| s.store.servers.get(&sv)).map(|s| s.name.clone())
+            s.store
+                .channels
+                .get(&self.channel)
+                .and_then(server_of)
+                .and_then(|sv| s.store.servers.get(&sv))
+                .map(|s| s.name.clone())
         };
         let weak = cx.weak_entity();
         let section = |title: String, first: bool| {
@@ -1052,11 +1234,16 @@ impl MediaPicker {
         };
         let mut out = v_flex();
         if !shown_mine.is_empty() {
-            out = out.child(section(t("Your stickers").into_owned(), true)).child(self.grid(&shown_mine, true, &weak, p, cx));
+            out = out
+                .child(section(t("Your stickers").into_owned(), true))
+                .child(self.grid(&shown_mine, true, &weak, p, cx));
         }
         if !shown_theirs.is_empty() {
             out = out
-                .child(section(server_name.unwrap_or_default(), shown_mine.is_empty()))
+                .child(section(
+                    server_name.unwrap_or_default(),
+                    shown_mine.is_empty(),
+                ))
                 .child(self.grid(&shown_theirs, false, &weak, p, cx));
         }
         out.into_any_element()
@@ -1090,10 +1277,15 @@ impl MediaPicker {
                     .border_color(gpui::transparent_black())
                     .cursor_pointer()
                     .hover(move |d| d.bg(raised).border_color(accent))
-                    .children(url.map(|u| img(SharedString::from(u)).size_full().object_fit(ObjectFit::Contain)))
+                    .children(url.map(|u| {
+                        img(SharedString::from(u))
+                            .size_full()
+                            .object_fit(ObjectFit::Contain)
+                    }))
                     .tooltip(crate::ui::kit::tooltip::tooltip(name.clone()))
                     .on_click(move |_, _, cx| {
-                        w.update(cx, |this, cx| this.send_sticker(id.clone(), cx)).ok();
+                        w.update(cx, |this, cx| this.send_sticker(id.clone(), cx))
+                            .ok();
                     });
                 let remove = own.then(|| {
                     let state = match &self.removing {
@@ -1124,13 +1316,20 @@ impl MediaPicker {
                         .border_1()
                         .border_color(if hot { danger } else { tokens::border_subtle() })
                         .bg(if hot { danger } else { p.boxed })
-                        .when(!hot, |d| d.opacity(0.).group_hover(group.clone(), |s| s.opacity(1.)))
+                        .when(!hot, |d| {
+                            d.opacity(0.).group_hover(group.clone(), |s| s.opacity(1.))
+                        })
                         .when(state == "busy", |d| d.opacity(0.6))
-                        .child(icons::icon("trash", 16., if hot { gpui::white() } else { p.fg_muted }))
+                        .child(icons::icon(
+                            "trash",
+                            16.,
+                            if hot { gpui::white() } else { p.fg_muted },
+                        ))
                         .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
                         .on_click(move |_, _, cx| {
                             cx.stop_propagation();
-                            w.update(cx, |this, cx| this.press_remove(id.clone(), cx)).ok();
+                            w.update(cx, |this, cx| this.press_remove(id.clone(), cx))
+                                .ok();
                         })
                 });
                 div()
@@ -1191,11 +1390,21 @@ fn category_tile(
                 linear_color_stop(mix(accent, side, 0.28), 1.),
             ))
         })
-        .children(image.map(|s| img(SharedString::from(s)).absolute().inset_0().size_full().rounded(px(8.)).object_fit(ObjectFit::Cover)))
+        .children(image.map(|s| {
+            img(SharedString::from(s))
+                .absolute()
+                .inset_0()
+                .size_full()
+                .rounded(px(8.))
+                .object_fit(ObjectFit::Cover)
+        }))
         .child(div().absolute().inset_0().bg(linear_gradient(
             180.,
             linear_color_stop(gpui::transparent_black(), 0.1),
-            linear_color_stop(gpui::black().opacity(if trending { 0.25 } else { 0.75 }), 1.),
+            linear_color_stop(
+                gpui::black().opacity(if trending { 0.25 } else { 0.75 }),
+                1.,
+            ),
         )))
         .child(
             div()
@@ -1223,15 +1432,24 @@ mod privacy_tests {
         if std::env::var("ZRZUR_GIFBOX_URL").is_ok() {
             return;
         }
-        assert_eq!(gifbox_for(Some("https://api.zrzur.com")).as_deref(), Some("https://api.zrzur.com/gifbox"));
-        assert_eq!(gifbox_for(Some("https://api.zrzur.com/")).as_deref(), Some("https://api.zrzur.com/gifbox"));
+        assert_eq!(
+            gifbox_for(Some("https://api.zrzur.com")).as_deref(),
+            Some("https://api.zrzur.com/gifbox")
+        );
+        assert_eq!(
+            gifbox_for(Some("https://api.zrzur.com/")).as_deref(),
+            Some("https://api.zrzur.com/gifbox")
+        );
         assert!(gifbox_for(Some("https://chat.example.org/api")).is_none());
         assert!(gifbox_for(None).is_none());
     }
 
     #[test]
     fn gif_service_must_be_https_or_this_computer() {
-        assert_eq!(service_url("https://gif.example.org/").as_deref(), Some("https://gif.example.org"));
+        assert_eq!(
+            service_url("https://gif.example.org/").as_deref(),
+            Some("https://gif.example.org")
+        );
         assert!(service_url("http://127.0.0.1:14705").is_some());
         assert!(service_url("http://localhost:14705/").is_some());
         assert!(service_url("http://gif.example.org").is_none());

@@ -37,13 +37,18 @@ thread_local! {
 /// ones of the last run come from its cache.
 pub(crate) fn restore(state: &Entity<AppState>, cx: &App) {
     let s = state.read(cx);
-    let Some(me) = s.open_account_key() else { return };
+    let Some(me) = s.open_account_key() else {
+        return;
+    };
     if OWNER.with(|o| o.borrow().as_deref() == Some(&me)) {
         return;
     }
     OWNER.with(|o| *o.borrow_mut() = Some(me));
     ASKED.with(|a| a.borrow_mut().clear());
-    super::replace_profiles(s.cached_value::<Vec<(String, v0::UserProfile)>>(KEY).unwrap_or_default());
+    super::replace_profiles(
+        s.cached_value::<Vec<(String, v0::UserProfile)>>(KEY)
+            .unwrap_or_default(),
+    );
 }
 
 /// The account is being left: nothing of it stays in memory.
@@ -68,7 +73,13 @@ fn still_theirs(asker: Option<&str>, open: Option<&str>) -> bool {
 
 /// A profile came from the server: kept for this run and, a moment later,
 /// for the next. `false` when it was asked for by another account.
-pub(crate) fn keep(state: &Entity<AppState>, asked_by: Option<&str>, user: &str, profile: &v0::UserProfile, cx: &mut App) -> bool {
+pub(crate) fn keep(
+    state: &Entity<AppState>,
+    asked_by: Option<&str>,
+    user: &str,
+    profile: &v0::UserProfile,
+    cx: &mut App,
+) -> bool {
     if !still_theirs(asked_by, asker(state, cx).as_deref()) {
         return false;
     }
@@ -84,7 +95,8 @@ pub(crate) fn keep(state: &Entity<AppState>, asked_by: Option<&str>, user: &str,
         SAVING.set(false);
         let _ = state.update(cx, |s, _| {
             // signed out or changed meanwhile: these are not that account's
-            if OWNER.with(|o| still_theirs(o.borrow().as_deref(), s.open_account_key().as_deref())) {
+            if OWNER.with(|o| still_theirs(o.borrow().as_deref(), s.open_account_key().as_deref()))
+            {
                 s.set_cached_value(KEY, Some(&super::newest_profiles(KEPT)));
             }
         });
@@ -100,7 +112,10 @@ fn may_ask(asked: &mut HashMap<String, Instant>, user: &str, now: Instant) -> bo
 }
 
 /// For `.on_hover` of whatever opens a profile.
-pub fn on_hover(state: &Entity<AppState>, user: &str) -> impl Fn(&bool, &mut Window, &mut App) + 'static {
+pub fn on_hover(
+    state: &Entity<AppState>,
+    user: &str,
+) -> impl Fn(&bool, &mut Window, &mut App) + 'static {
     let (state, user) = (state.clone(), user.to_owned());
     move |on, _, cx| {
         let turn = OVER.get() + 1;
@@ -125,12 +140,17 @@ pub fn ask(state: &Entity<AppState>, user: &str, cx: &mut App) {
     if !ASKED.with(|a| may_ask(&mut a.borrow_mut(), user, Instant::now())) {
         return;
     }
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     ASKED.with(|a| a.borrow_mut().insert(user.to_owned(), Instant::now()));
     let (state, user, asked_by) = (state.clone(), user.to_owned(), asker(state, cx));
     cx.spawn(async move |cx| {
         let who = user.clone();
-        let Ok(Ok(profile)) = crate::runtime::run(async move { api.profile(&who).await }).await else { return };
+        let Ok(Ok(profile)) = crate::runtime::run(async move { api.profile(&who).await }).await
+        else {
+            return;
+        };
         let _ = cx.update(|cx| {
             if keep(&state, asked_by.as_deref(), &user, &profile, cx) {
                 banner(&state, &profile, cx);
@@ -142,9 +162,18 @@ pub fn ask(state: &Entity<AppState>, user: &str, cx: &mut App) {
 
 /// The banner's file onto the disk, where the profile takes it from.
 fn banner(state: &Entity<AppState>, profile: &v0::UserProfile, cx: &App) {
-    let Some(url) = profile.background.as_ref().and_then(|f| crate::ui::avatar::file_url(state.read(cx), f)) else { return };
-    let load = crate::runtime::fetch_start(cx, SharedString::from(url).to_string(), 8 * 1024 * 1024);
-    cx.background_executor().spawn(async move { drop(load.await) }).detach();
+    let Some(url) = profile
+        .background
+        .as_ref()
+        .and_then(|f| crate::ui::avatar::file_url(state.read(cx), f))
+    else {
+        return;
+    };
+    let load =
+        crate::runtime::fetch_start(cx, SharedString::from(url).to_string(), 8 * 1024 * 1024);
+    cx.background_executor()
+        .spawn(async move { drop(load.await) })
+        .detach();
 }
 
 #[cfg(test)]
@@ -154,7 +183,10 @@ mod tests {
     #[test]
     fn an_answer_is_kept_only_for_the_account_that_asked() {
         // the same user id on two servers is two accounts
-        let (here, there) = (Some("https://a.example 01USER"), Some("https://b.example 01USER"));
+        let (here, there) = (
+            Some("https://a.example 01USER"),
+            Some("https://b.example 01USER"),
+        );
         assert!(still_theirs(here, here));
         assert!(!still_theirs(here, there));
         assert!(!still_theirs(here, None));

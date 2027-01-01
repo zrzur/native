@@ -179,7 +179,8 @@ pub fn lobby_link(state: &Entity<AppState>, server: &str, cx: &App) -> Option<An
     if !lobby_row_shown(s, server) {
         return None;
     }
-    let current = matches!(&crate::ui::sidebar::list_route(s), Route::Lobby { server: sv } if sv == server);
+    let current =
+        matches!(&crate::ui::sidebar::list_route(s), Route::Lobby { server: sv } if sv == server);
     let colour = if current {
         tok::fg_primary()
     } else {
@@ -277,7 +278,13 @@ fn tile(id: impl Into<gpui::ElementId>) -> gpui::Stateful<gpui::Div> {
 /// `TileIcon`: 24 px, no fill (web Lobby.tsx; Maher 2026-12-15: no icon
 /// tiles), the glyph in `--z-accent-text`.
 fn tile_icon(glyph: AnyElement) -> gpui::Div {
-    div().flex_none().size(px(24.)).flex().items_center().justify_center().child(glyph)
+    div()
+        .flex_none()
+        .size(px(24.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(glyph)
 }
 
 /// `ChannelTile`
@@ -741,7 +748,14 @@ fn facts(s: &AppState, server: &v0::Server) -> Facts {
         .or_else(|| pick(lobby.actions.first().map(|a| &a.channel)))
         // where the server greets new members, before the busiest channel
         // (for the team that was a staff log)
-        .or_else(|| pick(server.system_messages.as_ref().and_then(|m| m.user_joined.as_ref())))
+        .or_else(|| {
+            pick(
+                server
+                    .system_messages
+                    .as_ref()
+                    .and_then(|m| m.user_joined.as_ref()),
+            )
+        })
         .or_else(|| main_channels.first().cloned())
         .filter(|c| readable(s, c) && can(&s.store, c, P::SendMessage));
     let first_voice = voice_rooms
@@ -890,17 +904,13 @@ impl Page {
                             })
                             .child(
                                 // a finished step is a green dot
-                                div()
-                                    .flex_none()
-                                    .w(px(20.))
-                                    .flex()
-                                    .justify_center()
-                                    .child(
-                                        div()
-                                            .size(px(8.))
-                                            .rounded_full()
-                                            .bg(if step.done { tok::success() } else { tok::border_strong() }),
-                                    ),
+                                div().flex_none().w(px(20.)).flex().justify_center().child(
+                                    div().size(px(8.)).rounded_full().bg(if step.done {
+                                        tok::success()
+                                    } else {
+                                        tok::border_strong()
+                                    }),
+                                ),
                             )
                             .child(
                                 div()
@@ -960,12 +970,7 @@ impl Page {
                     key: "lobby-news",
                 };
                 let body = crate::ui::markdown::render(&ctx, &zrzur_markdown::parse(&content));
-                let avatar = crate::ui::avatar::avatar(
-                    face,
-                    36.,
-                    &p,
-                    None,
-                );
+                let avatar = crate::ui::avatar::avatar(face, 36., &p, None);
                 let label = crate::ui::tf("Read in #{0}", &[crate::ui::arg(name_of(s, &channel))]);
                 let (st, sv) = (state.clone(), server.to_owned());
                 Some(
@@ -1039,14 +1044,14 @@ impl Page {
                     let name = name_of(s, room);
                     let faces =
                         hrow().children(people.iter().take(FACES).enumerate().map(|(i, u)| {
-                            div()
-                                .when(i > 0, |d| d.space_start(px(-6.)))
-                                .child(crate::ui::avatar::avatar(
+                            div().when(i > 0, |d| d.space_start(px(-6.))).child(
+                                crate::ui::avatar::avatar(
                                     crate::ui::avatar::user_avatar(s, u, Some(server)),
                                     26.,
                                     &p,
                                     None,
-                                ))
+                                ),
+                            )
                         }));
                     let more =
                         (people.len() > FACES).then(|| small(format!("+{}", people.len() - FACES)));
@@ -1293,7 +1298,10 @@ impl Page {
                     t("Owner").into_owned(),
                     None,
                     true,
-                    vec![(owner.clone(), crate::ui::people::name_in(&s.store, &owner, None))],
+                    vec![(
+                        owner.clone(),
+                        crate::ui::people::name_in(&s.store, &owner, None),
+                    )],
                 ));
                 let members = self.members.clone().unwrap_or_default();
                 for (id, role) in &roles {
@@ -1416,7 +1424,9 @@ fn action_button(id: impl Into<gpui::ElementId>, main: bool) -> gpui::Stateful<g
 
 impl Render for Page {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let Route::Lobby { server } = crate::ui::tabs::route_for(cx.entity_id(), self.state.read(cx)) else {
+        let Route::Lobby { server } =
+            crate::ui::tabs::route_for(cx.entity_id(), self.state.read(cx))
+        else {
             return div().into_any_element();
         };
         let Some(srv) = self.state.read(cx).store.servers.get(&server).cloned() else {
@@ -1464,7 +1474,8 @@ impl Render for Page {
         }
         // no room for two columns: one under the other (the main one was
         // squeezed to a strip in a narrow window)
-        let single = matches!(f.appearance.layout, Some(v0::LobbyLayout::Single)) || crate::ui::screens::width() < 1000.;
+        let single = matches!(f.appearance.layout, Some(v0::LobbyLayout::Single))
+            || crate::ui::screens::width() < 1000.;
         let columns = if single {
             v_flex().w_full().gap(px(16.)).child(main).child(side)
         } else {
@@ -1504,11 +1515,18 @@ impl Render for Page {
         let banner = (!hidden).then(|| {
             // the picture in its own shape, 3 to 1, up to 320 high: a strip of
             // 200 showed only its middle. A height the managers chose wins
-            let frame = div().w_full().overflow_hidden().relative().rounded(px(BANNER_RADIUS)).map(|d| match banner_h {
-                Some(h) => d.h(px(h)),
-                None if banner_url.is_some() => d.max_h(px(320.)).child(div().w_full().aspect_ratio(3.)),
-                None => d.h(px(200.)),
-            });
+            let frame = div()
+                .w_full()
+                .overflow_hidden()
+                .relative()
+                .rounded(px(BANNER_RADIUS))
+                .map(|d| match banner_h {
+                    Some(h) => d.h(px(h)),
+                    None if banner_url.is_some() => {
+                        d.max_h(px(320.)).child(div().w_full().aspect_ratio(3.))
+                    }
+                    None => d.h(px(200.)),
+                });
             match banner_url {
                 Some(url) => frame
                     .child(
@@ -1521,11 +1539,13 @@ impl Render for Page {
                             .object_fit(ObjectFit::Cover),
                     )
                     // a little shade at its foot (`BannerVeil`)
-                    .child(div().absolute().inset_0().rounded(px(BANNER_RADIUS)).bg(gpui::linear_gradient(
-                        180.,
-                        gpui::linear_color_stop(tok::rgba(0, 0, 0, 0.), 0.45),
-                        gpui::linear_color_stop(tok::rgba(0, 0, 0, 0.28), 1.),
-                    ))),
+                    .child(div().absolute().inset_0().rounded(px(BANNER_RADIUS)).bg(
+                        gpui::linear_gradient(
+                            180.,
+                            gpui::linear_color_stop(tok::rgba(0, 0, 0, 0.), 0.45),
+                            gpui::linear_color_stop(tok::rgba(0, 0, 0, 0.28), 1.),
+                        ),
+                    )),
                 None => frame.bg(gpui::linear_gradient(
                     ap.angle.map(|a| a as f32).unwrap_or(135.),
                     gpui::linear_color_stop(accent.opacity(0.55), 0.),
@@ -1550,7 +1570,11 @@ impl Render for Page {
             .size(px(88.))
             .rounded(px(26.))
             .overflow_hidden()
-            .bg(if icon_url.is_some() { tok::bg_page() } else { tok::bg_raised() })
+            .bg(if icon_url.is_some() {
+                tok::bg_page()
+            } else {
+                tok::bg_raised()
+            })
             .border(px(6.))
             .border_color(tok::bg_page())
             .flex()
@@ -1563,10 +1587,9 @@ impl Render for Page {
                         .rounded(px(20.))
                         .object_fit(ObjectFit::Cover),
                 ),
-                None => d
-                    .text_size(px(26.))
-                    .font_weight(FontWeight::BOLD)
-                    .child(crate::ui::dir_text::auto_line(crate::ui::avatar::initials(&srv.name))),
+                None => d.text_size(px(26.)).font_weight(FontWeight::BOLD).child(
+                    crate::ui::dir_text::auto_line(crate::ui::avatar::initials(&srv.name)),
+                ),
             });
         let mut fact_row = hrow()
             .flex_wrap()
@@ -1593,7 +1616,10 @@ impl Render for Page {
                     .gap(px(6.))
                     .text_color(tok::success())
                     .child(dot())
-                    .child(crate::ui::dir_text::says_line(crate::ui::tf("{0} in voice", &[(in_voice as i64).into()]))),
+                    .child(crate::ui::dir_text::says_line(crate::ui::tf(
+                        "{0} in voice",
+                        &[(in_voice as i64).into()],
+                    ))),
             );
         }
         if let Some(level) = srv
@@ -1608,37 +1634,47 @@ impl Render for Page {
                     .gap(px(6.))
                     .text_color(tok::warning())
                     .child(kit::icon("sparkle", 16., tok::warning()))
-                    .child(crate::ui::dir_text::says_line(crate::ui::tf("Wings level {0}", &[(level as i64).into()]))),
+                    .child(crate::ui::dir_text::says_line(crate::ui::tf(
+                        "Wings level {0}",
+                        &[(level as i64).into()],
+                    ))),
             );
         }
-        let identity = hrow().flex_1().flex_basis(px(320.)).min_w_0().items_center().gap(px(10.)).child(icon).child(
-            v_flex()
-                .flex_1()
-                .min_w_0()
-                .gap(px(6.))
-                // beside the icon's lower half, under the banner's edge
-                .when(!hidden, |d| d.pt(px(40.)))
-                .child(
-                    kit::auto_dir(&srv.name)
-                        .text_size(px(24.))
-                        .line_height(px(32.))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(tok::fg_primary())
-                        .truncate(),
-                )
-                .children(
-                    f.lobby
-                        .tagline
-                        .clone()
-                        .filter(|l| !l.trim().is_empty())
-                        .map(|l| {
-                            kit::auto_dir(&l)
-                                .text_size(px(15.))
-                                .text_color(tok::fg_secondary())
-                        }),
-                )
-                .child(fact_row),
-        );
+        let identity = hrow()
+            .flex_1()
+            .flex_basis(px(320.))
+            .min_w_0()
+            .items_center()
+            .gap(px(10.))
+            .child(icon)
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(px(6.))
+                    // beside the icon's lower half, under the banner's edge
+                    .when(!hidden, |d| d.pt(px(40.)))
+                    .child(
+                        kit::auto_dir(&srv.name)
+                            .text_size(px(24.))
+                            .line_height(px(32.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(tok::fg_primary())
+                            .truncate(),
+                    )
+                    .children(
+                        f.lobby
+                            .tagline
+                            .clone()
+                            .filter(|l| !l.trim().is_empty())
+                            .map(|l| {
+                                kit::auto_dir(&l)
+                                    .text_size(px(15.))
+                                    .text_color(tok::fg_secondary())
+                            }),
+                    )
+                    .child(fact_row),
+            );
 
         // the buttons
         let mut actions = hrow().flex_wrap().gap(px(8.));
@@ -1789,16 +1825,21 @@ impl Render for Page {
                     .min_h_0()
                     .overflow_y_scroll()
                     .child(
-                        v_flex().w_full().items_center().px(px(32.)).pb(px(48.)).child(
-                            v_flex()
-                                .w_full()
-                                .max_w(px(1120.))
-                                .gap(px(18.))
-                                .child(hero)
-                                .children(greeting)
-                                .child(columns)
-                                .children(hint),
-                        ),
+                        v_flex()
+                            .w_full()
+                            .items_center()
+                            .px(px(32.))
+                            .pb(px(48.))
+                            .child(
+                                v_flex()
+                                    .w_full()
+                                    .max_w(px(1120.))
+                                    .gap(px(18.))
+                                    .child(hero)
+                                    .children(greeting)
+                                    .child(columns)
+                                    .children(hint),
+                            ),
                     ),
             )
             .into_any_element()

@@ -27,16 +27,21 @@ async fn join(url: &str, token: &str) -> anyhow::Result<(Room, NativeAudioSource
     let (room, mut events) = Room::connect(url, token, options).await?;
     tokio::spawn(async move { while events.recv().await.is_some() {} });
     let source = NativeAudioSource::new(AudioSourceOptions::default(), 48_000, 1, 100);
-    let mic = LocalAudioTrack::create_audio_track("microphone", RtcAudioSource::Native(source.clone()));
+    let mic =
+        LocalAudioTrack::create_audio_track("microphone", RtcAudioSource::Native(source.clone()));
     // as the app publishes a microphone (call.rs `publish_options`)
     let publish = TrackPublishOptions {
         source: TrackSource::Microphone,
         dtx: false,
         red: true,
-        audio_encoding: Some(AudioEncoding { max_bitrate: 64_000 }),
+        audio_encoding: Some(AudioEncoding {
+            max_bitrate: 64_000,
+        }),
         ..Default::default()
     };
-    room.local_participant().publish_track(LocalTrack::Audio(mic), publish).await?;
+    room.local_participant()
+        .publish_track(LocalTrack::Audio(mic), publish)
+        .await?;
     Ok((room, source))
 }
 
@@ -54,7 +59,14 @@ async fn speak(room: Room, source: NativeAudioSource, n: usize, secs: u64) -> an
                 ((t * pitch * std::f32::consts::TAU).sin() * syllable * 8_000.) as i16
             })
             .collect();
-        source.capture_frame(&AudioFrame { data: data.into(), sample_rate: 48_000, num_channels: 1, samples_per_channel: FRAME as u32 }).await?;
+        source
+            .capture_frame(&AudioFrame {
+                data: data.into(),
+                sample_rate: 48_000,
+                num_channels: 1,
+                samples_per_channel: FRAME as u32,
+            })
+            .await?;
     }
     room.close().await?;
     Ok(())
@@ -65,8 +77,14 @@ async fn speak(room: Room, source: NativeAudioSource, n: usize, secs: u64) -> an
 fn processor() -> f64 {
     use windows::Win32::Foundation::FILETIME;
     use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
-    let (mut a, mut b, mut kernel, mut user) = (FILETIME::default(), FILETIME::default(), FILETIME::default(), FILETIME::default());
-    let secs = |t: FILETIME| ((t.dwHighDateTime as u64) << 32 | t.dwLowDateTime as u64) as f64 / 1e7;
+    let (mut a, mut b, mut kernel, mut user) = (
+        FILETIME::default(),
+        FILETIME::default(),
+        FILETIME::default(),
+        FILETIME::default(),
+    );
+    let secs =
+        |t: FILETIME| ((t.dwHighDateTime as u64) << 32 | t.dwLowDateTime as u64) as f64 / 1e7;
     // SAFETY: four local out values, this process's own handle
     unsafe {
         let _ = GetProcessTimes(GetCurrentProcess(), &mut a, &mut b, &mut kernel, &mut user);
@@ -98,9 +116,15 @@ async fn received(room: &Room) -> (usize, u64, u64, u64) {
 async fn main() -> anyhow::Result<()> {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let [role, url, file, secs] = &args[..] else { anyhow::bail!("speakers|listener <ws url> <tokens file> <seconds>") };
+    let [role, url, file, secs] = &args[..] else {
+        anyhow::bail!("speakers|listener <ws url> <tokens file> <seconds>")
+    };
     let secs: u64 = secs.parse()?;
-    let tokens: Vec<String> = std::fs::read_to_string(file)?.lines().map(str::to_owned).filter(|l| !l.is_empty()).collect();
+    let tokens: Vec<String> = std::fs::read_to_string(file)?
+        .lines()
+        .map(str::to_owned)
+        .filter(|l| !l.is_empty())
+        .collect();
     if role == "speakers" {
         // eight at a time: a hundred at once choke this program, not the server
         let mut inside = Vec::new();
@@ -123,7 +147,11 @@ async fn main() -> anyhow::Result<()> {
         println!("speakers inside: {} of {}", inside.len(), tokens.len());
         // the script starts the listener once everybody is there
         std::fs::write(format!("{file}.ready"), inside.len().to_string())?;
-        let talking: Vec<_> = inside.into_iter().enumerate().map(|(n, (room, source))| tokio::spawn(speak(room, source, n, secs))).collect();
+        let talking: Vec<_> = inside
+            .into_iter()
+            .enumerate()
+            .map(|(n, (room, source))| tokio::spawn(speak(room, source, n, secs)))
+            .collect();
         for one in talking {
             if let Err(e) = one.await? {
                 println!("a speaker stopped: {e:#}");
@@ -134,17 +162,42 @@ async fn main() -> anyhow::Result<()> {
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     tokio::spawn(async move { while rx.recv().await.is_some() {} });
     let began = std::time::Instant::now();
-    let call = Call::connect("room".into(), "listener".into(), url, &tokens[0], Shared::new(), None, HashMap::new(), Default::default(), tx, None).await?;
+    let call = Call::connect(
+        "room".into(),
+        "listener".into(),
+        url,
+        &tokens[0],
+        Shared::new(),
+        None,
+        HashMap::new(),
+        Default::default(),
+        tx,
+        None,
+    )
+    .await?;
     println!("joined in {} ms", began.elapsed().as_millis());
     // everyone's sound arrives first
     tokio::time::sleep(Duration::from_secs(5)).await;
-    let (cpu, at, first) = (processor(), std::time::Instant::now(), received(&call.room()).await);
+    let (cpu, at, first) = (
+        processor(),
+        std::time::Instant::now(),
+        received(&call.room()).await,
+    );
     tokio::time::sleep(Duration::from_secs(secs)).await;
     let (took, now) = (at.elapsed().as_secs_f64(), received(&call.room()).await);
     println!("people heard: {}", now.0);
-    println!("processor: {:.1} % of one core", (processor() - cpu) / took * 100.);
-    println!("download: {:.0} kbit/s", (now.1 - first.1) as f64 * 8. / took / 1000.);
-    println!("sound made up because none came: {:.2} %", (now.2 - first.2) as f64 * 100. / (now.3 - first.3).max(1) as f64);
+    println!(
+        "processor: {:.1} % of one core",
+        (processor() - cpu) / took * 100.
+    );
+    println!(
+        "download: {:.0} kbit/s",
+        (now.1 - first.1) as f64 * 8. / took / 1000.
+    );
+    println!(
+        "sound made up because none came: {:.2} %",
+        (now.2 - first.2) as f64 * 100. / (now.3 - first.3).max(1) as f64
+    );
     call.leave().await;
     Ok(())
 }

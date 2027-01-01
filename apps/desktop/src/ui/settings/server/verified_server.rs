@@ -7,7 +7,10 @@
 
 use std::rc::Rc;
 
-use gpui::{App, Context, Entity, IntoElement, ParentElement, Render, StatefulInteractiveElement, Styled, Window, div, px};
+use gpui::{
+    App, Context, Entity, IntoElement, ParentElement, Render, StatefulInteractiveElement, Styled,
+    Window, div, px,
+};
 use gpui_component::v_flex;
 use serde_json::Value;
 use zrzur_i18n::t;
@@ -24,7 +27,12 @@ const CLOSED: [&str; 3] = ["Withdrawn", "Refused", "Ended"];
 
 /// `showsVerifiedServer`: the owner, while applications are open.
 pub fn shows(state: &AppState, server: &str) -> bool {
-    let open = state.config.as_ref().is_some_and(|c| c.features.get("badge_applications").and_then(Value::as_bool) == Some(true));
+    let open = state.config.as_ref().is_some_and(|c| {
+        c.features
+            .get("badge_applications")
+            .and_then(Value::as_bool)
+            == Some(true)
+    });
     open && is_owner(state, server)
 }
 
@@ -37,26 +45,46 @@ pub struct VerifiedServer {
 
 impl VerifiedServer {
     pub fn new(state: Entity<AppState>, server: String, cx: &mut Context<Self>) -> Self {
-        let mut this = Self { state, server, eligibility: Load::Loading, applications: None };
+        let mut this = Self {
+            state,
+            server,
+            eligibility: Load::Loading,
+            applications: None,
+        };
         this.changed(cx);
         this
     }
 
     fn changed(&mut self, cx: &mut Context<Self>) {
         let target = self.server.clone();
-        kit::load(&self.state, cx, move |api| async move { api.badge_eligibility("verified_server", &target, false).await }, |this: &mut Self, l| this.eligibility = l);
+        kit::load(
+            &self.state,
+            cx,
+            move |api| async move {
+                api.badge_eligibility("verified_server", &target, false)
+                    .await
+            },
+            |this: &mut Self, l| this.eligibility = l,
+        );
         let server = self.server.clone();
-        kit::load(&self.state, cx, |api| async move { api.my_badge_applications().await }, move |this: &mut Self, l| {
-            this.applications = Some(
-                l.value()
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .filter(|a| a["program"] == "verified_server" && a["target_id"] == server.as_str())
-                    .cloned()
-                    .collect(),
-            );
-        });
+        kit::load(
+            &self.state,
+            cx,
+            |api| async move { api.my_badge_applications().await },
+            move |this: &mut Self, l| {
+                this.applications = Some(
+                    l.value()
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .filter(|a| {
+                            a["program"] == "verified_server" && a["target_id"] == server.as_str()
+                        })
+                        .cloned()
+                        .collect(),
+                );
+            },
+        );
     }
 
     fn on_change(&self, cx: &mut Context<Self>) -> programs::Changed {
@@ -73,24 +101,60 @@ impl Render for VerifiedServer {
         if !shows(self.state.read(cx), &self.server) {
             return div().into_any_element();
         }
-        let earn = crate::ui::pages::badge_data::TEXTS.iter().find(|x| x.0 == "server_verified").map(|x| t(x.3).into_owned()).unwrap_or_default();
+        let earn = crate::ui::pages::badge_data::TEXTS
+            .iter()
+            .find(|x| x.0 == "server_verified")
+            .map(|x| t(x.3).into_owned())
+            .unwrap_or_default();
         // what it takes: inside the checklist box under its title, no
         // separate box and no mark beside it (Maher 2026-12-15: one level)
         let mut body = v_flex().w_full().gap(px(16.));
         let apps = self.applications.clone();
-        let can_apply = apps.as_ref().is_some_and(|apps| !apps.iter().any(|a| !CLOSED.contains(&kit::s(a, "status"))));
+        let can_apply = apps
+            .as_ref()
+            .is_some_and(|apps| !apps.iter().any(|a| !CLOSED.contains(&kit::s(a, "status"))));
         let mut apply = can_apply.then(|| {
-            let (st, server, changed) = (self.state.clone(), self.server.clone(), self.on_change(cx));
-            parts::button(&p, "apply-verified-server", t("Check and apply"), Variant::Tonal)
-                .on_click(move |_, window, cx| {
-                    programs::open_program_dialog(&st, "verified_server", None, Some(server.clone()), changed.clone(), window, cx);
-                })
-                .into_any_element()
+            let (st, server, changed) =
+                (self.state.clone(), self.server.clone(), self.on_change(cx));
+            parts::button(
+                &p,
+                "apply-verified-server",
+                t("Check and apply"),
+                Variant::Tonal,
+            )
+            .on_click(move |_, window, cx| {
+                programs::open_program_dialog(
+                    &st,
+                    "verified_server",
+                    None,
+                    Some(server.clone()),
+                    changed.clone(),
+                    window,
+                    cx,
+                );
+            })
+            .into_any_element()
         });
         if let Some(e) = self.eligibility.value() {
-            body = body.child(programs::checklist_box_with(&p, t("What the server measured").into_owned(), Some(earn.clone()), "verified_server", e, apply.take()));
+            body = body.child(programs::checklist_box_with(
+                &p,
+                t("What the server measured").into_owned(),
+                Some(earn.clone()),
+                "verified_server",
+                e,
+                apply.take(),
+            ));
         } else {
-            body = body.child(start(div().w_full().text_size(px(13.)).line_height(px(20.)).text_color(p.fg_secondary)).child(crate::ui::dir_text::says(earn.clone())));
+            body = body.child(
+                start(
+                    div()
+                        .w_full()
+                        .text_size(px(13.))
+                        .line_height(px(20.))
+                        .text_color(p.fg_secondary),
+                )
+                .child(crate::ui::dir_text::says(earn.clone())),
+            );
         }
         if let Some(button) = apply {
             body = body.child(hrow().child(button));
@@ -98,7 +162,13 @@ impl Render for VerifiedServer {
         if let Some(apps) = apps {
             if !apps.is_empty() {
                 let changed = self.on_change(cx);
-                body = body.child(programs::applications_section(&p, &self.state, &apps, changed, cx));
+                body = body.child(programs::applications_section(
+                    &p,
+                    &self.state,
+                    &apps,
+                    changed,
+                    cx,
+                ));
             }
         }
         anchor(

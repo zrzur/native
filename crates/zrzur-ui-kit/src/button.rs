@@ -192,7 +192,8 @@ pub struct Look {
 /// friends page's "Add friend"): bold lines in the on-accent colour so it
 /// reads as clearly as the label beside it.
 pub fn on_fill_icon(name: &str, size: f32, color: Hsla) -> AnyElement {
-    super::icon::styled_icon(name, size, color, super::icon::IconStyle::Filled, color).into_any_element()
+    super::icon::styled_icon(name, size, color, super::icon::IconStyle::Filled, color)
+        .into_any_element()
 }
 
 /// (lane kit, review item 4) The Filled button's look and behaviour for a
@@ -202,7 +203,13 @@ pub fn on_fill_icon(name: &str, size: f32, color: Hsla) -> AnyElement {
 pub fn filled_look(e: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> {
     use gpui::{InteractiveElement as _, StatefulInteractiveElement as _, Styled as _};
     let t = crate::tok::current();
-    let (fill, hover, pressed, fg, ring) = (t.accent_fill, t.accent_hover, t.accent_pressed, t.on_accent, t.focus);
+    let (fill, hover, pressed, fg, ring) = (
+        t.accent_fill,
+        t.accent_hover,
+        t.accent_pressed,
+        t.on_accent,
+        t.focus,
+    );
     let sh = lift(ButtonVariant::Filled, None, &t);
     let sh_focus = lift_focused(&sh, ring);
     e.bg(fill)
@@ -225,7 +232,9 @@ pub const NEUTRAL_EDGE: bool = false;
 /// the buttons as they were (`ZRZUR_NO_EDGE=1`)
 pub fn neutral_on() -> bool {
     static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    NEUTRAL_EDGE && !*OFF.get_or_init(|| cfg!(debug_assertions) && std::env::var_os("ZRZUR_NO_EDGE").is_some())
+    NEUTRAL_EDGE
+        && !*OFF
+            .get_or_init(|| cfg!(debug_assertions) && std::env::var_os("ZRZUR_NO_EDGE").is_some())
 }
 
 /// (trial, see [`NEUTRAL_EDGE`]) The accent button's edge for a neutral
@@ -248,15 +257,27 @@ pub fn neutral_edge(tone: Option<Hsla>, t: &crate::theme::Tokens) -> Vec<gpui::B
     let ink = tone.unwrap_or(t.fg_primary);
     let (light, shade) = if t.dark {
         // a tint is darker than the white ink: a little more of it
-        (ink.opacity(if tone.is_some() { 0.26 } else { 0.20 }), t.bg_app.opacity(0.45))
+        (
+            ink.opacity(if tone.is_some() { 0.26 } else { 0.20 }),
+            t.bg_app.opacity(0.45),
+        )
     } else {
         (t.bg_chat.opacity(0.6), ink.opacity(0.08))
     };
     // the light along the top, how it falls into the fill, the shade along
     // the bottom, and the little depth under it
     let fall = light.opacity(if t.dark { 0.45 } else { 0.8 });
-    let under = if t.dark { gpui::black().opacity(0.45) } else { t.fg_primary.opacity(0.10) };
-    vec![edge(light, 1., 0., true), edge(fall, 6., 10., true), edge(shade, -1., 0., true), edge(under, 3., 8., false)]
+    let under = if t.dark {
+        gpui::black().opacity(0.45)
+    } else {
+        t.fg_primary.opacity(0.10)
+    };
+    vec![
+        edge(light, 1., 0., true),
+        edge(fall, 6., 10., true),
+        edge(shade, -1., 0., true),
+        edge(under, 3., 8., false),
+    ]
 }
 
 /// (lane buttons) The web's primary-action touch (Flow.tsx `.z-auth-button`:
@@ -266,7 +287,11 @@ pub fn neutral_edge(tone: Option<Hsla>, t: &crate::theme::Tokens) -> Vec<gpui::B
 /// glow under it. Surface fills (tonal, elevated) keep only a faint top
 /// light (`inset 0 1px 0 rgb(255 255 255 / .05)`, the web's raised
 /// surfaces); clear variants nothing. GPUI's blur radius is half the CSS blur.
-pub fn lift(variant: ButtonVariant, fill: Option<Hsla>, t: &crate::theme::Tokens) -> Vec<gpui::BoxShadow> {
+pub fn lift(
+    variant: ButtonVariant,
+    fill: Option<Hsla>,
+    t: &crate::theme::Tokens,
+) -> Vec<gpui::BoxShadow> {
     let light = |a: f32| gpui::BoxShadow {
         color: gpui::white().opacity(a),
         offset: gpui::point(px(0.), px(1.)),
@@ -285,7 +310,9 @@ pub fn lift(variant: ButtonVariant, fill: Option<Hsla>, t: &crate::theme::Tokens
         (_, Some(c)) if c.a > 0.5 => vec![light(0.18), glow(c)],
         (ButtonVariant::Filled, _) => vec![light(0.18), glow(t.accent)],
         (ButtonVariant::Error, _) => vec![light(0.18), glow(t.danger_strong)],
-        (ButtonVariant::Tonal | ButtonVariant::Elevated, _) if neutral_on() => neutral_edge(None, t),
+        (ButtonVariant::Tonal | ButtonVariant::Elevated, _) if neutral_on() => {
+            neutral_edge(None, t)
+        }
         // flat: a plain surface and its line, as the fields beside it
         (ButtonVariant::Tonal, _) => vec![],
         (ButtonVariant::Elevated, _) => vec![light(0.05)],
@@ -445,7 +472,11 @@ impl RenderOnce for Button {
         // the colour: its icons get the bold line, like the label's weight
         let on_fill = variant == ButtonVariant::Filled;
         let icon = |name: &'static str, size: f32, color: Hsla| -> AnyElement {
-            if on_fill { on_fill_icon(name, size, color) } else { icon(name, size, color) }
+            if on_fill {
+                on_fill_icon(name, size, color)
+            } else {
+                icon(name, size, color)
+            }
         };
         let icon_el = |(name, size): (&'static str, f32)| {
             let g = group.clone();
@@ -528,7 +559,9 @@ impl RenderOnce for Button {
             .when(enabled, |d| {
                 d.cursor_pointer()
                     .active(move |s| s.bg(pressed))
-                    .tab_index(0).on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default()).focus_visible(move |s| s.shadow(lift_focus))
+                    .tab_index(0)
+                    .on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
+                    .focus_visible(move |s| s.shadow(lift_focus))
             })
             .when_some(on_click.filter(|_| enabled), |d, f| {
                 d.on_click(move |e, w, cx| f(e, w, cx))
@@ -536,7 +569,8 @@ impl RenderOnce for Button {
             // (lane fixJ) a press sinks the button a pixel; it springs back
             .when(enabled, |d| {
                 let pose = super::alive::now(&alive_id, super::alive::Feel::soft(), window, cx);
-                d.top(px(pose.press.max(-0.4))).child(super::alive::sensor(alive_id.clone()))
+                d.top(px(pose.press.max(-0.4)))
+                    .child(super::alive::sensor(alive_id.clone()))
             })
             .when(content_hidden, |d| {
                 d.child(spinner(

@@ -46,15 +46,29 @@ fn options() -> &'static usvg::Options<'static> {
                 id: fontdb::ID::dummy(),
                 source: fontdb::Source::Binary(Arc::new(file.data)),
                 index: 0,
-                families: vec![(file.font.family.name().to_owned(), fontdb::Language::English_UnitedStates)],
+                families: vec![(
+                    file.font.family.name().to_owned(),
+                    fontdb::Language::English_UnitedStates,
+                )],
                 post_script_name: file.postscript_name(),
-                style: if file.font.italic { fontdb::Style::Italic } else { fontdb::Style::Normal },
-                weight: if file.font.bold { fontdb::Weight::BOLD } else { fontdb::Weight::NORMAL },
+                style: if file.font.italic {
+                    fontdb::Style::Italic
+                } else {
+                    fontdb::Style::Normal
+                },
+                weight: if file.font.bold {
+                    fontdb::Weight::BOLD
+                } else {
+                    fontdb::Weight::NORMAL
+                },
                 stretch: fontdb::Stretch::Normal,
                 monospaced: false,
             });
         }
-        let mut options = usvg::Options { fontdb: Arc::new(db), ..usvg::Options::default() };
+        let mut options = usvg::Options {
+            fontdb: Arc::new(db),
+            ..usvg::Options::default()
+        };
         // a formula never opens a file
         options.image_href_resolver.resolve_string = Box::new(|_, _| None);
         options
@@ -80,7 +94,11 @@ pub fn formula(tex: &str, display: bool, color: Hsla, em: f32) -> Option<Arc<For
     if let Some(hit) = CACHE.with(|c| c.borrow().get(&key).cloned()) {
         return hit;
     }
-    let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| lay_out(tex, display, &css, em))).ok().flatten();
+    let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        lay_out(tex, display, &css, em)
+    }))
+    .ok()
+    .flatten();
     CACHE.with(|c| {
         let mut c = c.borrow_mut();
         if c.len() >= MAX_CACHED {
@@ -92,8 +110,13 @@ pub fn formula(tex: &str, display: bool, color: Hsla, em: f32) -> Option<Arc<For
 }
 
 fn lay_out(tex: &str, display: bool, css: &str, em: f32) -> Option<Arc<Formula>> {
-    let settings = katex::Settings::builder().display_mode(display).max_size(MAX_EMS).build();
-    let layout = CONTEXT.with(|ctx| katex_native::layout_with(ctx, tex, &settings)).ok()?;
+    let settings = katex::Settings::builder()
+        .display_mode(display)
+        .max_size(MAX_EMS)
+        .build();
+    let layout = CONTEXT
+        .with(|ctx| katex_native::layout_with(ctx, tex, &settings))
+        .ok()?;
     let source = katex_native::svg::to_svg(&layout, em as f64, css);
     let tree = usvg::Tree::from_str(&source, options()).ok()?;
     let (width, height) = (tree.size().width(), tree.size().height());
@@ -103,7 +126,11 @@ fn lay_out(tex: &str, display: bool, css: &str, em: f32) -> Option<Arc<Formula>>
     // the text runs become paths here: the app's own SVG drawing has no
     // KaTeX fonts
     let svg = tree.to_string(&usvg::WriteOptions::default());
-    Some(Arc::new(Formula { image: Arc::new(Image::from_bytes(ImageFormat::Svg, svg.into_bytes())), width, height }))
+    Some(Arc::new(Formula {
+        image: Arc::new(Image::from_bytes(ImageFormat::Svg, svg.into_bytes())),
+        width,
+        height,
+    }))
 }
 
 #[cfg(test)]
@@ -128,11 +155,19 @@ mod tests {
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><image width="4" height="4" href="{}"/></svg>"#,
             picture.display()
         );
-        let seen = |options: &usvg::Options| usvg::Tree::from_data(svg.as_bytes(), options).unwrap().root().children().len();
+        let seen = |options: &usvg::Options| {
+            usvg::Tree::from_data(svg.as_bytes(), options)
+                .unwrap()
+                .root()
+                .children()
+                .len()
+        };
         // the library alone opens it: the test means something
         assert_eq!(seen(&usvg::Options::default()), 1);
         assert_eq!(seen(options()), 0);
-        let app = gpui::SvgRenderer::new(Arc::new(())).render_single_frame(svg.as_bytes(), 1.).unwrap();
+        let app = gpui::SvgRenderer::new(Arc::new(()))
+            .render_single_frame(svg.as_bytes(), 1.)
+            .unwrap();
         assert!(app.as_bytes(0).unwrap().iter().all(|b| *b == 0));
         std::fs::remove_file(picture).unwrap();
     }
@@ -141,6 +176,9 @@ mod tests {
     fn bad_or_huge_input_stays_text() {
         assert!(formula(r"\frac{a}{", false, gpui::white(), 19.).is_none());
         assert!(formula(&"x".repeat(MAX_TEX + 1), false, gpui::white(), 19.).is_none());
-        assert!(formula(r"\rule{100em}{1em}", false, gpui::white(), 19.).is_none_or(|f| f.width <= MAX_PX));
+        assert!(
+            formula(r"\rule{100em}{1em}", false, gpui::white(), 19.)
+                .is_none_or(|f| f.width <= MAX_PX)
+        );
     }
 }

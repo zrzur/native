@@ -2,4 +2,3 @@
 //! in `ui/modals/frame.rs` (sizes sm 380 · md 440 · lg 520 · xl 680, the
 //! scrim, the dialog sheet at `--z-shape-dialog`, title, body, actions,
 //! open / close); the kit re-exports it so screens use one name.
-

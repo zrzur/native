@@ -4,8 +4,9 @@
 //! box has its own save bar and says "Saved" when it is done.
 
 use gpui::{
-    App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder, px,
+    App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
+    prelude::FluentBuilder, px,
 };
 use gpui_component::checkbox::Checkbox;
 use gpui_component::input::{InputEvent, InputState};
@@ -18,7 +19,15 @@ use crate::state::AppState;
 use crate::ui::{api_call, colors, is_rtl, tf};
 
 /// `PROFILE_SECTIONS`, in their default order
-pub const PROFILE_SECTIONS: [&str; 7] = ["about", "links", "creations", "wearing", "member_since", "connections", "games"];
+pub const PROFILE_SECTIONS: [&str; 7] = [
+    "about",
+    "links",
+    "creations",
+    "wearing",
+    "member_since",
+    "connections",
+    "games",
+];
 /// `CREATOR_SECTIONS`: only a creator is offered these
 const CREATOR_SECTIONS: [&str; 2] = ["creations", "wearing"];
 /// `MAX_LINKS`
@@ -62,8 +71,16 @@ pub fn section_rows(shown: Option<&[String]>, hidden: &[String]) -> Vec<(String,
 
 /// `rowsToProfile`: (sections, hidden_sections); a hidden id with no row stays hidden
 pub fn rows_to_profile(rows: &[(String, bool)], hidden: &[String]) -> (Vec<String>, Vec<String>) {
-    let sections = rows.iter().filter(|(_, s)| *s).map(|(id, _)| id.clone()).collect();
-    let mut hidden_out: Vec<String> = rows.iter().filter(|(_, s)| !*s).map(|(id, _)| id.clone()).collect();
+    let sections = rows
+        .iter()
+        .filter(|(_, s)| *s)
+        .map(|(id, _)| id.clone())
+        .collect();
+    let mut hidden_out: Vec<String> = rows
+        .iter()
+        .filter(|(_, s)| !*s)
+        .map(|(id, _)| id.clone())
+        .collect();
     hidden_out.extend(hidden.iter().filter(|id| !known(id)).cloned());
     (sections, hidden_out)
 }
@@ -83,15 +100,24 @@ pub fn link_problem(link: &str) -> Option<LinkProblem> {
     if !value.to_ascii_lowercase().starts_with("https://") {
         return Some(LinkProblem::Https);
     }
-    let Ok(url) = url::Url::parse(value) else { return Some(LinkProblem::Address) };
+    let Ok(url) = url::Url::parse(value) else {
+        return Some(LinkProblem::Address);
+    };
     let host = url.host_str().unwrap_or_default();
     let named = host.contains('.') && !host.chars().all(|c| c.is_ascii_digit() || c == '.');
-    if named && !value.chars().any(char::is_whitespace) { None } else { Some(LinkProblem::Address) }
+    if named && !value.chars().any(char::is_whitespace) {
+        None
+    } else {
+        Some(LinkProblem::Address)
+    }
 }
 
 /// `siteAddress`: the host alone
 fn site_address(link: &str) -> String {
-    url::Url::parse(link).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or_else(|| link.to_owned())
+    url::Url::parse(link)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_owned))
+        .unwrap_or_else(|| link.to_owned())
 }
 
 /// A section row being moved by hand (`createSortList`)
@@ -113,8 +139,18 @@ impl Render for DraggedSection {
             .rounded(px(crate::ui::kit::shape::field()))
             .bg(p.bg_input)
             .shadow(parts::card_lift())
-            .child(crate::ui::menus::icons::icon("dots-six-vertical", 16., parts::icon_muted()))
-            .child(text(self.label.clone(), 14., 18., FontWeight::NORMAL, p.fg_primary))
+            .child(crate::ui::menus::icons::icon(
+                "dots-six-vertical",
+                16.,
+                parts::icon_muted(),
+            ))
+            .child(text(
+                self.label.clone(),
+                14.,
+                18.,
+                FontWeight::NORMAL,
+                p.fg_primary,
+            ))
     }
 }
 
@@ -164,13 +200,20 @@ impl ProfileExtras {
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {
-        let Some(me) = self.state.read(cx).store.me.clone() else { return };
-        api_call(&self.state, cx, move |api| async move { api.profile(&me).await }, |this: &mut Self, r, cx| {
-            if let Ok(profile) = r {
-                this.apply(&profile);
-                cx.notify();
-            }
-        });
+        let Some(me) = self.state.read(cx).store.me.clone() else {
+            return;
+        };
+        api_call(
+            &self.state,
+            cx,
+            move |api| async move { api.profile(&me).await },
+            |this: &mut Self, r, cx| {
+                if let Ok(profile) = r {
+                    this.apply(&profile);
+                    cx.notify();
+                }
+            },
+        );
     }
 
     fn apply(&mut self, profile: &v0::UserProfile) {
@@ -190,12 +233,21 @@ impl ProfileExtras {
     }
 
     fn listed(&self) -> Vec<(String, bool)> {
-        self.rows.iter().filter(|(id, _)| self.offered(id)).cloned().collect()
+        self.rows
+            .iter()
+            .filter(|(id, _)| self.offered(id))
+            .cloned()
+            .collect()
     }
 
     /// A new order of the listed rows; the rows not offered keep their place last
     fn change(&mut self, next: Vec<(String, bool)>, cx: &mut Context<Self>) {
-        let rest: Vec<(String, bool)> = self.rows.iter().filter(|(id, _)| !self.offered(id)).cloned().collect();
+        let rest: Vec<(String, bool)> = self
+            .rows
+            .iter()
+            .filter(|(id, _)| !self.offered(id))
+            .cloned()
+            .collect();
         self.rows = next.into_iter().chain(rest).collect();
         self.sections.dirty = true;
         cx.notify();
@@ -203,8 +255,14 @@ impl ProfileExtras {
 
     fn move_row(&mut self, index: usize, up: bool, cx: &mut Context<Self>) {
         let mut list = self.listed();
-        let target = if up { index.checked_sub(1) } else { Some(index + 1) };
-        let Some(target) = target.filter(|t| *t < list.len()) else { return };
+        let target = if up {
+            index.checked_sub(1)
+        } else {
+            Some(index + 1)
+        };
+        let Some(target) = target.filter(|t| *t < list.len()) else {
+            return;
+        };
         let row = list.remove(index);
         list.insert(target, row);
         self.change(list, cx);
@@ -226,28 +284,36 @@ impl ProfileExtras {
             return;
         }
         let (sections, hidden) = rows_to_profile(&self.rows, &self.hidden);
-        let body = serde_json::json!({ "profile": { "sections": sections, "hidden_sections": hidden } });
-        let Ok(data) = serde_json::from_value::<v0::DataEditUser>(body) else { return };
+        let body =
+            serde_json::json!({ "profile": { "sections": sections, "hidden_sections": hidden } });
+        let Ok(data) = serde_json::from_value::<v0::DataEditUser>(body) else {
+            return;
+        };
         self.sections.saving = true;
         self.sections.error = None;
         cx.notify();
-        api_call(&self.state, cx, move |api| async move { api.edit_me(&data).await }, move |this: &mut Self, r, cx| {
-            this.sections.saving = false;
-            match r {
-                Ok(user) => {
-                    this.sections.dirty = false;
-                    this.saved_rows = this.rows.clone();
-                    this.hidden = hidden.clone();
-                    this.state.update(cx, |s, cx| {
-                        s.store.upsert_user(user);
-                        cx.notify();
-                    });
-                    saved(cx);
+        api_call(
+            &self.state,
+            cx,
+            move |api| async move { api.edit_me(&data).await },
+            move |this: &mut Self, r, cx| {
+                this.sections.saving = false;
+                match r {
+                    Ok(user) => {
+                        this.sections.dirty = false;
+                        this.saved_rows = this.rows.clone();
+                        this.hidden = hidden.clone();
+                        this.state.update(cx, |s, cx| {
+                            s.store.upsert_user(user);
+                            cx.notify();
+                        });
+                        saved(cx);
+                    }
+                    Err(e) => this.sections.error = Some(e),
                 }
-                Err(e) => this.sections.error = Some(e),
-            }
-            cx.notify();
-        });
+                cx.notify();
+            },
+        );
     }
 
     fn reset_sections(&mut self, cx: &mut Context<Self>) {
@@ -257,7 +323,10 @@ impl ProfileExtras {
     }
 
     fn link_values(&self, cx: &App) -> Vec<String> {
-        self.links.iter().map(|(i, _)| i.read(cx).value().to_string()).collect()
+        self.links
+            .iter()
+            .map(|(i, _)| i.read(cx).value().to_string())
+            .collect()
     }
 
     fn set_links(&mut self, values: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
@@ -284,28 +353,39 @@ impl ProfileExtras {
             cx.notify();
             return;
         }
-        let links: Vec<String> = values.iter().map(|l| l.trim().to_owned()).filter(|l| !l.is_empty()).collect();
+        let links: Vec<String> = values
+            .iter()
+            .map(|l| l.trim().to_owned())
+            .filter(|l| !l.is_empty())
+            .collect();
         let body = serde_json::json!({ "profile": { "links": links } });
-        let Ok(data) = serde_json::from_value::<v0::DataEditUser>(body) else { return };
+        let Ok(data) = serde_json::from_value::<v0::DataEditUser>(body) else {
+            return;
+        };
         self.link_box.saving = true;
         self.link_box.error = None;
         cx.notify();
-        api_call(&self.state, cx, move |api| async move { api.edit_me(&data).await }, move |this: &mut Self, r, cx| {
-            this.link_box.saving = false;
-            match r {
-                Ok(user) => {
-                    this.link_box.dirty = false;
-                    this.saved_links = values.clone();
-                    this.state.update(cx, |s, cx| {
-                        s.store.upsert_user(user);
-                        cx.notify();
-                    });
-                    saved(cx);
+        api_call(
+            &self.state,
+            cx,
+            move |api| async move { api.edit_me(&data).await },
+            move |this: &mut Self, r, cx| {
+                this.link_box.saving = false;
+                match r {
+                    Ok(user) => {
+                        this.link_box.dirty = false;
+                        this.saved_links = values.clone();
+                        this.state.update(cx, |s, cx| {
+                            s.store.upsert_user(user);
+                            cx.notify();
+                        });
+                        saved(cx);
+                    }
+                    Err(e) => this.link_box.error = Some(e),
                 }
-                Err(e) => this.link_box.error = Some(e),
-            }
-            cx.notify();
-        });
+                cx.notify();
+            },
+        );
     }
 
     fn sections_box(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
@@ -319,9 +399,15 @@ impl ProfileExtras {
             let label = section_label(&id);
             let move_button = |up: bool| {
                 let disabled = if up { index == 0 } else { index + 1 == count };
-                let tip = tf(if up { "Move {0} up" } else { "Move {0} down" }, &[crate::ui::arg(label.clone())]);
+                let tip = tf(
+                    if up { "Move {0} up" } else { "Move {0} down" },
+                    &[crate::ui::arg(label.clone())],
+                );
                 div()
-                    .id(SharedString::from(format!("sec-{}-{id}", if up { "up" } else { "down" })))
+                    .id(SharedString::from(format!(
+                        "sec-{}-{id}",
+                        if up { "up" } else { "down" }
+                    )))
                     .size(px(32.))
                     .flex()
                     .items_center()
@@ -329,10 +415,16 @@ impl ProfileExtras {
                     .rounded(px(6.))
                     .when(disabled, |d| d.opacity(0.4))
                     .when(!disabled, |d| {
-                        d.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.move_row(index, up, cx)))
+                        d.cursor_pointer().on_click(
+                            cx.listener(move |this, _, _, cx| this.move_row(index, up, cx)),
+                        )
                     })
                     .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
-                    .child(crate::ui::menus::icons::icon(if up { "caret-up" } else { "caret-down" }, 16., parts::icon_muted()))
+                    .child(crate::ui::menus::icons::icon(
+                        if up { "caret-up" } else { "caret-down" },
+                        16.,
+                        parts::icon_muted(),
+                    ))
             };
             let row_id = id.clone();
             list = list.child(
@@ -348,9 +440,19 @@ impl ProfileExtras {
                     // moved by hand like the role and channel lists: the row
                     // dropped on takes the dragged one's place
                     .cursor_grab()
-                    .on_drag(DraggedSection { from: index, label: label.clone() }, |d, _, _, cx| cx.new(|_| d.clone()))
-                    .drag_over::<DraggedSection>(move |d, _, _, _| d.border_1().border_color(accent))
-                    .on_drop(cx.listener(move |this, dragged: &DraggedSection, _, cx| this.drop_row(dragged.from, index, cx)))
+                    .on_drag(
+                        DraggedSection {
+                            from: index,
+                            label: label.clone(),
+                        },
+                        |d, _, _, cx| cx.new(|_| d.clone()),
+                    )
+                    .drag_over::<DraggedSection>(move |d, _, _, _| {
+                        d.border_1().border_color(accent)
+                    })
+                    .on_drop(cx.listener(move |this, dragged: &DraggedSection, _, cx| {
+                        this.drop_row(dragged.from, index, cx)
+                    }))
                     // `Grip`
                     .child(
                         div()
@@ -359,22 +461,44 @@ impl ProfileExtras {
                             .flex_none()
                             .items_center()
                             .justify_center()
-                            .child(crate::ui::menus::icons::icon("dots-six-vertical", 16., parts::icon_muted())),
+                            .child(crate::ui::menus::icons::icon(
+                                "dots-six-vertical",
+                                16.,
+                                parts::icon_muted(),
+                            )),
                     )
                     .child(
                         div().flex_1().min_w_0().child(
-                            Checkbox::new(SharedString::from(format!("section-check-{id}"))).checked(shown).label(label.clone()).on_click(
-                                cx.listener(move |this, v: &bool, _, cx| {
-                                    let next = this.listed().into_iter().map(|(r, s)| if r == row_id { (r, *v) } else { (r, s) }).collect();
+                            Checkbox::new(SharedString::from(format!("section-check-{id}")))
+                                .checked(shown)
+                                .label(label.clone())
+                                .on_click(cx.listener(move |this, v: &bool, _, cx| {
+                                    let next = this
+                                        .listed()
+                                        .into_iter()
+                                        .map(|(r, s)| if r == row_id { (r, *v) } else { (r, s) })
+                                        .collect();
                                     this.change(next, cx);
-                                }),
-                            ),
+                                })),
                         ),
                     )
-                    .child(hrow().gap(px(4.)).flex_none().child(move_button(true)).child(move_button(false))),
+                    .child(
+                        hrow()
+                            .gap(px(4.))
+                            .flex_none()
+                            .child(move_button(true))
+                            .child(move_button(false)),
+                    ),
             );
         }
-        let save_bar = save_bar(&p, "sections", &self.sections, cx, |this, cx| this.reset_sections(cx), |this, cx| this.save_sections(cx));
+        let save_bar = save_bar(
+            &p,
+            "sections",
+            &self.sections,
+            cx,
+            |this, cx| this.reset_sections(cx),
+            |this, cx| this.save_sections(cx),
+        );
         v_flex()
             .gap(px(8.))
             .child(
@@ -393,20 +517,36 @@ impl ProfileExtras {
         let values = self.link_values(cx);
         let mut panel = v_flex().gap(px(12.)).p(px(16.));
         if values.is_empty() {
-            panel = panel.child(text(t("No links yet."), 12., 16., FontWeight::NORMAL, p.fg_muted));
+            panel = panel.child(text(
+                t("No links yet."),
+                12.,
+                16.,
+                FontWeight::NORMAL,
+                p.fg_muted,
+            ));
         }
         for (index, ((input, _), value)) in self.links.iter().zip(values.iter()).enumerate() {
-            let problem = if self.checked { link_problem(value) } else { None };
-            let mut field = crate::ui::modals::kit::field(SharedString::from(format!("link-{index}")), input);
+            let problem = if self.checked {
+                link_problem(value)
+            } else {
+                None
+            };
+            let mut field =
+                crate::ui::modals::kit::field(SharedString::from(format!("link-{index}")), input);
             if let Some(problem) = problem {
                 field = field.invalid(true).helper(match problem {
                     LinkProblem::Https => t("Links must start with https://"),
-                    LinkProblem::Address => t("Use a real site address, such as https://example.com"),
+                    LinkProblem::Address => {
+                        t("Use a real site address, such as https://example.com")
+                    }
                 });
             } else if value.starts_with("https://") {
                 field = field.helper(site_address(value));
             }
-            let tip = tf("Remove link {0}", &[crate::ui::arg((index + 1).to_string())]);
+            let tip = tf(
+                "Remove link {0}",
+                &[crate::ui::arg((index + 1).to_string())],
+            );
             panel = panel.child(
                 hrow()
                     .items_start()
@@ -438,15 +578,17 @@ impl ProfileExtras {
             );
         }
         if values.len() < MAX_LINKS {
-            panel = panel.child(
-                div().child(parts::button(&p, "add-link", t("Add link"), Variant::Tonal).on_click(cx.listener(|this, _, window, cx| {
-                    let mut values = this.link_values(cx);
-                    values.push(String::new());
-                    this.set_links(values, window, cx);
-                    this.link_box.dirty = true;
-                    cx.notify();
-                }))),
-            );
+            panel = panel.child(div().child(
+                parts::button(&p, "add-link", t("Add link"), Variant::Tonal).on_click(cx.listener(
+                    |this, _, window, cx| {
+                        let mut values = this.link_values(cx);
+                        values.push(String::new());
+                        this.set_links(values, window, cx);
+                        this.link_box.dirty = true;
+                        cx.notify();
+                    },
+                )),
+            ));
         }
         let save_bar = save_bar(
             &p,
@@ -461,10 +603,21 @@ impl ProfileExtras {
             },
             |this, cx| this.save_links(cx),
         );
-        let description = zrzur_i18n::t_args("Up to {MAX_LINKS} links.", &[("MAX_LINKS", zrzur_i18n::Arg::Str(MAX_LINKS.to_string().into()))]);
+        let description = zrzur_i18n::t_args(
+            "Up to {MAX_LINKS} links.",
+            &[(
+                "MAX_LINKS",
+                zrzur_i18n::Arg::Str(MAX_LINKS.to_string().into()),
+            )],
+        );
         v_flex()
             .gap(px(8.))
-            .child(section(t("Links")).description(description).child(panel).render(&p))
+            .child(
+                section(t("Links"))
+                    .description(description)
+                    .child(panel)
+                    .render(&p),
+            )
             .children(save_bar)
             .into_any_element()
     }
@@ -472,7 +625,10 @@ impl ProfileExtras {
 
 /// "Saved" (`snackbar.show({ message: t\`Saved\`, replaceActive: true })`)
 fn saved(cx: &mut App) {
-    crate::ui::kit::snackbar::Snackbars::show(crate::ui::kit::snackbar::SnackbarItem::new(t("Saved").into_owned()), cx);
+    crate::ui::kit::snackbar::Snackbars::show(
+        crate::ui::kit::snackbar::SnackbarItem::new(t("Saved").into_owned()),
+        cx,
+    );
 }
 
 /// `SettingsSaveBar`, as on Edit profile: only with a change, while saving
@@ -493,8 +649,24 @@ fn save_bar(
     let rtl = is_rtl();
     let words = match &state.error {
         Some(e) => text(e.clone(), 14., 20., FontWeight::NORMAL, p.error).into_any_element(),
-        None if state.saving => text(t("Saving… one moment."), 14., 20., FontWeight::NORMAL, p.fg_secondary).into_any_element(),
-        None => super::leave_guard::nudge_text(p).unwrap_or_else(|| text(t("Unsaved changes"), 14., 20., FontWeight::NORMAL, p.fg_secondary).into_any_element()),
+        None if state.saving => text(
+            t("Saving… one moment."),
+            14.,
+            20.,
+            FontWeight::NORMAL,
+            p.fg_secondary,
+        )
+        .into_any_element(),
+        None => super::leave_guard::nudge_text(p).unwrap_or_else(|| {
+            text(
+                t("Unsaved changes"),
+                14.,
+                20.,
+                FontWeight::NORMAL,
+                p.fg_secondary,
+            )
+            .into_any_element()
+        }),
     };
     Some(super::leave_guard::bar(
         p,
@@ -509,11 +681,28 @@ fn save_bar(
             .border_color(parts::card_border())
             .bg(crate::ui::menus::look::popover_bg())
             .child(div().flex_1().min_w_0().child(words))
-            .child(parts::button(p, SharedString::from(format!("reset-{key}")), t("Reset"), Variant::Text).on_click(cx.listener(move |this, _, _, cx| reset(this, cx))))
             .child(
-                parts::button(p, SharedString::from(format!("save-{key}")), if state.saving { t("Saving…") } else { t("Save changes") }, Variant::Filled)
-                    .when(state.saving || !state.dirty, |d| d.opacity(0.5))
-                    .on_click(cx.listener(move |this, _, _, cx| save(this, cx))),
+                parts::button(
+                    p,
+                    SharedString::from(format!("reset-{key}")),
+                    t("Reset"),
+                    Variant::Text,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| reset(this, cx))),
+            )
+            .child(
+                parts::button(
+                    p,
+                    SharedString::from(format!("save-{key}")),
+                    if state.saving {
+                        t("Saving…")
+                    } else {
+                        t("Save changes")
+                    },
+                    Variant::Filled,
+                )
+                .when(state.saving || !state.dirty, |d| d.opacity(0.5))
+                .on_click(cx.listener(move |this, _, _, cx| save(this, cx))),
             ),
         key,
     ))
@@ -552,7 +741,10 @@ mod tests {
     fn link_rules() {
         assert_eq!(link_problem(""), None);
         assert_eq!(link_problem("http://a.com"), Some(LinkProblem::Https));
-        assert_eq!(link_problem("https://localhost"), Some(LinkProblem::Address));
+        assert_eq!(
+            link_problem("https://localhost"),
+            Some(LinkProblem::Address)
+        );
         assert_eq!(link_problem("https://1.2.3.4"), Some(LinkProblem::Address));
         assert_eq!(link_problem("https://example.com/x"), None);
     }

@@ -12,7 +12,9 @@ use zrzur_core::types::EventV1;
 pub fn subscribe(state: &Entity<AppState>, cx: &mut App) {
     crate::ui::room_apps::link::connect();
     cx.subscribe(state, |state, event: &StateEvent, cx| {
-        let StateEvent::Gateway(e) = event else { return };
+        let StateEvent::Gateway(e) = event else {
+            return;
+        };
         let e: &EventV1 = e;
         // (lane overlay) what you play: Ready, privacy, refusals
         crate::overlay::activity::on_gateway(e, cx);
@@ -28,7 +30,10 @@ pub fn subscribe(state: &Entity<AppState>, cx: &mut App) {
         // (lane dmove) the Discord move page follows its move
         crate::ui::discord_move::on_gateway(&state, e, cx);
         // Ask to Join notices (lane pagesx, GameJoinNotices)
-        if matches!(e, EventV1::GameJoinRequest(_) | EventV1::GameJoinAnswer { .. }) {
+        if matches!(
+            e,
+            EventV1::GameJoinRequest(_) | EventV1::GameJoinAnswer { .. }
+        ) {
             crate::ui::pages::game_join_notices::on_gateway(e, &state, cx);
         }
         // soundboard sounds played in your call, and its list (ui/voice/soundboard.rs)

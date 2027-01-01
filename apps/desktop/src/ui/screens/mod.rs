@@ -81,7 +81,9 @@ thread_local! {
 /// full pages draw before or without the shell): the layout follows a
 /// resize at once. Other windows (pop-outs) leave it alone.
 pub fn follow_window(window: &Window, cx: &gpui::App) {
-    if crate::redraw::main_handle(cx).is_none_or(|h| h.window_id() == window.window_handle().window_id()) {
+    if crate::redraw::main_handle(cx)
+        .is_none_or(|h| h.window_id() == window.window_handle().window_id())
+    {
         set_window(window);
     }
 }
@@ -205,7 +207,12 @@ pub fn settings_page(open: bool, cx: &mut App) {
 /// (Dialog.tsx `maxWidth: calc(100vw - 32px)`; phones: the whole width).
 pub fn dialog_width(want: f32, window: &Window) -> f32 {
     let vw = f32::from(window.viewport_size().width);
-    if vw <= 600. { want.min(vw) } else { want.min(vw - 32.) }.max(200.)
+    if vw <= 600. {
+        want.min(vw)
+    } else {
+        want.min(vw - 32.)
+    }
+    .max(200.)
 }
 
 /// Below the desktop layout: is the member list open over the conversation?
@@ -229,9 +236,13 @@ pub fn overlay_panels(width: f32) -> bool {
 /// `win-info`, `drawer menu|page`, `win-sidebar`, `win-members`,
 /// (`win-window <path>`, a place in a window of its own, is in devtools.rs).
 pub fn dev(cmd: &str, rest: &str, cx: &mut App) {
-    let mut it = rest.split_whitespace().map(|n| n.parse::<f32>().unwrap_or(0.));
+    let mut it = rest
+        .split_whitespace()
+        .map(|n| n.parse::<f32>().unwrap_or(0.));
     let (a, b) = (it.next().unwrap_or(0.), it.next().unwrap_or(0.));
-    let Some(main) = crate::redraw::main_handle(cx) else { return };
+    let Some(main) = crate::redraw::main_handle(cx) else {
+        return;
+    };
     match cmd {
         "win-size" if a > 0. && b > 0. => {
             // a test's size is not kept for the next start (window_place)
@@ -244,7 +255,9 @@ pub fn dev(cmd: &str, rest: &str, cx: &mut App) {
             });
         }
         "win-pos" => {
-            let hwnd = main.update(cx, |_, window, _| crate::overlay::win::hwnd_of(window)).unwrap_or(0);
+            let hwnd = main
+                .update(cx, |_, window, _| crate::overlay::win::hwnd_of(window))
+                .unwrap_or(0);
             monitors::move_to(hwnd, a as i32, b as i32);
         }
         "win-info" => {
@@ -255,7 +268,13 @@ pub fn dev(cmd: &str, rest: &str, cx: &mut App) {
                     .iter()
                     .map(|d| {
                         let b = d.bounds();
-                        format!("{}x{}@{},{}", f32::from(b.size.width), f32::from(b.size.height), f32::from(b.origin.x), f32::from(b.origin.y))
+                        format!(
+                            "{}x{}@{},{}",
+                            f32::from(b.size.width),
+                            f32::from(b.size.height),
+                            f32::from(b.origin.x),
+                            f32::from(b.origin.y)
+                        )
                     })
                     .collect();
                 log::warn!(

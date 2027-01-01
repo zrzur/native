@@ -40,7 +40,10 @@ fn is_format_char(c: char) -> bool {
 pub fn is_device_name(name: &str) -> bool {
     let stem = name.split('.').next().unwrap_or("").trim_end_matches(' ');
     let upper = stem.to_uppercase();
-    if matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$") {
+    if matches!(
+        upper.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) {
         return true;
     }
     let mut chars = upper.chars();
@@ -95,19 +98,30 @@ pub fn numbered(name: &str, n: u32) -> String {
 /// one made a moment ago by someone else (`create_new`).
 pub fn create_unique(dir: &Path, name: &str, fallback: &str) -> io::Result<(PathBuf, File)> {
     let name = safe_file_name(name, fallback);
-    let mut tries = (0u32..1000).map(|n| if n == 0 { name.clone() } else { numbered(&name, n) }).chain(
-        // past 999 copies: a number from the clock, still never over a file
-        (0u32..100).map(|i| {
-            let t = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0);
-            numbered(&name, (t as u32).wrapping_add(i) | 1)
-        }),
-    );
+    let mut tries = (0u32..1000)
+        .map(|n| {
+            if n == 0 {
+                name.clone()
+            } else {
+                numbered(&name, n)
+            }
+        })
+        .chain(
+            // past 999 copies: a number from the clock, still never over a file
+            (0u32..100).map(|i| {
+                let t = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_nanos())
+                    .unwrap_or(0);
+                numbered(&name, (t as u32).wrapping_add(i) | 1)
+            }),
+        );
     loop {
         let Some(candidate) = tries.next() else {
-            return Err(io::Error::new(io::ErrorKind::AlreadyExists, "no free file name"));
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "no free file name",
+            ));
         };
         let path = dir.join(&candidate);
         match OpenOptions::new().write(true).create_new(true).open(&path) {
@@ -155,12 +169,33 @@ mod tests {
 
     #[test]
     fn device_names() {
-        for d in ["CON", "con", "nul.txt", "COM1", "com9.tar.gz", "LPT1", "lpt9.log", "AUX", "PRN.x", "COM¹", "CONIN$", "NUL "] {
+        for d in [
+            "CON",
+            "con",
+            "nul.txt",
+            "COM1",
+            "com9.tar.gz",
+            "LPT1",
+            "lpt9.log",
+            "AUX",
+            "PRN.x",
+            "COM¹",
+            "CONIN$",
+            "NUL ",
+        ] {
             assert!(is_device_name(d), "{d}");
             assert!(!is_device_name(&safe_file_name(d, "x")), "{d}");
             assert!(safe_file_name(d, "x").starts_with('_'), "{d}");
         }
-        for ok in ["CONSOLE", "com10", "COM", "nul_", "con-fig.txt", "lpt", "report.pdf"] {
+        for ok in [
+            "CONSOLE",
+            "com10",
+            "COM",
+            "nul_",
+            "con-fig.txt",
+            "lpt",
+            "report.pdf",
+        ] {
             assert!(!is_device_name(ok), "{ok}");
         }
         assert_eq!(safe_file_name("report.pdf", "x"), "report.pdf");
@@ -171,8 +206,14 @@ mod tests {
         assert_eq!(safe_file_name("../../etc/passwd", "x"), "_.._etc_passwd");
         assert_eq!(safe_file_name("a:b*c?.txt", "x"), "a_b_c_.txt");
         // right-to-left override: "invoice\u{202E}fdp.exe" reads "invoiceexe.pdf"
-        assert_eq!(safe_file_name("invoice\u{202E}fdp.exe", "x"), "invoicefdp.exe");
-        assert_eq!(safe_file_name("a\u{200B}b\u{2066}c\u{FEFF}.png", "x"), "abc.png");
+        assert_eq!(
+            safe_file_name("invoice\u{202E}fdp.exe", "x"),
+            "invoicefdp.exe"
+        );
+        assert_eq!(
+            safe_file_name("a\u{200B}b\u{2066}c\u{FEFF}.png", "x"),
+            "abc.png"
+        );
         assert_eq!(safe_file_name("  ...  ", "download"), "download");
         assert_eq!(safe_file_name("\u{202E}", "download"), "download");
         // Arabic and emoji stay
@@ -181,7 +222,8 @@ mod tests {
 
     #[test]
     fn unique_never_overwrites() {
-        let dir = std::env::temp_dir().join(format!("zrzur-logic-file-name-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("zrzur-logic-file-name-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("clip.mp4"), b"keep").unwrap();

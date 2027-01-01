@@ -10,9 +10,9 @@
 //!   [`write_access`])
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Task, WeakEntity, Window, div, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
+    WeakEntity, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 use serde_json::Value;
@@ -122,7 +122,11 @@ pub fn fetch_threads(
     let channel = channel.to_owned();
     let st = state.clone();
     Some(cx.spawn(async move |cx: &mut gpui::AsyncApp| {
-        let list = call(async move { api.threads_as::<Vec<Value>>(&channel, archived, limit).await }).await?;
+        let list = call(async move {
+            api.threads_as::<Vec<Value>>(&channel, archived, limit)
+                .await
+        })
+        .await?;
         let channels: Vec<v0::Channel> = list
             .into_iter()
             .filter_map(|c| serde_json::from_value(c).ok())
@@ -515,9 +519,14 @@ impl Render for ThreadBeside {
         )
         .into_any_element();
         let (st, th) = (self.state.clone(), self.thread.clone());
-        let more = super::top_button("thread-beside-more", "dots-three", t("More").into_owned(), move |ev, window, cx| {
-            crate::ui::menus::open_channel_menu(&st, &th, ev.position(), window, cx)
-        })
+        let more = super::top_button(
+            "thread-beside-more",
+            "dots-three",
+            t("More").into_owned(),
+            move |ev, window, cx| {
+                crate::ui::menus::open_channel_menu(&st, &th, ev.position(), window, cx)
+            },
+        )
         .into_any_element();
         let actions = crate::ui::kit::hrow()
             .gap(px(10.))
@@ -539,7 +548,8 @@ impl Render for ThreadBeside {
         } else {
             None
         };
-        self.body.update(cx, |v, cx| v.set_box_notices(above, off, cx));
+        self.body
+            .update(cx, |v, cx| v.set_box_notices(above, off, cx));
         let main = div().size_full().child(self.body.clone());
 
         // the frame is SidePanel's, wider: clamp(380px, 30vw, 560px)
@@ -595,7 +605,12 @@ thread_local! {
 /// `fetchMessage(lastMessageId)` for a thread chip whose thread was not
 /// opened: asked once per run, kept beside the store (the thread's own
 /// message list is not touched, so opening it still loads it in full).
-fn fetched_newest(state: &Entity<AppState>, thread: &str, message: &str, cx: &App) -> Option<v0::Message> {
+fn fetched_newest(
+    state: &Entity<AppState>,
+    thread: &str,
+    message: &str,
+    cx: &App,
+) -> Option<v0::Message> {
     let key = format!("{thread}/{message}");
     if let Some(known) = NEWEST.with(|n| n.borrow().get(&key).cloned()) {
         return known;
@@ -663,7 +678,12 @@ pub fn thread_chip(
         let text: AnyElement = match &m.content {
             Some(c) if !c.trim().is_empty() => {
                 let key = format!("thread-card:{id}>{}", m.id);
-                let ctx = crate::ui::markdown::Ctx { store: &s.store, server: server.as_deref(), p: &p, key: &key };
+                let ctx = crate::ui::markdown::Ctx {
+                    store: &s.store,
+                    server: server.as_deref(),
+                    p: &p,
+                    key: &key,
+                };
                 div()
                     .min_w_0()
                     .h(px(18.))
@@ -671,7 +691,11 @@ pub fn thread_chip(
                     .child(crate::ui::markdown::simple_line(&ctx, c, 160, "…"))
                     .into_any_element()
             }
-            _ => start_text(div()).min_w_0().truncate().child(t("Sent an attachment").into_owned()).into_any_element(),
+            _ => start_text(div())
+                .min_w_0()
+                .truncate()
+                .child(t("Sent an attachment").into_owned())
+                .into_any_element(),
         };
         row()
             .items_center()
@@ -685,15 +709,16 @@ pub fn thread_chip(
                 &p,
                 None,
             ))
-            .child(
-                div()
-                    .flex_none()
-                    .max_w(px(160.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(colour)
-                    .truncate()
-                    .child(author),
-            )
+            .child(div().flex_none().max_w(px(160.)).child(
+                crate::ui::profile::name_style::name_in_look(
+                    author,
+                    crate::ui::profile::name_style::author_look(s, server.as_deref(), &m),
+                    13.,
+                    18.,
+                    FontWeight::SEMIBOLD,
+                    colour,
+                ),
+            ))
             .child(div().min_w_0().text_color(z::fg_secondary()).child(text))
             .into_any_element()
     } else {
@@ -702,65 +727,65 @@ pub fn thread_chip(
     // `width: fit-content` at the start edge: a row keeps the card at its
     // own width on the start side (right in Arabic), as the web's button
     let card = v_flex()
-            .id(SharedString::from(format!("thread-card-{id}")))
-            .min_w_0()
-            .gap(px(1.))
-            .max_w(px(480.))
-            .min_h(px(CARD_MIN_H))
-            .justify_center()
-            .mt(px(6.))
-            .py(px(6.))
-            .px(px(10.))
-            .rounded(px(8.))
-            .border_1()
-            .border_color(z::border_subtle())
-            .bg(z::box_bg())
-            .text_color(z::fg_primary())
-            .cursor_pointer()
-            .hover(|s| {
-                s.bg(crate::ui::frame::tok::current().nav_hover)
-                    .border_color(z::border_strong())
-            })
-            .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
-            .on_click(move |_, window, cx| show_thread(&st, &tid, window, cx))
-            .child(
-                row()
-                    .items_center()
-                    .gap(px(6.))
-                    .min_w_0()
-                    .line_height(px(20.))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(px(14.))
-                            .truncate()
-                            .child(name),
-                    )
-                    .child(
-                        row()
-                            .flex_none()
-                            .items_center()
-                            .gap(px(2.))
-                            .text_size(px(13.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(z::link())
-                            .child(message_count(th.message_count))
-                            .child(super::icon(
-                                if super::rtl() {
-                                    "caret-left"
-                                } else {
-                                    "caret-right"
-                                },
-                                12.,
-                                z::link(),
-                            )),
-                    )
-                    .when(th.archived, |d| {
-                        d.child(muted(format!("· {}", t("archived"))))
-                    }),
-            )
-            .child(second);
+        .id(SharedString::from(format!("thread-card-{id}")))
+        .min_w_0()
+        .gap(px(1.))
+        .max_w(px(480.))
+        .min_h(px(CARD_MIN_H))
+        .justify_center()
+        .mt(px(6.))
+        .py(px(6.))
+        .px(px(10.))
+        .rounded(px(8.))
+        .border_1()
+        .border_color(z::border_subtle())
+        .bg(z::box_bg())
+        .text_color(z::fg_primary())
+        .cursor_pointer()
+        .hover(|s| {
+            s.bg(crate::ui::frame::tok::current().nav_hover)
+                .border_color(z::border_strong())
+        })
+        .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
+        .on_click(move |_, window, cx| show_thread(&st, &tid, window, cx))
+        .child(
+            row()
+                .items_center()
+                .gap(px(6.))
+                .min_w_0()
+                .line_height(px(20.))
+                .child(
+                    div()
+                        .min_w_0()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_size(px(14.))
+                        .truncate()
+                        .child(name),
+                )
+                .child(
+                    row()
+                        .flex_none()
+                        .items_center()
+                        .gap(px(2.))
+                        .text_size(px(13.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(z::link())
+                        .child(message_count(th.message_count))
+                        .child(super::icon(
+                            if super::rtl() {
+                                "caret-left"
+                            } else {
+                                "caret-right"
+                            },
+                            12.,
+                            z::link(),
+                        )),
+                )
+                .when(th.archived, |d| {
+                    d.child(muted(format!("· {}", t("archived"))))
+                }),
+        )
+        .child(second);
     Some(row().w_full().child(card).into_any_element())
 }
 
@@ -791,7 +816,14 @@ const INFO_GAP: f32 = 8.;
 
 pub fn spine_box() -> SpineBox {
     let start = 29.;
-    SpineBox { start, width: INFO_W + INFO_GAP - start, top: 48., bottom: CARD_MIN_H / 2., stroke: 2., radius: 10. }
+    SpineBox {
+        start,
+        width: INFO_W + INFO_GAP - start,
+        top: 48.,
+        bottom: CARD_MIN_H / 2.,
+        stroke: 2.,
+        radius: 10.,
+    }
 }
 
 /// Container.tsx `threadSpine`: a thin line from under the avatar down to
@@ -807,8 +839,16 @@ pub fn thread_spine(rtl: bool) -> gpui::Div {
         .w(px(b.width))
         .border_b(px(b.stroke))
         .border_color(z::border_subtle())
-        .when(!rtl, |d| d.left(px(b.start)).border_l(px(b.stroke)).rounded_bl(px(b.radius)))
-        .when(rtl, |d| d.right(px(b.start)).border_r(px(b.stroke)).rounded_br(px(b.radius)))
+        .when(!rtl, |d| {
+            d.left(px(b.start))
+                .border_l(px(b.stroke))
+                .rounded_bl(px(b.radius))
+        })
+        .when(rtl, |d| {
+            d.right(px(b.start))
+                .border_r(px(b.stroke))
+                .rounded_br(px(b.radius))
+        })
 }
 
 #[cfg(test)]

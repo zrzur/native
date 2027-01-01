@@ -19,26 +19,37 @@ use std::num::NonZeroIsize;
 use std::time::{Duration, Instant};
 
 use gpui::{App, Bounds, Hitbox, MouseDownEvent, Pixels, Window, px};
-use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, Win32WindowHandle, WindowHandle};
-use webview2_com::Microsoft::Web::WebView2::Win32::{
-    COREWEBVIEW2_PERMISSION_STATE_DENY, ICoreWebView2_8, ICoreWebView2PermissionRequestedEventArgs,
+use raw_window_handle::{
+    HandleError, HasWindowHandle, RawWindowHandle, Win32WindowHandle, WindowHandle,
 };
 use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, ICoreWebView2Environment, ICoreWebView2WebResourceRequestedEventArgs,
+    COREWEBVIEW2_PERMISSION_STATE_DENY, ICoreWebView2_8, ICoreWebView2PermissionRequestedEventArgs,
+};
+use webview2_com::Microsoft::Web::WebView2::Win32::{
+    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, ICoreWebView2Environment,
+    ICoreWebView2WebResourceRequestedEventArgs,
 };
 use webview2_com::{
-    ContainsFullScreenElementChangedEventHandler, NavigationCompletedEventHandler, PermissionRequestedEventHandler, WebResourceRequestedEventHandler,
+    ContainsFullScreenElementChangedEventHandler, NavigationCompletedEventHandler,
+    PermissionRequestedEventHandler, WebResourceRequestedEventHandler,
 };
-use windows::Win32::UI::Shell::SHCreateMemStream;
 use windows::Win32::Foundation::{HWND, POINT};
-use windows::Win32::Graphics::Gdi::{CombineRgn, CreateRectRgn, CreateRoundRectRgn, DeleteObject, RGN_AND, RGN_DIFF, ScreenToClient, SetWindowRgn};
+use windows::Win32::Graphics::Gdi::{
+    CombineRgn, CreateRectRgn, CreateRoundRectRgn, DeleteObject, RGN_AND, RGN_DIFF, ScreenToClient,
+    SetWindowRgn,
+};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
+use windows::Win32::UI::Shell::SHCreateMemStream;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClientRect, GetCursorPos, HWND_TOP, IsChild, PostMessageW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, WM_MOUSEMOVE,
+    GetClientRect, GetCursorPos, HWND_TOP, IsChild, PostMessageW, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SetWindowPos, WM_MOUSEMOVE,
 };
 use windows_core::Interface as _;
-use wry::{NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows, dpi};
+use wry::{
+    NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows,
+    WebViewExtWindows, dpi,
+};
 
 /// Players kept alive while hidden (scrolled away): more are closed. Each
 /// is a WebView2 page of its own (50-150 MB with the site's player), so
@@ -122,7 +133,9 @@ pub fn available() -> bool {
 fn runtime_version() -> windows_core::Result<String> {
     use webview2_com::Microsoft::Web::WebView2::Win32::GetAvailableCoreWebView2BrowserVersionString;
     let mut version = windows_core::PWSTR::null();
-    unsafe { GetAvailableCoreWebView2BrowserVersionString(windows_core::PCWSTR::null(), &mut version) }?;
+    unsafe {
+        GetAvailableCoreWebView2BrowserVersionString(windows_core::PCWSTR::null(), &mut version)
+    }?;
     if version.is_null() {
         return Err(windows_core::Error::from_hresult(windows_core::HRESULT(-1)));
     }
@@ -131,8 +144,11 @@ fn runtime_version() -> windows_core::Result<String> {
 
 pub fn painted(embed: &str) -> bool {
     HOST.with(|h| {
-        h.try_borrow()
-            .is_ok_and(|h| h.live.iter().any(|l| l.embed == embed && l.loaded.load(std::sync::atomic::Ordering::Relaxed)))
+        h.try_borrow().is_ok_and(|h| {
+            h.live
+                .iter()
+                .any(|l| l.embed == embed && l.loaded.load(std::sync::atomic::Ordering::Relaxed))
+        })
     })
 }
 
@@ -185,9 +201,19 @@ fn tell_pointer(parent: isize, cursor: POINT) {
         if ScreenToClient(main, &mut p).as_bool() && GetClientRect(main, &mut client).is_ok() {
             if p.x >= 0 && p.y >= 0 && p.x < client.right && p.y < client.bottom {
                 let at = ((p.y as u32 & 0xFFFF) << 16) | (p.x as u32 & 0xFFFF);
-                let _ = PostMessageW(Some(main), WM_MOUSEMOVE, windows::Win32::Foundation::WPARAM(0), windows::Win32::Foundation::LPARAM(at as isize));
+                let _ = PostMessageW(
+                    Some(main),
+                    WM_MOUSEMOVE,
+                    windows::Win32::Foundation::WPARAM(0),
+                    windows::Win32::Foundation::LPARAM(at as isize),
+                );
             } else {
-                let _ = PostMessageW(Some(main), /* WM_MOUSELEAVE */ 0x02A3, windows::Win32::Foundation::WPARAM(0), windows::Win32::Foundation::LPARAM(0));
+                let _ = PostMessageW(
+                    Some(main),
+                    /* WM_MOUSELEAVE */ 0x02A3,
+                    windows::Win32::Foundation::WPARAM(0),
+                    windows::Win32::Foundation::LPARAM(0),
+                );
             }
         }
     }
@@ -232,7 +258,9 @@ fn place(window: &mut Window, cx: &mut App) {
     let seen: Vec<Seen> = HOST.with(|h| {
         let mut h = h.borrow_mut();
         h.scheduled = false;
-        let (mine, rest) = std::mem::take(&mut h.seen).into_iter().partition(|(p, _)| *p == parent);
+        let (mine, rest) = std::mem::take(&mut h.seen)
+            .into_iter()
+            .partition(|(p, _)| *p == parent);
         h.seen = rest;
         mine.into_iter().map(|(_, s)| s).collect()
     });
@@ -259,10 +287,19 @@ fn place(window: &mut Window, cx: &mut App) {
             if let Some(c) = corner.filter(|_| !hovered) {
                 cuts.retain(|(b, _)| !inside(b, &c));
             }
-            Target { bounds: s.bounds, visible, cuts, corner: s.corner }
+            Target {
+                bounds: s.bounds,
+                visible,
+                cuts,
+                corner: s.corner,
+            }
         });
         let target = target.filter(|t| {
-            let covered: f32 = t.cuts.iter().map(|(b, _)| area(&b.intersect(&t.visible))).sum();
+            let covered: f32 = t
+                .cuts
+                .iter()
+                .map(|(b, _)| area(&b.intersect(&t.visible)))
+                .sum();
             covered < area(&t.visible) * MOSTLY_COVERED
         });
         targets.push((s.embed, s.address, target));
@@ -273,16 +310,28 @@ fn place(window: &mut Window, cx: &mut App) {
         let mut h = h.borrow_mut();
         let now = Instant::now();
         // a player whose address changed (an edited message) starts again
-        h.live.retain(|l| l.parent != parent || targets.iter().all(|(e, a, _)| *e != l.embed || *a == l.address));
+        h.live.retain(|l| {
+            l.parent != parent
+                || targets
+                    .iter()
+                    .all(|(e, a, _)| *e != l.embed || *a == l.address)
+        });
         // a player full screen (its own button): the whole window is its,
         // the window full screen with it; Escape or the button brings it back
-        let full = h.live.iter().position(|l| l.parent == parent && l.shown && l.full.load(std::sync::atomic::Ordering::Relaxed));
+        let full = h.live.iter().position(|l| {
+            l.parent == parent && l.shown && l.full.load(std::sync::atomic::Ordering::Relaxed)
+        });
         if let Some(ix) = full {
             if !h.full_window && !window.is_fullscreen() {
                 h.full_window = true;
                 window.toggle_fullscreen();
             }
-            for (i, l) in h.live.iter_mut().enumerate().filter(|(_, l)| l.parent == parent) {
+            for (i, l) in h
+                .live
+                .iter_mut()
+                .enumerate()
+                .filter(|(_, l)| l.parent == parent)
+            {
                 l.last_seen = now;
                 if i == ix {
                     show_full(l, viewport, scale);
@@ -314,7 +363,10 @@ fn place(window: &mut Window, cx: &mut App) {
         let late: Vec<String> = h
             .live
             .iter()
-            .filter(|l| !l.loaded.load(std::sync::atomic::Ordering::Relaxed) && now.duration_since(l.made) > LOAD_TIMEOUT)
+            .filter(|l| {
+                !l.loaded.load(std::sync::atomic::Ordering::Relaxed)
+                    && now.duration_since(l.made) > LOAD_TIMEOUT
+            })
             .map(|l| l.embed.clone())
             .collect();
         for e in late {
@@ -330,7 +382,12 @@ fn place(window: &mut Window, cx: &mut App) {
             }
             stays
         });
-        let mut hidden: Vec<(Instant, String)> = h.live.iter().filter(|l| !l.shown).map(|l| (l.last_seen, l.embed.clone())).collect();
+        let mut hidden: Vec<(Instant, String)> = h
+            .live
+            .iter()
+            .filter(|l| !l.shown)
+            .map(|l| (l.last_seen, l.embed.clone()))
+            .collect();
         if hidden.len() > KEEP {
             // the oldest hidden first; players on screen stay
             hidden.sort();
@@ -346,7 +403,11 @@ fn place(window: &mut Window, cx: &mut App) {
             h.environment = None;
         }
         for (embed, address, target) in &targets {
-            if target.is_some() && !h.failed.contains(embed) && !h.making.contains(embed) && !h.live.iter().any(|l| l.embed == *embed) {
+            if target.is_some()
+                && !h.failed.contains(embed)
+                && !h.making.contains(embed)
+                && !h.live.iter().any(|l| l.embed == *embed)
+            {
                 h.making.insert(embed.clone());
                 make.push((embed.clone(), address.clone()));
             }
@@ -403,7 +464,12 @@ fn show(l: &mut Live, t: &Target, scale: f32) {
         return;
     }
     let phys = |v: Pixels| (f32::from(v) * scale).round() as i32;
-    let rect = (phys(t.bounds.origin.x), phys(t.bounds.origin.y), phys(t.bounds.size.width).max(1), phys(t.bounds.size.height).max(1));
+    let rect = (
+        phys(t.bounds.origin.x),
+        phys(t.bounds.origin.y),
+        phys(t.bounds.size.width).max(1),
+        phys(t.bounds.size.height).max(1),
+    );
     if rect != l.rect {
         l.rect = rect;
         let _ = l.view.set_bounds(Rect {
@@ -416,10 +482,19 @@ fn show(l: &mut Live, t: &Target, scale: f32) {
     let local = |b: &Bounds<Pixels>| {
         let x0 = phys(b.origin.x) - rect.0;
         let y0 = phys(b.origin.y) - rect.1;
-        (x0, y0, phys(b.origin.x + b.size.width) - rect.0, phys(b.origin.y + b.size.height) - rect.1)
+        (
+            x0,
+            y0,
+            phys(b.origin.x + b.size.width) - rect.0,
+            phys(b.origin.y + b.size.height) - rect.1,
+        )
     };
     let mut region = vec![(local(&t.visible), 0)];
-    region.extend(t.cuts.iter().map(|(b, r)| (local(b), (f32::from(*r) * scale).round() as i32 * 2)));
+    region.extend(
+        t.cuts
+            .iter()
+            .map(|(b, r)| (local(b), (f32::from(*r) * scale).round() as i32 * 2)),
+    );
     if region != l.region {
         l.region = region.clone();
         let r = (super::RADIUS * scale).round() as i32 * 2;
@@ -432,7 +507,11 @@ fn show(l: &mut Live, t: &Target, scale: f32) {
             // each cover in its own shape (a rounded toolbar, menu or
             // tooltip keeps its corners; no shadow falls on the player)
             for &((x0, y0, x1, y1), d) in &region[1..] {
-                let cut = if d > 0 { CreateRoundRectRgn(x0, y0, x1 + 1, y1 + 1, d, d) } else { CreateRectRgn(x0, y0, x1, y1) };
+                let cut = if d > 0 {
+                    CreateRoundRectRgn(x0, y0, x1 + 1, y1 + 1, d, d)
+                } else {
+                    CreateRectRgn(x0, y0, x1, y1)
+                };
                 CombineRgn(Some(shape), Some(shape), Some(cut), RGN_DIFF);
                 let _ = DeleteObject(cut.into());
             }
@@ -452,7 +531,12 @@ fn show(l: &mut Live, t: &Target, scale: f32) {
 /// The player full screen: over the whole window, no region.
 fn show_full(l: &mut Live, viewport: Bounds<Pixels>, scale: f32) {
     let phys = |v: Pixels| (f32::from(v) * scale).round() as i32;
-    let rect = (0, 0, phys(viewport.size.width).max(1), phys(viewport.size.height).max(1));
+    let rect = (
+        0,
+        0,
+        phys(viewport.size.width).max(1),
+        phys(viewport.size.height).max(1),
+    );
     if rect != l.rect || !l.region.is_empty() {
         l.rect = rect;
         l.region.clear();
@@ -462,7 +546,15 @@ fn show_full(l: &mut Live, viewport: Bounds<Pixels>, scale: f32) {
         });
         unsafe {
             SetWindowRgn(l.view.hwnd(), None, true);
-            let _ = SetWindowPos(l.view.hwnd(), Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            let _ = SetWindowPos(
+                l.view.hwnd(),
+                Some(HWND_TOP),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
         }
         let _ = l.view.focus();
     }
@@ -474,7 +566,8 @@ fn show_full(l: &mut Live, viewport: Bounds<Pixels>, scale: f32) {
 }
 
 fn set_muted(view: &WebView, muted: bool) {
-    let muted = muted || (cfg!(debug_assertions) && std::env::var_os("ZRZUR_PLAYERS_MUTED").is_some());
+    let muted =
+        muted || (cfg!(debug_assertions) && std::env::var_os("ZRZUR_PLAYERS_MUTED").is_some());
     unsafe {
         if let Ok(core8) = view.webview().cast::<ICoreWebView2_8>() {
             let _ = core8.SetIsMuted(muted);
@@ -504,7 +597,9 @@ impl HasWindowHandle for Parent {
     fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
         let hwnd = NonZeroIsize::new(self.0).ok_or(HandleError::Unavailable)?;
         // the app's own window, alive while the app draws into it
-        Ok(unsafe { WindowHandle::borrow_raw(RawWindowHandle::Win32(Win32WindowHandle::new(hwnd))) })
+        Ok(unsafe {
+            WindowHandle::borrow_raw(RawWindowHandle::Win32(Win32WindowHandle::new(hwnd)))
+        })
     }
 }
 
@@ -513,7 +608,9 @@ impl HasWindowHandle for Parent {
 /// every 2 s, so a page cannot flood the browser.
 fn external(to: &str) {
     static LAST: parking_lot::Mutex<Option<Instant>> = parking_lot::Mutex::new(None);
-    let Some(link) = super::external_link(to) else { return };
+    let Some(link) = super::external_link(to) else {
+        return;
+    };
     {
         let mut last = LAST.lock();
         if last.is_some_and(|t| t.elapsed() < Duration::from_secs(2)) {
@@ -556,7 +653,9 @@ fn start_links(cx: &mut App) {
             }
             let _ = cx.update(|cx| {
                 if let Some(main) = crate::redraw::main_handle(cx) {
-                    let _ = main.update(cx, |_, window, cx| crate::ui::link_open::open_user_link(&link, &link, window, cx));
+                    let _ = main.update(cx, |_, window, cx| {
+                        crate::ui::link_open::open_user_link(&link, &link, window, cx)
+                    });
                 }
             });
         }
@@ -572,7 +671,9 @@ fn start_pointer(cx: &mut App) {
     }
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
         loop {
-            cx.background_executor().timer(Duration::from_millis(120)).await;
+            cx.background_executor()
+                .timer(Duration::from_millis(120))
+                .await;
             let (changed, done) = HOST.with(|h| {
                 let mut h = h.borrow_mut();
                 if h.live.is_empty() {
@@ -585,13 +686,16 @@ fn start_pointer(cx: &mut App) {
                 let mut cursor = POINT::default();
                 if unsafe { GetCursorPos(&mut cursor) }.is_ok() {
                     for l in h.live.iter().filter(|l| l.shown) {
-                        let Some((b, corner, scale)) = l.at else { continue };
+                        let Some((b, corner, scale)) = l.at else {
+                            continue;
+                        };
                         let mut p = cursor;
                         if !unsafe { ScreenToClient(HWND(l.parent as _), &mut p) }.as_bool() {
                             continue;
                         }
                         let at = gpui::point(px(p.x as f32 / scale), px(p.y as f32 / scale));
-                        let over = b.contains(&at) || corner.is_some_and(|left| super::corner_rect(b, left).contains(&at));
+                        let over = b.contains(&at)
+                            || corner.is_some_and(|left| super::corner_rect(b, left).contains(&at));
                         if over {
                             now.insert(l.embed.clone());
                         }
@@ -599,7 +703,10 @@ fn start_pointer(cx: &mut App) {
                 }
                 // a player hidden past IDLE closes at the next placing: ask
                 // for a frame (frames are drawn on demand)
-                let idle = h.live.iter().any(|l| !l.shown && l.last_seen.elapsed() > IDLE);
+                let idle = h
+                    .live
+                    .iter()
+                    .any(|l| !l.shown && l.last_seen.elapsed() > IDLE);
                 let changed = now != h.hovered;
                 // the pointer left a player: GPUI saw nothing while it was
                 // over the page, so it hears where the pointer is now (the
@@ -647,8 +754,19 @@ fn build(
     // test lanes (development builds only): players start by themselves
     // with sound, to check the sound path where no real press can be made
     let devplay = cfg!(debug_assertions) && std::env::var_os("ZRZUR_PLAYERS_DEVPLAY").is_some();
-    let address = if devplay { super::start_on_click(address) } else { address.to_owned() };
-    let play = ["autoplay=1", "autoplay=true", "auto_play=true", "autoPlay=true"].iter().any(|k| address.contains(k));
+    let address = if devplay {
+        super::start_on_click(address)
+    } else {
+        address.to_owned()
+    };
+    let play = [
+        "autoplay=1",
+        "autoplay=true",
+        "auto_play=true",
+        "autoPlay=true",
+    ]
+    .iter()
+    .any(|k| address.contains(k));
     let page = super::frame_page(&address, play);
     // (security review 27.0.1) the frame page may hold the player's own
     // site only, not any https page
@@ -709,47 +827,48 @@ fn build(
         // camera, microphone, location, notifications, clipboard ...: no
         let mut token = 0i64;
         let _ = core.add_PermissionRequested(
-            &PermissionRequestedEventHandler::create(Box::new(|_, args: Option<ICoreWebView2PermissionRequestedEventArgs>| {
-                if let Some(args) = args {
-                    args.SetState(COREWEBVIEW2_PERMISSION_STATE_DENY)?;
-                }
-                Ok(())
-            })),
+            &PermissionRequestedEventHandler::create(Box::new(
+                |_, args: Option<ICoreWebView2PermissionRequestedEventArgs>| {
+                    if let Some(args) = args {
+                        args.SetState(COREWEBVIEW2_PERMISSION_STATE_DENY)?;
+                    }
+                    Ok(())
+                },
+            )),
             &mut token,
         );
         // the frame page, made here: every request to its host is answered
         // here (the page, or an empty 404), none goes out
         if let Ok(env) = view.environment().cast::<ICoreWebView2Environment>() {
-            let filter = windows_core::HSTRING::from(format!("{}*", frame.trim_end_matches("player")));
-            let _ = core.AddWebResourceRequestedFilter(&filter, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
+            let filter =
+                windows_core::HSTRING::from(format!("{}*", frame.trim_end_matches("player")));
+            let _ =
+                core.AddWebResourceRequestedFilter(&filter, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
             let frame = frame.clone();
             let csp = csp.clone();
             let _ = core.add_WebResourceRequested(
-                &WebResourceRequestedEventHandler::create(Box::new(move |_, args: Option<ICoreWebView2WebResourceRequestedEventArgs>| {
-                    let Some(args) = args else { return Ok(()) };
-                    let mut uri = windows_core::PWSTR::null();
-                    args.Request()?.Uri(&mut uri)?;
-                    let uri = webview2_com::take_pwstr(uri);
-                    let (status, reason, body, headers) = if uri == frame {
-                        (
-                            200,
-                            "OK",
-                            page.as_bytes(),
-                            csp.as_str(),
-                        )
-                    } else {
-                        (404, "Not Found", &b""[..], "Content-Type: text/plain")
-                    };
-                    let stream = SHCreateMemStream(Some(body));
-                    let response = env.CreateWebResourceResponse(
-                        stream.as_ref(),
-                        status,
-                        &windows_core::HSTRING::from(reason),
-                        &windows_core::HSTRING::from(headers),
-                    )?;
-                    args.SetResponse(&response)?;
-                    Ok(())
-                })),
+                &WebResourceRequestedEventHandler::create(Box::new(
+                    move |_, args: Option<ICoreWebView2WebResourceRequestedEventArgs>| {
+                        let Some(args) = args else { return Ok(()) };
+                        let mut uri = windows_core::PWSTR::null();
+                        args.Request()?.Uri(&mut uri)?;
+                        let uri = webview2_com::take_pwstr(uri);
+                        let (status, reason, body, headers) = if uri == frame {
+                            (200, "OK", page.as_bytes(), csp.as_str())
+                        } else {
+                            (404, "Not Found", &b""[..], "Content-Type: text/plain")
+                        };
+                        let stream = SHCreateMemStream(Some(body));
+                        let response = env.CreateWebResourceResponse(
+                            stream.as_ref(),
+                            status,
+                            &windows_core::HSTRING::from(reason),
+                            &windows_core::HSTRING::from(headers),
+                        )?;
+                        args.SetResponse(&response)?;
+                        Ok(())
+                    },
+                )),
                 &mut token,
             );
         }
@@ -766,15 +885,17 @@ fn build(
         );
         // the player's own full-screen button (and Escape to leave it)
         let _ = core.add_ContainsFullScreenElementChanged(
-            &ContainsFullScreenElementChangedEventHandler::create(Box::new(move |sender: Option<ICoreWebView2>, _| {
-                if let Some(sender) = sender {
-                    let mut on = windows_core::BOOL::default();
-                    sender.ContainsFullScreenElement(&mut on)?;
-                    full.store(on.as_bool(), std::sync::atomic::Ordering::Relaxed);
-                    redraw();
-                }
-                Ok(())
-            })),
+            &ContainsFullScreenElementChangedEventHandler::create(Box::new(
+                move |sender: Option<ICoreWebView2>, _| {
+                    if let Some(sender) = sender {
+                        let mut on = windows_core::BOOL::default();
+                        sender.ContainsFullScreenElement(&mut on)?;
+                        full.store(on.as_bool(), std::sync::atomic::Ordering::Relaxed);
+                        redraw();
+                    }
+                    Ok(())
+                },
+            )),
             &mut token,
         );
     }

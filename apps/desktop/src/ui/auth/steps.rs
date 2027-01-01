@@ -11,7 +11,10 @@
 //! - "Something went wrong" when the server never answered.
 
 use chrono::Datelike as _;
-use gpui::{AppContext as _, Context, Div, Entity, FontWeight, ParentElement, Styled, Subscription, Window, prelude::*, px};
+use gpui::{
+    AppContext as _, Context, Div, Entity, FontWeight, ParentElement, Styled, Subscription, Window,
+    prelude::*, px,
+};
 use gpui_component::input::{InputEvent, InputState};
 use gpui_component::v_flex;
 use serde_json::json;
@@ -37,24 +40,33 @@ pub static PREVIEW_CONFIRM: std::sync::Mutex<Option<String>> = std::sync::Mutex:
 pub(in crate::ui) fn inputs(
     window: &mut Window,
     cx: &mut Context<LoginView>,
-) -> (Entity<InputState>, Entity<BirthMonthField>, Vec<Subscription>) {
-    let username = cx.new(|cx| InputState::new(window, cx).placeholder(t("Your username").into_owned()));
+) -> (
+    Entity<InputState>,
+    Entity<BirthMonthField>,
+    Vec<Subscription>,
+) {
+    let username =
+        cx.new(|cx| InputState::new(window, cx).placeholder(t("Your username").into_owned()));
     let birth = cx.new(|cx| BirthMonthField::new(0, 0, window, cx));
     let subs = vec![
-        cx.subscribe_in(&username, window, |this: &mut LoginView, input, ev: &InputEvent, window, cx| match ev {
-            InputEvent::PressEnter { .. } => this.choose_username(window, cx),
-            InputEvent::Change => {
-                // maxlength 32
-                let value = input.read(cx).value().to_string();
-                if value.chars().count() > USERNAME_MAX {
-                    let cut: String = value.chars().take(USERNAME_MAX).collect();
-                    input.update(cx, |s, cx| s.set_value(cut, window, cx));
+        cx.subscribe_in(
+            &username,
+            window,
+            |this: &mut LoginView, input, ev: &InputEvent, window, cx| match ev {
+                InputEvent::PressEnter { .. } => this.choose_username(window, cx),
+                InputEvent::Change => {
+                    // maxlength 32
+                    let value = input.read(cx).value().to_string();
+                    if value.chars().count() > USERNAME_MAX {
+                        let cut: String = value.chars().take(USERNAME_MAX).collect();
+                        input.update(cx, |s, cx| s.set_value(cut, window, cx));
+                    }
+                    this.error = None;
+                    cx.notify();
                 }
-                this.error = None;
-                cx.notify();
-            }
-            InputEvent::Focus | InputEvent::Blur => cx.notify(),
-        }),
+                InputEvent::Focus | InputEvent::Blur => cx.notify(),
+            },
+        ),
         cx.observe(&birth, |this: &mut LoginView, _, cx| {
             this.error = None;
             cx.notify();
@@ -84,7 +96,9 @@ impl LoginView {
             cx.notify();
             return;
         }
-        let Some(api) = self.state.read(cx).core.api() else { return };
+        let Some(api) = self.state.read(cx).core.api() else {
+            return;
+        };
         self.busy = true;
         self.error = None;
         cx.notify();
@@ -110,7 +124,12 @@ impl LoginView {
 
     /// `declare`: the month and year of birth; below 16 asked once more
     /// (`confirmed` is that answer), then `PATCH /auth/account/age`
-    fn declare_age(&mut self, confirmed: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+    fn declare_age(
+        &mut self,
+        confirmed: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.busy || self.state.read(cx).signin.step() != Some(&Step::AgeRequired) {
             return;
         }
@@ -135,7 +154,9 @@ impl LoginView {
                 value
             }
         };
-        let Some(api) = self.state.read(cx).core.api() else { return };
+        let Some(api) = self.state.read(cx).core.api() else {
+            return;
+        };
         self.busy = true;
         self.error = None;
         self.birth.update(cx, |f, _| f.set_disabled(true));
@@ -169,7 +190,14 @@ impl LoginView {
     }
 
     /// The page of a step (in place of the login form)
-    pub(in crate::ui) fn step_card(&mut self, step: Step, p: &Palette, rtl: bool, window: &Window, cx: &mut Context<Self>) -> Div {
+    pub(in crate::ui) fn step_card(
+        &mut self,
+        step: Step,
+        p: &Palette,
+        rtl: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         #[cfg(debug_assertions)]
         if let Some(v) = PREVIEW_CONFIRM.lock().ok().and_then(|mut p| p.take()) {
             self.confirm_under16 = Some(v);
@@ -183,7 +211,14 @@ impl LoginView {
         match step {
             Step::LoggingIn => {
                 // the button shows that it is working
-                let button = self.action_button("auth-step-wait", p, t("Log in").into_owned(), true, |_, _, _, _| {}, cx);
+                let button = self.action_button(
+                    "auth-step-wait",
+                    p,
+                    t("Log in").into_owned(),
+                    true,
+                    |_, _, _, _| {},
+                    cx,
+                );
                 card.child(self.heading(p, ar, t("Logging you in…").into_owned(), None, window))
                     .child(self.actions(p, rtl, None, Some(button)))
             }
@@ -202,7 +237,13 @@ impl LoginView {
                     window,
                     cx,
                 );
-                let back = self.back_button(p, rtl, t("Cancel").into_owned(), |this, _, _, cx| this.signin_event(Event::Cancel, cx), cx);
+                let back = self.back_button(
+                    p,
+                    rtl,
+                    t("Cancel").into_owned(),
+                    |this, _, _, cx| this.signin_event(Event::Cancel, cx),
+                    cx,
+                );
                 let button = self.action_button(
                     "auth-step-username",
                     p,
@@ -221,10 +262,16 @@ impl LoginView {
                     .child(v_flex().w_full().gap(px(20.)).child(field).child(self.actions(p, rtl, Some(back), Some(button))))
             }
             Step::AgeRequired if self.confirm_under16.is_some() => {
-                let back = self.back_button(p, rtl, t("Go back").into_owned(), |this, _, _, cx| {
-                    this.confirm_under16 = None;
-                    cx.notify();
-                }, cx);
+                let back = self.back_button(
+                    p,
+                    rtl,
+                    t("Go back").into_owned(),
+                    |this, _, _, cx| {
+                        this.confirm_under16 = None;
+                        cx.notify();
+                    },
+                    cx,
+                );
                 let button = self.action_button(
                     "auth-step-under16",
                     p,
@@ -248,19 +295,37 @@ impl LoginView {
                 .child(self.actions(p, rtl, Some(back), Some(button)))
             }
             Step::AgeRequired => {
-                let label = text(t("Month and year of birth").into_owned(), 13., 20., FontWeight::SEMIBOLD, p.fg_secondary)
-                    .when(rtl, |d| d.text_right());
+                let label = text(
+                    t("Month and year of birth").into_owned(),
+                    13.,
+                    20.,
+                    FontWeight::SEMIBOLD,
+                    p.fg_secondary,
+                )
+                .when(rtl, |d| d.text_right());
                 let helper = text(
-                    t("We keep only the month and year. They decide which content you can see.").into_owned(),
+                    t("We keep only the month and year. They decide which content you can see.")
+                        .into_owned(),
                     13.,
                     18.,
                     FontWeight::NORMAL,
                     p.fg_muted,
                 )
                 .when(rtl, |d| d.text_right());
-                let field = v_flex().w_full().gap(px(8.)).child(label).child(self.birth.clone()).child(helper);
+                let field = v_flex()
+                    .w_full()
+                    .gap(px(8.))
+                    .child(label)
+                    .child(self.birth.clone())
+                    .child(helper);
                 let error = self.error_box(p, rtl);
-                let back = self.back_button(p, rtl, t("Log out").into_owned(), |this, _, _, cx| this.signin_event(Event::Cancel, cx), cx);
+                let back = self.back_button(
+                    p,
+                    rtl,
+                    t("Log out").into_owned(),
+                    |this, _, _, cx| this.signin_event(Event::Cancel, cx),
+                    cx,
+                );
                 let button = self.action_button(
                     "auth-step-age",
                     p,
@@ -276,11 +341,24 @@ impl LoginView {
                     Some(t("We ask everyone once, to keep younger people safe.").into_owned()),
                     window,
                 ))
-                .child(v_flex().w_full().gap(px(20.)).child(field).children(error).child(self.actions(p, rtl, Some(back), Some(button))))
+                .child(
+                    v_flex()
+                        .w_full()
+                        .gap(px(20.))
+                        .child(field)
+                        .children(error)
+                        .child(self.actions(p, rtl, Some(back), Some(button))),
+                )
             }
             Step::Refused => {
-                let button =
-                    self.action_button("auth-step-refused", p, t("OK").into_owned(), false, |this, _, _, cx| this.signin_event(Event::Dismiss, cx), cx);
+                let button = self.action_button(
+                    "auth-step-refused",
+                    p,
+                    t("OK").into_owned(),
+                    false,
+                    |this, _, _, cx| this.signin_event(Event::Dismiss, cx),
+                    cx,
+                );
                 card.child(self.heading(
                     p,
                     ar,
@@ -317,5 +395,6 @@ impl LoginView {
 
 /// `isAgeRefusal`: the server refused the age (under the minimum)
 fn is_refusal(e: &ApiError) -> bool {
-    super::error_kind(e).as_deref() == Some("AgeRequirementNotMet") || age::is_age_refusal(&json!(e.to_string()))
+    super::error_kind(e).as_deref() == Some("AgeRequirementNotMet")
+        || age::is_age_refusal(&json!(e.to_string()))
 }

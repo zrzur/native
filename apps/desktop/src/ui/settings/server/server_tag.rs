@@ -281,7 +281,10 @@ thread_local! {
 /// GPU shrink it, which blurred it at every scale that is not a power of two.
 fn badge_raster(name: &str, colour: Option<&str>, device: u32) -> Arc<gpui::RenderImage> {
     let (badge, own, runs) = *badge_entry(name);
-    let main = colour.filter(|c| is_tag_colour(c)).map(str::to_lowercase).unwrap_or_else(|| own.to_owned());
+    let main = colour
+        .filter(|c| is_tag_colour(c))
+        .map(str::to_lowercase)
+        .unwrap_or_else(|| own.to_owned());
     let device = device.clamp(8, 256);
     RASTERS.with(|cache| {
         cache
@@ -293,8 +296,18 @@ fn badge_raster(name: &str, colour: Option<&str>, device: u32) -> Arc<gpui::Rend
                 let mut cells = [[0u8; 4]; 256];
                 for run in runs.split(';') {
                     let mut it = run.split(',');
-                    let (Some(y), Some(x), Some(w), Some(key)) = (it.next(), it.next(), it.next(), it.next()) else { continue };
-                    let (Ok(y), Ok(x), Ok(w)) = (y.trim().parse::<usize>(), x.trim().parse::<usize>(), w.trim().parse::<usize>()) else { continue };
+                    let (Some(y), Some(x), Some(w), Some(key)) =
+                        (it.next(), it.next(), it.next(), it.next())
+                    else {
+                        continue;
+                    };
+                    let (Ok(y), Ok(x), Ok(w)) = (
+                        y.trim().parse::<usize>(),
+                        x.trim().parse::<usize>(),
+                        w.trim().parse::<usize>(),
+                    ) else {
+                        continue;
+                    };
                     let fill = match key {
                         "m0" => m0.as_str(),
                         "m1" => main.as_str(),
@@ -318,7 +331,8 @@ fn badge_raster(name: &str, colour: Option<&str>, device: u32) -> Arc<gpui::Rend
                         buf.extend_from_slice(&cells[cy * 16 + cx]);
                     }
                 }
-                let frame = image::RgbaImage::from_raw(device, device, buf).expect("badge bitmap size");
+                let frame =
+                    image::RgbaImage::from_raw(device, device, buf).expect("badge bitmap size");
                 Arc::new(gpui::RenderImage::new(vec![image::Frame::new(frame)]))
             })
             .clone()
@@ -328,11 +342,16 @@ fn badge_raster(name: &str, colour: Option<&str>, device: u32) -> Arc<gpui::Rend
 /// The badge at a size: pixel-exact at the window's scale.
 pub fn badge(name: &str, colour: Option<&str>, size: f32) -> impl IntoElement {
     let (name, colour) = (name.to_owned(), colour.map(str::to_owned));
-    let source = move |window: &mut Window, _: &mut gpui::App| -> Option<Result<Arc<gpui::RenderImage>, gpui::ImageCacheError>> {
+    let source = move |window: &mut Window,
+                       _: &mut gpui::App|
+          -> Option<Result<Arc<gpui::RenderImage>, gpui::ImageCacheError>> {
         let device = (size * window.scale_factor()).round().max(1.) as u32;
         Some(Ok(badge_raster(&name, colour.as_deref(), device)))
     };
-    img(source).flex_none().size(px(size)).object_fit(ObjectFit::Fill)
+    img(source)
+        .flex_none()
+        .size(px(size))
+        .object_fit(ObjectFit::Fill)
 }
 
 /// A server tag's look (`ServerTag`)
@@ -372,7 +391,13 @@ pub fn pill_in(ink: Hsla, look: &Look) -> gpui::Div {
         .gap(px(4.))
         .h(px(20.))
         // `paddingInline: 4px 7px`
-        .map(|d| if crate::ui::is_rtl() { d.pr(px(4.)).pl(px(7.)) } else { d.pl(px(4.)).pr(px(7.)) })
+        .map(|d| {
+            if crate::ui::is_rtl() {
+                d.pr(px(4.)).pl(px(7.))
+            } else {
+                d.pl(px(4.)).pr(px(7.))
+            }
+        })
         .rounded(px(6.))
         .bg(ink.opacity(0.08))
         .text_size(px(12.))
@@ -807,7 +832,11 @@ impl ServerTagPage {
         let server = self.server.clone();
         self.call(
             cx,
-            async move { api.server_perk_on(&server, PERK_SERVER_TAG).await.map(|_| ()) },
+            async move {
+                api.server_perk_on(&server, PERK_SERVER_TAG)
+                    .await
+                    .map(|_| ())
+            },
             |this, r, cx| {
                 if this.finish(&r, cx) {
                     this.load_perks(cx);
@@ -820,12 +849,20 @@ impl ServerTagPage {
     fn turn_off(&mut self, cx: &mut Context<Self>) {
         let Some(api) = self.start(cx) else { return };
         let server = self.server.clone();
-        self.call(cx, async move { api.server_perk_off(&server, PERK_SERVER_TAG).await.map(|_| ()) }, |this, r, cx| {
-            if this.finish(&r, cx) {
-                this.confirm_off = false;
-                this.load_perks(cx);
-            }
-        });
+        self.call(
+            cx,
+            async move {
+                api.server_perk_off(&server, PERK_SERVER_TAG)
+                    .await
+                    .map(|_| ())
+            },
+            |this, r, cx| {
+                if this.finish(&r, cx) {
+                    this.confirm_off = false;
+                    this.load_perks(cx);
+                }
+            },
+        );
     }
 
     /// `save`: `PATCH /servers/:id` `{ tag }`

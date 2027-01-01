@@ -13,9 +13,10 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use gpui::{
-    App, AppContext, ClipboardItem, Context, Entity, EventEmitter, FontWeight, HighlightStyle, InteractiveElement, IntoElement,
-    ParentElement, PathPromptOptions, SharedString, StatefulInteractiveElement, Styled, StyledImage, StyledText, Subscription,
-    Window, div, img, prelude::FluentBuilder, px,
+    App, AppContext, ClipboardItem, Context, Entity, EventEmitter, FontWeight, HighlightStyle,
+    InteractiveElement, IntoElement, ParentElement, PathPromptOptions, SharedString,
+    StatefulInteractiveElement, Styled, StyledImage, StyledText, Subscription, Window, div, img,
+    prelude::FluentBuilder, px,
 };
 use gpui_component::{
     input::{InputEvent, InputState, TextareaState},
@@ -46,21 +47,30 @@ const SEND_MESSAGE: u64 = 1 << 22;
 /// `importAvailability`: is the feature open, and may a template be read by link?
 pub fn availability(state: &Entity<AppState>, cx: &App) -> (bool, bool) {
     let s = state.read(cx);
-    let on = |name: &str| s.config.as_ref().is_some_and(|c| c.features.get(name).and_then(Value::as_bool) == Some(true));
+    let on = |name: &str| {
+        s.config
+            .as_ref()
+            .is_some_and(|c| c.features.get(name).and_then(Value::as_bool) == Some(true))
+    };
     (on("server_import"), on("server_import_link"))
 }
 
 /// `sourceOf`: a link (or bare code), or the template's own text
 fn source_of(input: &str) -> Value {
     let value = input.trim();
-    if value.starts_with('{') || value.contains('\n') { json!({ "text": value }) } else { json!({ "link": value }) }
+    if value.starts_with('{') || value.contains('\n') {
+        json!({ "text": value })
+    } else {
+        json!({ "link": value })
+    }
 }
 
 /// `codeIn`: the code at the end of a template link
 pub fn code_in(link: &str) -> Option<String> {
     let s = link.trim().trim_end_matches('/');
     let code = s.rsplit('/').next()?;
-    (code.len() >= 2 && code.len() <= 32 && code.chars().all(|c| c.is_ascii_alphanumeric())).then(|| code.to_owned())
+    (code.len() >= 2 && code.len() <= 32 && code.chars().all(|c| c.is_ascii_alphanumeric()))
+        .then(|| code.to_owned())
 }
 
 /// `ImportFailure`
@@ -92,11 +102,22 @@ fn failure_of(e: &zrzur_core::ApiError) -> Failure {
         if v.get("type").is_some_and(Value::is_string) {
             Some(v.clone())
         } else {
-            v.as_object()?.values().find(|x| x.get("type").is_some_and(Value::is_string)).cloned()
+            v.as_object()?
+                .values()
+                .find(|x| x.get("type").is_some_and(Value::is_string))
+                .cloned()
         }
     });
-    let ty = found.as_ref().and_then(|v| v.get("type")).and_then(Value::as_str).unwrap_or("");
-    let reason = found.as_ref().and_then(|v| v.get("reason")).and_then(Value::as_str).unwrap_or("");
+    let ty = found
+        .as_ref()
+        .and_then(|v| v.get("type"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let reason = found
+        .as_ref()
+        .and_then(|v| v.get("reason"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
     match ty {
         "ImportInvalid" => match reason {
             "invite_link" => Failure::InviteLink,
@@ -125,10 +146,16 @@ fn n(v: &Value, k: &str) -> u64 {
     v.get(k).and_then(Value::as_u64).unwrap_or(0)
 }
 fn list<'a>(v: &'a Value, k: &str) -> &'a [Value] {
-    v.get(k).and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[])
+    v.get(k)
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
 }
 fn strs(v: &Value, k: &str) -> Vec<String> {
-    list(v, k).iter().filter_map(|x| x.as_str().map(str::to_owned)).collect()
+    list(v, k)
+        .iter()
+        .filter_map(|x| x.as_str().map(str::to_owned))
+        .collect()
 }
 
 /// `PreviewRow` (channel)
@@ -147,7 +174,8 @@ struct ChannelRow {
 /// their categories, the uncategorised ones first; empty groups out.
 fn groups(layout: &Value) -> Vec<(Option<String>, Vec<ChannelRow>)> {
     let row = |c: &Value, category: Option<&Value>| {
-        let rights = if c.get("synced").and_then(Value::as_bool) == Some(true) && category.is_some() {
+        let rights = if c.get("synced").and_then(Value::as_bool) == Some(true) && category.is_some()
+        {
             category.and_then(|g| g.get("default_permissions"))
         } else {
             c.get("default_permissions")
@@ -164,9 +192,21 @@ fn groups(layout: &Value) -> Vec<(Option<String>, Vec<ChannelRow>)> {
             mature: c.get("nsfw").and_then(Value::as_bool) == Some(true),
         }
     };
-    let mut out = vec![(None, list(layout, "channels").iter().map(|c| row(c, None)).collect::<Vec<_>>())];
+    let mut out = vec![(
+        None,
+        list(layout, "channels")
+            .iter()
+            .map(|c| row(c, None))
+            .collect::<Vec<_>>(),
+    )];
     for g in list(layout, "categories") {
-        out.push((Some(s(g, "title").to_owned()), list(g, "channels").iter().map(|c| row(c, Some(g))).collect()));
+        out.push((
+            Some(s(g, "title").to_owned()),
+            list(g, "channels")
+                .iter()
+                .map(|c| row(c, Some(g)))
+                .collect(),
+        ));
     }
     out.retain(|(_, rows)| !rows.is_empty());
     out
@@ -174,7 +214,11 @@ fn groups(layout: &Value) -> Vec<(Option<String>, Vec<ChannelRow>)> {
 
 /// `openingKey`: the first text channel members can write in
 fn opening_key(layout: &Value) -> Option<String> {
-    let rows: Vec<ChannelRow> = groups(layout).into_iter().flat_map(|(_, r)| r).filter(|r| r.kind == "Text").collect();
+    let rows: Vec<ChannelRow> = groups(layout)
+        .into_iter()
+        .flat_map(|(_, r)| r)
+        .filter(|r| r.kind == "Text")
+        .collect();
     rows.iter()
         .find(|r| !r.private && !r.read_only && !r.announcement)
         .or_else(|| rows.iter().find(|r| !r.private))
@@ -187,17 +231,28 @@ fn opening_key(layout: &Value) -> Option<String> {
 fn opening_channel_id(layout: &Value, channels: &[v0::Channel]) -> Option<String> {
     let keys: Vec<&str> = list(layout, "channels")
         .iter()
-        .chain(list(layout, "categories").iter().flat_map(|g| list(g, "channels").iter()))
+        .chain(
+            list(layout, "categories")
+                .iter()
+                .flat_map(|g| list(g, "channels").iter()),
+        )
         .map(|c| s(c, "key"))
         .collect();
     let index = opening_key(layout).and_then(|k| keys.iter().position(|x| *x == k));
-    index.and_then(|i| channels.get(i)).or(channels.first()).map(|c| super::server_flow::channel_id(c).to_owned())
+    index
+        .and_then(|i| channels.get(i))
+        .or(channels.first())
+        .map(|c| super::server_flow::channel_id(c).to_owned())
 }
 
 /// `emojiName`: `Party Parrot.gif` → `party_parrot`
 pub fn emoji_name(file_name: &str, taken: &HashSet<String>) -> String {
     let stem = match file_name.rsplit_once('.') {
-        Some((stem, ext)) if (1..=5).contains(&ext.len()) && ext.chars().all(|c| c.is_ascii_alphanumeric()) => stem,
+        Some((stem, ext))
+            if (1..=5).contains(&ext.len()) && ext.chars().all(|c| c.is_ascii_alphanumeric()) =>
+        {
+            stem
+        }
         _ => file_name,
     };
     let mut base = String::new();
@@ -211,7 +266,11 @@ pub fn emoji_name(file_name: &str, taken: &HashSet<String>) -> String {
     while base.contains("__") {
         base = base.replace("__", "_");
     }
-    let mut base: String = base.trim_matches('_').chars().take(EMOJI_NAME_LIMIT).collect();
+    let mut base: String = base
+        .trim_matches('_')
+        .chars()
+        .take(EMOJI_NAME_LIMIT)
+        .collect();
     while base.ends_with('_') {
         base.pop();
     }
@@ -224,7 +283,11 @@ pub fn emoji_name(file_name: &str, taken: &HashSet<String>) -> String {
     let mut number = 2;
     loop {
         let suffix = format!("_{number}");
-        let name: String = base.chars().take(EMOJI_NAME_LIMIT - suffix.len()).collect::<String>() + &suffix;
+        let name: String = base
+            .chars()
+            .take(EMOJI_NAME_LIMIT - suffix.len())
+            .collect::<String>()
+            + &suffix;
         if !taken.contains(&name) {
             return name;
         }
@@ -301,7 +364,10 @@ pub enum ImportEvent {
     /// Back on the first step
     Leave,
     /// Open what was built
-    Open { server: String, channel: Option<String> },
+    Open {
+        server: String,
+        channel: Option<String>,
+    },
 }
 
 pub struct ServerImport {
@@ -338,26 +404,38 @@ impl ServerImport {
         let link = cx.new(|cx| InputState::new(window, cx).placeholder("https://discord.new/…"));
         let text = cx.new(|cx| TextareaState::new(window, cx).auto_grow(5, 5));
         let name = cx.new(|cx| InputState::new(window, cx));
-        let message = cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).auto_grow(4, 4));
+        let message = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .spell_checker(crate::ui::spellcheck::checker())
+                .auto_grow(4, 4)
+        });
         let subs = vec![
-            cx.subscribe_in(&link, window, |this: &mut Self, _, ev: &InputEvent, window, cx| match ev {
-                InputEvent::PressEnter { .. } => this.read(window, cx),
-                InputEvent::Change => cx.notify(),
-                _ => {}
-            }),
-            cx.subscribe_in(&name, window, |this: &mut Self, input, ev: &InputEvent, window, cx| match ev {
-                InputEvent::PressEnter { .. } => this.build(window, cx),
-                InputEvent::Change => {
-                    // `maxlength`
-                    let v = input.read(cx).value().to_string();
-                    if v.chars().count() > NAME_LIMIT {
-                        let cut: String = v.chars().take(NAME_LIMIT).collect();
-                        input.update(cx, |s, cx| s.set_value(cut, window, cx));
+            cx.subscribe_in(
+                &link,
+                window,
+                |this: &mut Self, _, ev: &InputEvent, window, cx| match ev {
+                    InputEvent::PressEnter { .. } => this.read(window, cx),
+                    InputEvent::Change => cx.notify(),
+                    _ => {}
+                },
+            ),
+            cx.subscribe_in(
+                &name,
+                window,
+                |this: &mut Self, input, ev: &InputEvent, window, cx| match ev {
+                    InputEvent::PressEnter { .. } => this.build(window, cx),
+                    InputEvent::Change => {
+                        // `maxlength`
+                        let v = input.read(cx).value().to_string();
+                        if v.chars().count() > NAME_LIMIT {
+                            let cut: String = v.chars().take(NAME_LIMIT).collect();
+                            input.update(cx, |s, cx| s.set_value(cut, window, cx));
+                        }
+                        cx.notify()
                     }
-                    cx.notify()
-                }
-                _ => {}
-            }),
+                    _ => {}
+                },
+            ),
         ];
         Self {
             state,
@@ -393,9 +471,13 @@ impl ServerImport {
     /// `import-check`, `import-build`, `import-name <name>`.
     pub fn dev(&mut self, cmd: &str, arg: &str, window: &mut Window, cx: &mut Context<Self>) {
         match cmd {
-            "import-link" => self.link.update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
+            "import-link" => self
+                .link
+                .update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
             "import-paste" => self.pasting = true,
-            "import-text" => self.text.update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
+            "import-text" => self
+                .text
+                .update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
             "import-read" => self.read(window, cx),
             "import-back" => self.back(cx),
             // `import-look channels|roles|left`, `import-second`
@@ -430,14 +512,24 @@ impl ServerImport {
                 }));
                 self.second = false;
                 self.look = Look::Channels;
-                self.stage = if arg == "done" { Stage::Done } else { Stage::Preview };
+                self.stage = if arg == "done" {
+                    Stage::Done
+                } else {
+                    Stage::Preview
+                };
                 if arg == "done" {
                     let invite = "https://example.invalid/sample".to_owned();
-                    self.built = Some(Built { server: String::new(), channel: None, invite });
+                    self.built = Some(Built {
+                        server: String::new(),
+                        channel: None,
+                        invite,
+                    });
                 }
             }
             "import-check" => self.agreed = !self.agreed,
-            "import-name" => self.name.update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
+            "import-name" => self
+                .name
+                .update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
             "import-build" => self.build(window, cx),
             _ => {}
         }
@@ -464,7 +556,11 @@ impl ServerImport {
         }
         let text = self.text.read(cx).value().to_string();
         let link = self.link.read(cx).value().to_string();
-        let given = if self.pasting && !text.trim().is_empty() { text } else { link };
+        let given = if self.pasting && !text.trim().is_empty() {
+            text
+        } else {
+            link
+        };
         self.failure = None;
         cx.notify();
         if given.trim().is_empty() {
@@ -484,14 +580,18 @@ impl ServerImport {
             window,
             cx,
             move |api| async move {
-                Ok(api.import_preview(&source).await.map_err(|e| (failure_of(&e), super::error_message(&e))))
+                Ok(api
+                    .import_preview(&source)
+                    .await
+                    .map_err(|e| (failure_of(&e), super::error_message(&e))))
             },
             |this: &mut Self, r, window, cx| {
                 this.busy = false;
                 match r {
                     Ok(Ok(preview)) => {
                         if this.typed_name(cx).is_empty() {
-                            let name: String = s(&preview, "name").chars().take(NAME_LIMIT).collect();
+                            let name: String =
+                                s(&preview, "name").chars().take(NAME_LIMIT).collect();
                             this.name.update(cx, |s, cx| s.set_value(name, window, cx));
                         }
                         this.preview = Some(preview);
@@ -515,10 +615,23 @@ impl ServerImport {
         if !self.can_build(cx) {
             return;
         }
-        let Some(layout) = self.preview.as_ref().and_then(|p| p.get("structure")).cloned() else { return };
+        let Some(layout) = self
+            .preview
+            .as_ref()
+            .and_then(|p| p.get("structure"))
+            .cloned()
+        else {
+            return;
+        };
         let name = self.typed_name(cx);
         let icon = self.icon.clone();
-        let base = self.state.read(cx).config.as_ref().and_then(|c| c.files_url()).unwrap_or_default();
+        let base = self
+            .state
+            .read(cx)
+            .config
+            .as_ref()
+            .and_then(|c| c.files_url())
+            .unwrap_or_default();
         self.busy = true;
         self.failure = None;
         cx.notify();
@@ -530,9 +643,12 @@ impl ServerImport {
                 let made = async {
                     let icon = match icon {
                         Some(path) => {
-                            let bytes = std::fs::read(&path).map_err(|e| zrzur_core::ApiError::Decode(e.to_string()))?;
-                            let filename =
-                                path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "icon.png".into());
+                            let bytes = std::fs::read(&path)
+                                .map_err(|e| zrzur_core::ApiError::Decode(e.to_string()))?;
+                            let filename = path
+                                .file_name()
+                                .map(|n| n.to_string_lossy().to_string())
+                                .unwrap_or_else(|| "icon.png".into());
                             let mime = crate::ui::settings::server::role_editor::mime_of(&filename);
                             Some(api.upload(&base, "icons", &filename, &bytes, mime).await?)
                         }
@@ -555,7 +671,8 @@ impl ServerImport {
                 let mut invite = String::new();
                 if let Some(c) = &channel
                     && let Ok(v0::Invite::Server { code, .. } | v0::Invite::Group { code, .. }) =
-                        api.create_invite_with(c, &json!({ "never_expires": true })).await
+                        api.create_invite_with(c, &json!({ "never_expires": true }))
+                            .await
                 {
                     invite = super::invite_link(&code);
                 }
@@ -566,15 +683,21 @@ impl ServerImport {
                 match r {
                     Ok(Ok((made, channel, invite))) => {
                         let server = made.server.id.clone();
-                        this.state.update(cx, |s, cx| s.joined_server(made.server, made.channels, cx));
+                        this.state
+                            .update(cx, |s, cx| s.joined_server(made.server, made.channels, cx));
                         if !invite.is_empty() {
                             let text = t_args(
                                 "We are opening a home on Zrzur. The channels and roles are set up. Join here: {invite}",
                                 &[("invite", arg(invite.clone()))],
                             );
-                            this.message.update(cx, |s, cx| s.set_value(text, window, cx));
+                            this.message
+                                .update(cx, |s, cx| s.set_value(text, window, cx));
                         }
-                        this.built = Some(Built { server, channel, invite });
+                        this.built = Some(Built {
+                            server,
+                            channel,
+                            invite,
+                        });
                         this.stage = Stage::Done;
                         this.second = false;
                     }
@@ -672,7 +795,9 @@ impl ServerImport {
     /// `addEmoji` + `planEmoji`: which files are added under which names,
     /// and why the rest are not; then one after another.
     fn add_emoji(&mut self, files: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(server) = self.built.as_ref().map(|b| b.server.clone()) else { return };
+        let Some(server) = self.built.as_ref().map(|b| b.server.clone()) else {
+            return;
+        };
         if files.is_empty() {
             return;
         }
@@ -694,14 +819,26 @@ impl ServerImport {
             (
                 slots.saturating_sub(own.len()),
                 crate::ui::settings::server::layout::upload_limit(s, "emojis"),
-                own.iter().map(|e| e.name.clone()).collect::<HashSet<String>>(),
+                own.iter()
+                    .map(|e| e.name.clone())
+                    .collect::<HashSet<String>>(),
             )
         };
         let mut add = Vec::new();
-        let mut left = self.emoji.as_ref().map(|e| e.left.clone()).unwrap_or_default();
+        let mut left = self
+            .emoji
+            .as_ref()
+            .map(|e| e.left.clone())
+            .unwrap_or_default();
         for path in files {
-            let file = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-            let ext = file.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+            let file = path
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default();
+            let ext = file
+                .rsplit_once('.')
+                .map(|(_, e)| e.to_ascii_lowercase())
+                .unwrap_or_default();
             let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
             if !matches!(ext.as_str(), "png" | "gif" | "webp" | "jpg" | "jpeg") {
                 left.push((file, Why::Type));
@@ -716,13 +853,24 @@ impl ServerImport {
             }
         }
         let done = self.emoji.as_ref().map(|e| e.done).unwrap_or(0);
-        self.emoji = Some(EmojiProgress { busy: true, done, total: done + add.len(), left });
+        self.emoji = Some(EmojiProgress {
+            busy: true,
+            done,
+            total: done + add.len(),
+            left,
+        });
         cx.notify();
         add.reverse();
         self.next_emoji(server, add, window, cx);
     }
 
-    fn next_emoji(&mut self, server: String, mut queue: Vec<(PathBuf, String, String)>, window: &mut Window, cx: &mut Context<Self>) {
+    fn next_emoji(
+        &mut self,
+        server: String,
+        mut queue: Vec<(PathBuf, String, String)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some((path, file, name)) = queue.pop() else {
             if let Some(e) = self.emoji.as_mut() {
                 e.busy = false;
@@ -730,7 +878,13 @@ impl ServerImport {
             cx.notify();
             return;
         };
-        let base = self.state.read(cx).config.as_ref().and_then(|c| c.files_url()).unwrap_or_default();
+        let base = self
+            .state
+            .read(cx)
+            .config
+            .as_ref()
+            .and_then(|c| c.files_url())
+            .unwrap_or_default();
         let parent = server.clone();
         let shown = file.clone();
         call(
@@ -738,10 +892,15 @@ impl ServerImport {
             window,
             cx,
             move |api| async move {
-                let bytes = std::fs::read(&path).map_err(|e| zrzur_core::ApiError::Decode(e.to_string()))?;
+                let bytes = std::fs::read(&path)
+                    .map_err(|e| zrzur_core::ApiError::Decode(e.to_string()))?;
                 let mime = crate::ui::settings::server::role_editor::mime_of(&file);
                 let id = api.upload(&base, "emojis", &file, &bytes, mime).await?;
-                let data = v0::DataCreateEmoji { name, parent: v0::EmojiParent::Server { id: parent }, nsfw: false };
+                let data = v0::DataCreateEmoji {
+                    name,
+                    parent: v0::EmojiParent::Server { id: parent },
+                    nsfw: false,
+                };
                 api.create_emoji(&id, &data).await
             },
             move |this: &mut Self, r, window, cx| {
@@ -784,7 +943,9 @@ impl ServerImport {
     pub fn description(&self) -> Option<String> {
         match self.stage {
             Stage::Link => Some(t("Paste the link of your server's template.").into_owned()),
-            Stage::Preview if self.second => Some(t("Give it a name and a picture. Both can change later.").into_owned()),
+            Stage::Preview if self.second => {
+                Some(t("Give it a name and a picture. Both can change later.").into_owned())
+            }
             Stage::Preview => Some(t("Nothing exists yet. Check it, then build.").into_owned()),
             Stage::Done => None,
         }
@@ -796,18 +957,24 @@ impl ServerImport {
         let busy = self.busy;
         let back = {
             let weak = weak.clone();
-            Action::new(t("Back").into_owned()).variant(ActionVariant::Text).start().disabled(busy).on_click(move |_, cx| {
-                let _ = weak.update(cx, |v, cx| v.back(cx));
-            })
+            Action::new(t("Back").into_owned())
+                .variant(ActionVariant::Text)
+                .start()
+                .disabled(busy)
+                .on_click(move |_, cx| {
+                    let _ = weak.update(cx, |v, cx| v.back(cx));
+                })
         };
         let next = || {
             let w = weak.clone();
-            Action::new(t("Next").into_owned()).disabled(busy).on_click(move |_, cx| {
-                let _ = w.update(cx, |v, cx| {
-                    v.second = true;
-                    cx.notify();
-                });
-            })
+            Action::new(t("Next").into_owned())
+                .disabled(busy)
+                .on_click(move |_, cx| {
+                    let _ = w.update(cx, |v, cx| {
+                        v.second = true;
+                        cx.notify();
+                    });
+                })
         };
         match self.stage {
             Stage::Preview if !self.second => vec![back, next()],
@@ -816,35 +983,55 @@ impl ServerImport {
                 let w = weak.clone();
                 vec![
                     back,
-                    Action::new(if busy { t("Reading…") } else { t("Read the template") }.into_owned())
-                        .loading(busy)
-                        .disabled(busy)
-                        .on_click(move |window, cx| {
-                            let _ = w.update(cx, |v, cx| v.read(window, cx));
-                        }),
+                    Action::new(
+                        if busy {
+                            t("Reading…")
+                        } else {
+                            t("Read the template")
+                        }
+                        .into_owned(),
+                    )
+                    .loading(busy)
+                    .disabled(busy)
+                    .on_click(move |window, cx| {
+                        let _ = w.update(cx, |v, cx| v.read(window, cx));
+                    }),
                 ]
             }
             Stage::Preview => {
                 let w = weak.clone();
                 vec![
                     back,
-                    Action::new(if busy { t("Building…") } else { t("Build the server") }.into_owned())
-                        .loading(busy)
-                        .disabled(!self.can_build(cx))
-                        .on_click(move |window, cx| {
-                            let _ = w.update(cx, |v, cx| v.build(window, cx));
-                        }),
+                    Action::new(
+                        if busy {
+                            t("Building…")
+                        } else {
+                            t("Build the server")
+                        }
+                        .into_owned(),
+                    )
+                    .loading(busy)
+                    .disabled(!self.can_build(cx))
+                    .on_click(move |window, cx| {
+                        let _ = w.update(cx, |v, cx| v.build(window, cx));
+                    }),
                 ]
             }
             Stage::Done => {
                 let w = weak.clone();
-                vec![back, Action::new(t("Open the server").into_owned()).on_click(move |_, cx| {
-                    let _ = w.update(cx, |v, cx| {
-                        if let Some(b) = v.built.clone() {
-                            cx.emit(ImportEvent::Open { server: b.server, channel: b.channel });
-                        }
-                    });
-                })]
+                vec![
+                    back,
+                    Action::new(t("Open the server").into_owned()).on_click(move |_, cx| {
+                        let _ = w.update(cx, |v, cx| {
+                            if let Some(b) = v.built.clone() {
+                                cx.emit(ImportEvent::Open {
+                                    server: b.server,
+                                    channel: b.channel,
+                                });
+                            }
+                        });
+                    }),
+                ]
             }
         }
     }
@@ -907,8 +1094,15 @@ impl ServerImport {
     fn link_step(&mut self, window: &mut Window, cx: &mut Context<Self>) -> gpui::Div {
         let p = colors(cx);
         let weak = cx.entity().downgrade();
-        let address = code_in(self.link.read(cx).value().as_ref()).map(|c| format!("{TEMPLATE_ADDRESS}{c}"));
-        let mut col = stack().child(frame::text_field_ltr(window, cx, Some(t("Template link").into_owned().into()), &self.link, None));
+        let address =
+            code_in(self.link.read(cx).value().as_ref()).map(|c| format!("{TEMPLATE_ADDRESS}{c}"));
+        let mut col = stack().child(frame::text_field_ltr(
+            window,
+            cx,
+            Some(t("Template link").into_owned().into()),
+            &self.link,
+            None,
+        ));
         if !self.pasting {
             // where the link comes from, in the box everything else sits in
             col = col.child(
@@ -926,29 +1120,53 @@ impl ServerImport {
                     .child(how_step(3, &t("Copy the link and paste it here."))),
             );
             let w = weak.clone();
-            col = col.child(text_link("import-paste", t("No link? Paste the template text instead").into_owned(), p.link).on_click(
-                move |_, _, cx| {
+            col = col.child(
+                text_link(
+                    "import-paste",
+                    t("No link? Paste the template text instead").into_owned(),
+                    p.link,
+                )
+                .on_click(move |_, _, cx| {
                     let _ = w.update(cx, |v, cx| {
                         v.pasting = true;
                         cx.notify();
                     });
-                },
-            ));
+                }),
+            );
         } else {
             let lead = if address.is_some() {
-                t("Open this address in your browser, copy all the text on that page and paste it here.")
+                t(
+                    "Open this address in your browser, copy all the text on that page and paste it here.",
+                )
             } else {
-                t("Open the template's address in your browser, copy all the text on that page and paste it here.")
+                t(
+                    "Open the template's address in your browser, copy all the text on that page and paste it here.",
+                )
             };
-            let mut paste = v_flex().gap(px(12.)).min_w_0().child(lead_text(lead.into_owned()));
+            let mut paste = v_flex()
+                .gap(px(12.))
+                .min_w_0()
+                .child(lead_text(lead.into_owned()));
             if let Some(a) = address {
                 let w = weak.clone();
                 let copied = self.copied == Some("address");
-                paste = paste.child(copy_row("import-address", a.clone(), copied, move |cx| {
-                    let _ = w.update(cx, |v, cx| v.copy("address", a.clone(), cx));
-                }, cx));
+                paste = paste.child(copy_row(
+                    "import-address",
+                    a.clone(),
+                    copied,
+                    move |cx| {
+                        let _ = w.update(cx, |v, cx| v.copy("address", a.clone(), cx));
+                    },
+                    cx,
+                ));
             }
-            paste = paste.child(area_field(window, cx, t("Template text").into_owned(), &self.text, "import-text"));
+            paste = paste.child(area_field(
+                window,
+                cx,
+                t("Template text").into_owned(),
+                &self.text,
+                "import-text",
+            ));
             col = col.child(paste);
         }
         col = col.children(self.failure_box(cx));
@@ -958,7 +1176,9 @@ impl ServerImport {
 
     fn preview_step(&mut self, window: &mut Window, cx: &mut Context<Self>) -> gpui::Div {
         let p = colors(cx);
-        let Some(preview) = self.preview.clone() else { return stack() };
+        let Some(preview) = self.preview.clone() else {
+            return stack();
+        };
         let report = preview.get("report").cloned().unwrap_or(Value::Null);
         let layout = preview.get("structure").cloned().unwrap_or(Value::Null);
         let held: HashSet<String> = strs(&report, "held_back").into_iter().collect();
@@ -976,8 +1196,19 @@ impl ServerImport {
                 .line_height(px(18.))
                 .text_color(p.fg_secondary)
                 .child(icon(icon_name, 16., tok::icon_muted()))
-                .child(div().min_w_0().truncate().child(crate::ui::dir_text::says_line(word)))
-                .child(div().flex_none().font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).child(v.to_string()))
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .child(crate::ui::dir_text::says_line(word)),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(p.fg_primary)
+                        .child(v.to_string()),
+                )
         };
         let weak = cx.entity().downgrade();
         let tabs = super::event_parts::part_tabs(
@@ -1003,13 +1234,22 @@ impl ServerImport {
                 hrow()
                     .w_full()
                     .gap(px(8.))
-                    .child(count("folder", t("Categories").into_owned(), n(&report, "categories")))
-                    .child(count("hash", t("Channels").into_owned(), n(&report, "channels")))
+                    .child(count(
+                        "folder",
+                        t("Categories").into_owned(),
+                        n(&report, "categories"),
+                    ))
+                    .child(count(
+                        "hash",
+                        t("Channels").into_owned(),
+                        n(&report, "channels"),
+                    ))
                     .child(count("users", t("Roles").into_owned(), n(&report, "roles"))),
             )
             .child(tabs);
         // one part at a time, each a list that scrolls by itself
-        let tallest = frame::creation_room(f32::from(window.viewport_size().height)) - 18. - 12. - 36. - 12.;
+        let tallest =
+            frame::creation_room(f32::from(window.viewport_size().height)) - 18. - 12. - 36. - 12.;
         let mut col = stack();
         // the channels under their categories
         let mut groups_col = v_flex().gap(px(16.)).min_w_0();
@@ -1028,7 +1268,11 @@ impl ServerImport {
                 } else {
                     "hash"
                 };
-                let mut r = parts::row(SharedString::from(format!("import-ch-{gi}-{ri}")), bidi(&row.name)).icon_el(icon(name, 20., tok::icon_muted()));
+                let mut r = parts::row(
+                    SharedString::from(format!("import-ch-{gi}-{ri}")),
+                    bidi(&row.name),
+                )
+                .icon_el(icon(name, 20., tok::icon_muted()));
                 if row.mature || row.private || row.read_only {
                     let mut tags = hrow().flex_wrap().gap(px(4.));
                     // "18+" keeps its order in Arabic too
@@ -1060,10 +1304,17 @@ impl ServerImport {
                     .and_then(Value::as_str)
                     .and_then(crate::ui::chat::css_colour)
                     .unwrap_or(p.fg_muted);
-                let mut r = parts::row(SharedString::from(format!("import-role-{i}")), bidi(s(role, "name")))
-                    .icon_el(div().size(px(12.)).rounded_full().bg(colour));
+                let mut r = parts::row(
+                    SharedString::from(format!("import-role-{i}")),
+                    bidi(s(role, "name")),
+                )
+                .icon_el(div().size(px(12.)).rounded_full().bg(colour));
                 if held.contains(s(role, "name")) {
-                    r = r.control(parts::status(&p, t("Control held back").into_owned(), Some(tok::warning())));
+                    r = r.control(parts::status(
+                        &p,
+                        t("Control held back").into_owned(),
+                        Some(tok::warning()),
+                    ));
                 }
                 sec = sec.row(r);
             }
@@ -1091,13 +1342,26 @@ impl ServerImport {
         }
         let skipped = strs(&report, "skipped_channels");
         if !skipped.is_empty() {
-            sec = sec.row(wont("wont-skipped", tf("Channels of a kind Zrzur can't build: {0}", &[arg(listed(&skipped))]), true));
+            sec = sec.row(wont(
+                "wont-skipped",
+                tf(
+                    "Channels of a kind Zrzur can't build: {0}",
+                    &[arg(listed(&skipped))],
+                ),
+                true,
+            ));
         }
-        let (over_c, over_r) = (n(&report, "over_limit_channels"), n(&report, "over_limit_roles"));
+        let (over_c, over_r) = (
+            n(&report, "over_limit_channels"),
+            n(&report, "over_limit_roles"),
+        );
         if over_c + over_r > 0 {
             sec = sec.row(wont(
                 "wont-over",
-                tf("Beyond what one server holds here and left out: {0} channels, {1} roles", &[over_c.into(), over_r.into()]),
+                tf(
+                    "Beyond what one server holds here and left out: {0} channels, {1} roles",
+                    &[over_c.into(), over_r.into()],
+                ),
                 true,
             ));
         }
@@ -1107,19 +1371,32 @@ impl ServerImport {
                 "wont-short",
                 t_args(
                     "Names longer than {NAME_LIMIT} characters were shortened: {0}",
-                    &[("NAME_LIMIT", (NAME_LIMIT as u64).into()), ("0", shortened.into())],
+                    &[
+                        ("NAME_LIMIT", (NAME_LIMIT as u64).into()),
+                        ("0", shortened.into()),
+                    ],
                 ),
                 true,
             ));
         }
         let unmatched = list(&report, "unmatched_permissions").len() as u64;
         if unmatched > 0 {
-            sec = sec.row(wont("wont-unmatched", tf("Kinds of permission Zrzur has no match for: {0}", &[unmatched.into()]), false));
+            sec = sec.row(wont(
+                "wont-unmatched",
+                tf(
+                    "Kinds of permission Zrzur has no match for: {0}",
+                    &[unmatched.into()],
+                ),
+                false,
+            ));
         }
         if n(&report, "member_overrides") > 0 {
             sec = sec.row(wont(
                 "wont-members",
-                tf("Permissions set for single members: {0}", &[n(&report, "member_overrides").into()]),
+                tf(
+                    "Permissions set for single members: {0}",
+                    &[n(&report, "member_overrides").into()],
+                ),
                 false,
             ));
         }
@@ -1150,16 +1427,25 @@ impl ServerImport {
             Look::Roles => "import-look-roles",
             Look::Left => "import-look-left",
         };
-        v_flex().w_full().gap(px(12.)).child(head).child(super::event_parts::own_list(id, tallest, col))
+        v_flex()
+            .w_full()
+            .gap(px(12.))
+            .child(head)
+            .child(super::event_parts::own_list(id, tallest, col))
     }
 
     /// After the look: the new server's picture, name and the owner rules.
     fn preview_name(&mut self, window: &mut Window, cx: &mut Context<Self>) -> gpui::Div {
-        let mut col = stack()
-            .child(self.yours(window, cx))
-            .child(fine(t("Only copy a server you run or have permission to copy.").into_owned()));
+        let mut col = stack().child(self.yours(window, cx)).child(fine(
+            t("Only copy a server you run or have permission to copy.").into_owned(),
+        ));
         if self.busy {
-            col = col.child(div().text_size(px(13.)).text_color(tok::fg_secondary()).child(t("Building your server…").into_owned()));
+            col = col.child(
+                div()
+                    .text_size(px(13.))
+                    .text_color(tok::fg_secondary())
+                    .child(t("Building your server…").into_owned()),
+            );
         }
         // the failure shows in the dialog's error line, which stays in view
         col
@@ -1167,7 +1453,9 @@ impl ServerImport {
 
     /// The failure of the preview step, for the dialog's own error line
     pub fn frame_error(&self) -> Option<String> {
-        (self.stage == Stage::Preview).then(|| self.failure_text()).flatten()
+        (self.stage == Stage::Preview)
+            .then(|| self.failure_text())
+            .flatten()
     }
 
     /// The same picture, name and rules as "Make it yours"
@@ -1192,7 +1480,14 @@ impl ServerImport {
             .on_click(move |_, window, cx| {
                 let _ = w.update(cx, |v, cx| v.pick_icon(window, cx));
             })
-            .when_some(self.icon.clone(), |d, path| d.child(img(path).size_full().rounded(crate::ui::frame::server_radius(80.)).object_fit(gpui::ObjectFit::Cover)))
+            .when_some(self.icon.clone(), |d, path| {
+                d.child(
+                    img(path)
+                        .size_full()
+                        .rounded(crate::ui::frame::server_radius(80.))
+                        .object_fit(gpui::ObjectFit::Cover),
+                )
+            })
             .child(
                 div()
                     .absolute()
@@ -1200,31 +1495,61 @@ impl ServerImport {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .when(!empty, |d| d.bg(gpui::rgba(0x080a0e80)).opacity(0.).hover(|d| d.opacity(1.)))
-                    .child(icon("upload-simple", 20., if empty { tok::fg_muted() } else { gpui::white() })),
+                    .when(!empty, |d| {
+                        d.bg(gpui::rgba(0x080a0e80))
+                            .opacity(0.)
+                            .hover(|d| d.opacity(1.))
+                    })
+                    .child(icon(
+                        "upload-simple",
+                        20.,
+                        if empty {
+                            tok::fg_muted()
+                        } else {
+                            gpui::white()
+                        },
+                    )),
             );
         let w = weak.clone();
         let remove = (!empty && !busy).then(|| {
-            parts::icon_button(&p, "import-icon-remove", gpui_kit_assets::IconName::Trash, t("Remove server icon").into_owned(), parts::Variant::Text)
-                .on_click(move |_, _, cx| {
-                    let _ = w.update(cx, |v, cx| {
-                        v.icon = None;
-                        cx.notify();
-                    });
-                })
+            parts::icon_button(
+                &p,
+                "import-icon-remove",
+                gpui_kit_assets::IconName::Trash,
+                t("Remove server icon").into_owned(),
+                parts::Variant::Text,
+            )
+            .on_click(move |_, _, cx| {
+                let _ = w.update(cx, |v, cx| {
+                    v.icon = None;
+                    cx.notify();
+                });
+            })
         });
-        let picker = div()
-            .relative()
-            .self_center()
-            .min_h(px(80.))
-            .child(hrow().items_center().gap(px(8.)).child(picture).children(remove));
+        let picker = div().relative().self_center().min_h(px(80.)).child(
+            hrow()
+                .items_center()
+                .gap(px(8.))
+                .child(picture)
+                .children(remove),
+        );
 
         let mut label = hrow().flex_wrap().flex_1().min_w_0();
-        for node in zrzur_i18n::parse_rich(&t("I agree to <0>Zrzur's rules for server owners</0>")) {
+        for node in zrzur_i18n::parse_rich(&t("I agree to <0>Zrzur's rules for server owners</0>"))
+        {
             match node {
                 RichNode::Text(s) => label = label.child(div().child(s)),
                 RichNode::Element { children, .. } => {
-                    let text: String = children.iter().filter_map(|c| if let RichNode::Text(s) = c { Some(s.as_str()) } else { None }).collect();
+                    let text: String = children
+                        .iter()
+                        .filter_map(|c| {
+                            if let RichNode::Text(s) = c {
+                                Some(s.as_str())
+                            } else {
+                                None
+                            }
+                        })
+                        .collect();
                     label = label.child(
                         div()
                             .id("import-rules-link")
@@ -1259,25 +1584,41 @@ impl ServerImport {
                 });
             })
             .child(label)
-            .child(parts::toggle(&p, "import-rules-toggle", self.agreed, move |on, _, cx| {
-                let _ = w2.update(cx, |v, cx| {
-                    if !v.busy {
-                        v.agreed = on;
-                        cx.notify();
-                    }
-                });
-            }));
+            .child(parts::toggle(
+                &p,
+                "import-rules-toggle",
+                self.agreed,
+                move |on, _, cx| {
+                    let _ = w2.update(cx, |v, cx| {
+                        if !v.busy {
+                            v.agreed = on;
+                            cx.notify();
+                        }
+                    });
+                },
+            ));
         frame::column()
             .gap(px(12.))
             .child(picker)
-            .child(frame::text_field(window, cx, Some(t("Server name").into_owned().into()), &self.name, Some(NAME_LIMIT)))
+            .child(frame::text_field(
+                window,
+                cx,
+                Some(t("Server name").into_owned().into()),
+                &self.name,
+                Some(NAME_LIMIT),
+            ))
             .child(rules)
     }
 
     fn done_step(&mut self, window: &mut Window, cx: &mut Context<Self>) -> gpui::Div {
         let p = colors(cx);
         let weak = cx.entity().downgrade();
-        let report = self.preview.as_ref().and_then(|v| v.get("report")).cloned().unwrap_or(Value::Null);
+        let report = self
+            .preview
+            .as_ref()
+            .and_then(|v| v.get("report"))
+            .cloned()
+            .unwrap_or(Value::Null);
         if self.second {
             return stack().child(self.emoji_step(cx)).child(fine(
                 t("Roles are empty until people join: give them out in Server settings. A role that belonged to a bot can be removed there.")
@@ -1291,16 +1632,27 @@ impl ServerImport {
                         "import-ready",
                         tf(
                             "{0} categories, {1} channels and {2} roles are in place.",
-                            &[n(&report, "categories").into(), n(&report, "channels").into(), n(&report, "roles").into()],
+                            &[
+                                n(&report, "categories").into(),
+                                n(&report, "channels").into(),
+                                n(&report, "roles").into(),
+                            ],
                         ),
                     )
                     .icon_el(status_dot(tok::success())),
                 )
                 .render(&p),
         );
-        let invite = self.built.as_ref().map(|b| b.invite.clone()).unwrap_or_default();
+        let invite = self
+            .built
+            .as_ref()
+            .map(|b| b.invite.clone())
+            .unwrap_or_default();
         if invite.is_empty() {
-            col = col.child(fine(t("Make an invite from the server's menu when you are ready to bring people in.").into_owned()));
+            col = col.child(fine(
+                t("Make an invite from the server's menu when you are ready to bring people in.")
+                    .into_owned(),
+            ));
         } else {
             let w = weak.clone();
             let i = invite.clone();
@@ -1308,21 +1660,40 @@ impl ServerImport {
             let message = self.message.read(cx).value().to_string();
             col = col
                 .child(field_label(t("Invite link").into_owned()))
-                .child(copy_row("import-invite", invite, self.copied == Some("invite"), move |cx| {
-                    let _ = w.update(cx, |v, cx| v.copy("invite", i.clone(), cx));
-                }, cx))
-                .child(area_field(window, cx, t("A message for your old community").into_owned(), &self.message, "import-message"))
+                .child(copy_row(
+                    "import-invite",
+                    invite,
+                    self.copied == Some("invite"),
+                    move |cx| {
+                        let _ = w.update(cx, |v, cx| v.copy("invite", i.clone(), cx));
+                    },
+                    cx,
+                ))
+                .child(area_field(
+                    window,
+                    cx,
+                    t("A message for your old community").into_owned(),
+                    &self.message,
+                    "import-message",
+                ))
                 .child(
                     hrow()
                         .items_center()
                         .justify_between()
                         .gap(px(12.))
-                        .child(div().flex_1().min_w_0().child(fine(t("Yours to edit and post. Zrzur posts nothing anywhere.").into_owned())))
+                        .child(div().flex_1().min_w_0().child(fine(
+                            t("Yours to edit and post. Zrzur posts nothing anywhere.").into_owned(),
+                        )))
                         .child(
                             parts::button(
                                 &p,
                                 "import-copy-message",
-                                if self.copied == Some("message") { t("Copied") } else { t("Copy message") }.into_owned(),
+                                if self.copied == Some("message") {
+                                    t("Copied")
+                                } else {
+                                    t("Copy message")
+                                }
+                                .into_owned(),
                                 parts::Variant::Tonal,
                             )
                             .on_click(move |_, _, cx| {
@@ -1342,7 +1713,10 @@ impl ServerImport {
         let state = self.emoji.clone();
         let status = match &state {
             None => t("Only add emoji you made or have the right to use.").into_owned(),
-            Some(e) if e.busy => tf("Adding emoji… {0} of {1}", &[(e.done as u64).into(), (e.total as u64).into()]),
+            Some(e) if e.busy => tf(
+                "Adding emoji… {0} of {1}",
+                &[(e.done as u64).into(), (e.total as u64).into()],
+            ),
             Some(e) => tf("Emoji added: {0}", &[(e.done as u64).into()]),
         };
         // the files left out, one reason a line
@@ -1360,26 +1734,42 @@ impl ServerImport {
             }
         }
         let busy = state.as_ref().is_some_and(|e| e.busy);
-        let mut r = parts::row("import-emoji", status).icon_el(icon("smiley", 20., tok::icon_muted())).control(
-            parts::button(&p, "import-emoji-files", t("Choose emoji files").into_owned(), parts::Variant::Tonal)
+        let mut r = parts::row("import-emoji", status)
+            .icon_el(icon("smiley", 20., tok::icon_muted()))
+            .control(
+                parts::button(
+                    &p,
+                    "import-emoji-files",
+                    t("Choose emoji files").into_owned(),
+                    parts::Variant::Tonal,
+                )
                 .when(busy, |d| d.opacity(0.5))
                 .on_click(move |_, window, cx| {
                     let _ = weak.update(cx, |v, cx| v.pick_emoji(window, cx));
                 }),
-        );
+            );
         if !reasons.is_empty() {
             let mut left = v_flex().gap(px(2.));
             for (_, (why, names)) in reasons {
                 let names = arg(listed(&names));
                 let line = match why {
-                    Why::Type => t_args("Not an image Zrzur can use (PNG, GIF, WebP or JPEG): {names}", &[("names", names)]),
+                    Why::Type => t_args(
+                        "Not an image Zrzur can use (PNG, GIF, WebP or JPEG): {names}",
+                        &[("names", names)],
+                    ),
                     Why::Size => t_args("Too large for an emoji: {names}", &[("names", names)]),
-                    Why::Room => t_args("No room left for more emoji: {names}", &[("names", names)]),
+                    Why::Room => {
+                        t_args("No room left for more emoji: {names}", &[("names", names)])
+                    }
                     Why::Failed => t_args("Could not be added: {names}", &[("names", names)]),
                 };
                 left = left.child(div().child(line));
             }
-            r = r.description_el(super::event_parts::own_list("import-emoji-left", 120., left));
+            r = r.description_el(super::event_parts::own_list(
+                "import-emoji-left",
+                120.,
+                left,
+            ));
         }
         parts::section(t("Bring your emoji").into_owned())
             .description(
@@ -1405,7 +1795,11 @@ fn bidi(s: &str) -> String {
 
 /// `Lead`: 15/22 secondary
 fn lead_text(s: String) -> gpui::Div {
-    div().text_size(px(15.)).line_height(px(22.)).text_color(tok::fg_secondary()).child(s)
+    div()
+        .text_size(px(15.))
+        .line_height(px(22.))
+        .text_color(tok::fg_secondary())
+        .child(s)
 }
 
 /// One of the three steps to a template link: its number, then the words,
@@ -1423,7 +1817,11 @@ fn how_step(n: usize, words: &str) -> gpui::Div {
                         text.push_str(s);
                     }
                 }
-                let style = HighlightStyle { font_weight: Some(FontWeight::SEMIBOLD), color: Some(tok::fg_primary()), ..Default::default() };
+                let style = HighlightStyle {
+                    font_weight: Some(FontWeight::SEMIBOLD),
+                    color: Some(tok::fg_primary()),
+                    ..Default::default()
+                };
                 bold.push((from..text.len(), style));
             }
         }
@@ -1434,18 +1832,39 @@ fn how_step(n: usize, words: &str) -> gpui::Div {
         .text_size(px(14.))
         .line_height(px(20.))
         .text_color(tok::fg_secondary())
-        .child(div().flex_none().w(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::accent()).child(n.to_string()))
-        .child(div().flex_1().min_w_0().child(StyledText::new(text).with_highlights(bold)))
+        .child(
+            div()
+                .flex_none()
+                .w(px(12.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(tok::accent())
+                .child(n.to_string()),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(StyledText::new(text).with_highlights(bold)),
+        )
 }
 
 /// `Fine`: 13/20 muted
 fn fine(s: String) -> gpui::Div {
-    div().text_size(px(13.)).line_height(px(20.)).text_color(tok::fg_muted()).child(s)
+    div()
+        .text_size(px(13.))
+        .line_height(px(20.))
+        .text_color(tok::fg_muted())
+        .child(s)
 }
 
 /// `FieldLabel`: 13/20 600 secondary
 fn field_label(s: String) -> gpui::Div {
-    div().text_size(px(16.)).line_height(px(20.)).font_weight(FontWeight::MEDIUM).text_color(tok::fg_primary()).child(s)
+    div()
+        .text_size(px(16.))
+        .line_height(px(20.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(tok::fg_primary())
+        .child(s)
 }
 
 /// `TextLink`: a quiet link-coloured button, underlined on hover
@@ -1467,7 +1886,13 @@ fn text_link(id: &'static str, s: String, link: gpui::Hsla) -> gpui::Stateful<gp
 
 /// `CopyRow`: a read-only field (44 high, monospace, left to right) and its
 /// Copy button.
-fn copy_row(id: &'static str, value: String, copied: bool, on_copy: impl Fn(&mut App) + 'static, cx: &App) -> gpui::Div {
+fn copy_row(
+    id: &'static str,
+    value: String,
+    copied: bool,
+    on_copy: impl Fn(&mut App) + 'static,
+    cx: &App,
+) -> gpui::Div {
     let p = colors(cx);
     hrow()
         .w_full()
@@ -1491,24 +1916,37 @@ fn copy_row(id: &'static str, value: String, copied: bool, on_copy: impl Fn(&mut
                 .child(div().w_full().truncate().child(value)),
         )
         .child(
-            parts::button(&p, id, if copied { t("Copied") } else { t("Copy") }.into_owned(), parts::Variant::Tonal)
-                .on_click(move |_, _, cx| on_copy(cx)),
+            parts::button(
+                &p,
+                id,
+                if copied { t("Copied") } else { t("Copy") }.into_owned(),
+                parts::Variant::Tonal,
+            )
+            .on_click(move |_, _, cx| on_copy(cx)),
         )
 }
 
 /// The web's `TextField` with `rows`: the label, then the box (radius 10,
 /// 10 14 padding, the field colours, the accent border on focus).
-fn area_field(window: &Window, cx: &App, label: String, input: &Entity<TextareaState>, id: &'static str) -> gpui::Div {
+fn area_field(
+    window: &Window,
+    cx: &App,
+    label: String,
+    input: &Entity<TextareaState>,
+    id: &'static str,
+) -> gpui::Div {
     let p = colors(cx);
     v_flex()
         .w_full()
         .gap(px(8.))
-        .child(
-            frame::field_label(&p, label),
-        )
-        .child(
-            crate::ui::kit::text_field::textarea_field(id, input, crate::ui::kit::text_field::FieldLook::default().height(64.), window, cx),
-        )
+        .child(frame::field_label(&p, label))
+        .child(crate::ui::kit::text_field::textarea_field(
+            id,
+            input,
+            crate::ui::kit::text_field::FieldLook::default().height(64.),
+            window,
+            cx,
+        ))
 }
 
 #[cfg(test)]
@@ -1526,8 +1964,14 @@ mod tests {
 
     #[test]
     fn codes_and_sources() {
-        assert_eq!(code_in("https://discord.new/AbC123").as_deref(), Some("AbC123"));
-        assert_eq!(code_in("https://discord.com/template/xYz9/"), Some("xYz9".into()));
+        assert_eq!(
+            code_in("https://discord.new/AbC123").as_deref(),
+            Some("AbC123")
+        );
+        assert_eq!(
+            code_in("https://discord.com/template/xYz9/"),
+            Some("xYz9".into())
+        );
         assert!(source_of("{\"a\":1}").get("text").is_some());
         assert!(source_of("https://discord.new/x1").get("link").is_some());
     }

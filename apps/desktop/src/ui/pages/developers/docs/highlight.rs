@@ -35,25 +35,115 @@ fn language(lang: &str) -> Option<&'static str> {
 }
 
 const JS_KEYWORDS: &[&str] = &[
-    "as", "async", "await", "break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete", "do", "else", "export",
-    "extends", "finally", "for", "from", "function", "if", "import", "in", "instanceof", "interface", "let", "new", "of", "return", "static",
-    "switch", "throw", "try", "type", "typeof", "var", "void", "while", "with", "yield", "enum", "implements", "private", "public", "readonly",
+    "as",
+    "async",
+    "await",
+    "break",
+    "case",
+    "catch",
+    "class",
+    "const",
+    "continue",
+    "debugger",
+    "default",
+    "delete",
+    "do",
+    "else",
+    "export",
+    "extends",
+    "finally",
+    "for",
+    "from",
+    "function",
+    "if",
+    "import",
+    "in",
+    "instanceof",
+    "interface",
+    "let",
+    "new",
+    "of",
+    "return",
+    "static",
+    "switch",
+    "throw",
+    "try",
+    "type",
+    "typeof",
+    "var",
+    "void",
+    "while",
+    "with",
+    "yield",
+    "enum",
+    "implements",
+    "private",
+    "public",
+    "readonly",
 ];
 const JS_BUILTINS: &[&str] = &[
-    "console", "process", "JSON", "Math", "Object", "Array", "Promise", "Error", "Date", "Number", "String", "Boolean", "Map", "Set",
-    "fetch", "setTimeout", "setInterval", "clearTimeout", "clearInterval", "require", "module", "globalThis", "Buffer", "URL", "WebSocket",
-    "this", "super", "Symbol", "BigInt", "FormData", "Blob", "crypto",
+    "console",
+    "process",
+    "JSON",
+    "Math",
+    "Object",
+    "Array",
+    "Promise",
+    "Error",
+    "Date",
+    "Number",
+    "String",
+    "Boolean",
+    "Map",
+    "Set",
+    "fetch",
+    "setTimeout",
+    "setInterval",
+    "clearTimeout",
+    "clearInterval",
+    "require",
+    "module",
+    "globalThis",
+    "Buffer",
+    "URL",
+    "WebSocket",
+    "this",
+    "super",
+    "Symbol",
+    "BigInt",
+    "FormData",
+    "Blob",
+    "crypto",
 ];
-const LITERALS: &[&str] = &["true", "false", "null", "undefined", "NaN", "Infinity", "None", "True", "False"];
+const LITERALS: &[&str] = &[
+    "true",
+    "false",
+    "null",
+    "undefined",
+    "NaN",
+    "Infinity",
+    "None",
+    "True",
+    "False",
+];
 const PY_KEYWORDS: &[&str] = &[
-    "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del", "elif", "else", "except", "finally", "for", "from",
-    "global", "if", "import", "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while", "with", "yield", "print",
+    "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del", "elif",
+    "else", "except", "finally", "for", "from", "global", "if", "import", "in", "is", "lambda",
+    "nonlocal", "not", "or", "pass", "raise", "return", "try", "while", "with", "yield", "print",
 ];
-const BASH_KEYWORDS: &[&str] = &["if", "then", "else", "elif", "fi", "for", "while", "in", "do", "done", "case", "esac", "function", "return"];
-const BASH_BUILTINS: &[&str] = &["echo", "cd", "export", "set", "unset", "source", "exit", "read", "printf", "test", "eval", "exec", "alias"];
+const BASH_KEYWORDS: &[&str] = &[
+    "if", "then", "else", "elif", "fi", "for", "while", "in", "do", "done", "case", "esac",
+    "function", "return",
+];
+const BASH_BUILTINS: &[&str] = &[
+    "echo", "cd", "export", "set", "unset", "source", "exit", "read", "printf", "test", "eval",
+    "exec", "alias",
+];
 
 pub fn highlight(lang: Option<&str>, code: &str) -> Vec<(Range<usize>, Tok)> {
-    let Some(lang) = lang.and_then(language) else { return vec![] };
+    let Some(lang) = lang.and_then(language) else {
+        return vec![];
+    };
     let b = code.as_bytes();
     let mut out = vec![];
     let mut i = 0;
@@ -106,7 +196,9 @@ pub fn highlight(lang: Option<&str>, code: &str) -> Vec<(Range<usize>, Tok)> {
             match (line.find(':'), line.find(' ')) {
                 (Some(colon), Some(sp)) if colon < sp => out.push((i..i + colon, Tok::Keyword)),
                 (Some(colon), None) => out.push((i..i + colon, Tok::Keyword)),
-                (_, Some(sp)) if !line.starts_with(['{', '[', ' ']) => out.push((i..i + sp, Tok::Keyword)),
+                (_, Some(sp)) if !line.starts_with(['{', '[', ' ']) => {
+                    out.push((i..i + sp, Tok::Keyword))
+                }
                 _ => {}
             }
             i = end;
@@ -140,7 +232,8 @@ pub fn highlight(lang: Option<&str>, code: &str) -> Vec<(Range<usize>, Tok)> {
                 }
                 i = (i + 1).min(b.len());
             } else {
-                while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_' || b[i] == b':') {
+                while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_' || b[i] == b':')
+                {
                     i += 1;
                 }
             }
@@ -148,7 +241,12 @@ pub fn highlight(lang: Option<&str>, code: &str) -> Vec<(Range<usize>, Tok)> {
             continue;
         }
         // numbers
-        if c.is_ascii_digit() && (start == 0 || !(b[start - 1].is_ascii_alphanumeric() || b[start - 1] == b'_' || b[start - 1] == b'-' && lang == "bash")) {
+        if c.is_ascii_digit()
+            && (start == 0
+                || !(b[start - 1].is_ascii_alphanumeric()
+                    || b[start - 1] == b'_'
+                    || b[start - 1] == b'-' && lang == "bash"))
+        {
             while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'.' || b[i] == b'_') {
                 i += 1;
             }
@@ -156,21 +254,44 @@ pub fn highlight(lang: Option<&str>, code: &str) -> Vec<(Range<usize>, Tok)> {
             continue;
         }
         // words
-        if c.is_ascii_alphabetic() || c == b'_' || (c == b'-' && lang == "powershell" && b.get(i + 1).is_some_and(u8::is_ascii_alphabetic)) {
+        if c.is_ascii_alphabetic()
+            || c == b'_'
+            || (c == b'-'
+                && lang == "powershell"
+                && b.get(i + 1).is_some_and(u8::is_ascii_alphabetic))
+        {
             i += 1;
-            while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_' || (lang == "powershell" && b[i] == b'-')) {
+            while i < b.len()
+                && (b[i].is_ascii_alphanumeric()
+                    || b[i] == b'_'
+                    || (lang == "powershell" && b[i] == b'-'))
+            {
                 i += 1;
             }
             let word = &code[start..i];
             let kind = match lang {
-                "js" if JS_KEYWORDS.contains(&word) || JS_BUILTINS.contains(&word) || LITERALS.contains(&word) => Some(Tok::Keyword),
+                "js" if JS_KEYWORDS.contains(&word)
+                    || JS_BUILTINS.contains(&word)
+                    || LITERALS.contains(&word) =>
+                {
+                    Some(Tok::Keyword)
+                }
                 "js" if b.get(i) == Some(&b'(') => Some(Tok::Title),
                 "json" if LITERALS.contains(&word) => Some(Tok::Keyword),
-                "python" if PY_KEYWORDS.contains(&word) || LITERALS.contains(&word) => Some(Tok::Keyword),
+                "python" if PY_KEYWORDS.contains(&word) || LITERALS.contains(&word) => {
+                    Some(Tok::Keyword)
+                }
                 "python" if b.get(i) == Some(&b'(') => Some(Tok::Title),
-                "bash" if BASH_KEYWORDS.contains(&word) || BASH_BUILTINS.contains(&word) => Some(Tok::Keyword),
+                "bash" if BASH_KEYWORDS.contains(&word) || BASH_BUILTINS.contains(&word) => {
+                    Some(Tok::Keyword)
+                }
                 "powershell" if word.starts_with('-') => Some(Tok::Keyword),
-                "powershell" if word.contains('-') && word.chars().next().is_some_and(|c| c.is_ascii_uppercase()) => Some(Tok::Keyword),
+                "powershell"
+                    if word.contains('-')
+                        && word.chars().next().is_some_and(|c| c.is_ascii_uppercase()) =>
+                {
+                    Some(Tok::Keyword)
+                }
                 "ini" if LITERALS.contains(&word) => Some(Tok::Keyword),
                 _ => None,
             };

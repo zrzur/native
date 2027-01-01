@@ -24,8 +24,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, Bounds, Corners, ElementId, Hsla, IntoElement, ParentElement, Pixels, Styled, Window, canvas,
-    div, fill, linear_color_stop, linear_gradient, point, prelude::FluentBuilder as _, px, size,
+    AnyElement, App, Bounds, Corners, ElementId, Hsla, IntoElement, ParentElement, Pixels, Styled,
+    Window, canvas, div, fill, linear_color_stop, linear_gradient, point,
+    prelude::FluentBuilder as _, px, size,
 };
 
 /// `skeletonShimmer 1.5s` moves the 200 %-wide gradient 400 %: the light
@@ -95,8 +96,20 @@ fn bends(from: f32, to: f32, vw: f32, phase: f32, rtl: bool) -> Vec<f32> {
 
 /// Paint one frame in `bounds`, rounded `radius`, at the light's current
 /// place (or still in `base` when `phase` is `None`).
-fn paint(bounds: Bounds<Pixels>, radius: f32, base: Hsla, light: Hsla, phase: Option<f32>, rtl: bool, window: &mut Window) {
-    let (x0, w, h) = (f32::from(bounds.origin.x), f32::from(bounds.size.width), f32::from(bounds.size.height));
+fn paint(
+    bounds: Bounds<Pixels>,
+    radius: f32,
+    base: Hsla,
+    light: Hsla,
+    phase: Option<f32>,
+    rtl: bool,
+    window: &mut Window,
+) {
+    let (x0, w, h) = (
+        f32::from(bounds.origin.x),
+        f32::from(bounds.size.width),
+        f32::from(bounds.size.height),
+    );
     if w <= 0. || h <= 0. {
         return;
     }
@@ -106,7 +119,8 @@ fn paint(bounds: Bounds<Pixels>, radius: f32, base: Hsla, light: Hsla, phase: Op
         return;
     };
     let vw = f32::from(window.viewport_size().width);
-    let colour = |x: f32| zrzur_design::tokens::lerp(base, light, strength(place(x, vw, phase, rtl)));
+    let colour =
+        |x: f32| zrzur_design::tokens::lerp(base, light, strength(place(x, vw, phase, rtl)));
     // Between two corners of the light its strength changes evenly, so each
     // piece is one two-stop gradient. Corners inside the rounded ends are
     // left out (a piece there would bend the frame's rounding).
@@ -125,8 +139,15 @@ fn paint(bounds: Bounds<Pixels>, radius: f32, base: Hsla, light: Hsla, phase: Op
             top_right: px(if i == last { r } else { 0. }),
             bottom_right: px(if i == last { r } else { 0. }),
         };
-        let piece = Bounds::new(point(px(start), bounds.origin.y), size(px(b - start), bounds.size.height));
-        let paint = linear_gradient(90., linear_color_stop(colour(start), 0.), linear_color_stop(colour(b), 1.));
+        let piece = Bounds::new(
+            point(px(start), bounds.origin.y),
+            size(px(b - start), bounds.size.height),
+        );
+        let paint = linear_gradient(
+            90.,
+            linear_color_stop(colour(start), 0.),
+            linear_color_stop(colour(b), 1.),
+        );
         window.paint_quad(fill(piece, paint).corner_radii(corners));
     }
     window.request_animation_frame();
@@ -158,7 +179,11 @@ fn moves(rest: &Cell<Option<(Instant, Instant)>>, now: Instant) -> bool {
     // a second without any is a new wait; at rest a minute, as anything else
     // that is redrawn draws them once more
     let since = rest.get().filter(|(since, last)| {
-        let gap = if last.saturating_duration_since(*since) < LONGEST { 1 } else { 60 };
+        let gap = if last.saturating_duration_since(*since) < LONGEST {
+            1
+        } else {
+            60
+        };
         now.saturating_duration_since(*last) < Duration::from_secs(gap)
     });
     let since = since.map_or(now, |(since, _)| since);
@@ -175,7 +200,8 @@ pub fn shimmer(radius: f32, cx: &App) -> impl IntoElement + Styled {
     canvas(
         |_, _, _| (),
         move |bounds, _, window, _| {
-            let phase = (!super::presence::css_still() && REST.with(|r| moves(r, Instant::now()))).then(phase);
+            let phase = (!super::presence::css_still() && REST.with(|r| moves(r, Instant::now())))
+                .then(phase);
             paint(bounds, radius, base, light, phase, rtl, window)
         },
     )
@@ -184,12 +210,20 @@ pub fn shimmer(radius: f32, cx: &App) -> impl IntoElement + Styled {
 /// One placeholder frame `w` × `h` (px), rounded `radius`, with the light
 /// passing over it. It never grows wider than its parent.
 pub fn frame(_id: impl Into<ElementId>, w: f32, h: f32, radius: f32, cx: &App) -> AnyElement {
-    shimmer(radius, cx).flex_none().w(px(w)).max_w_full().h(px(h)).into_any_element()
+    shimmer(radius, cx)
+        .flex_none()
+        .w(px(w))
+        .max_w_full()
+        .h(px(h))
+        .into_any_element()
 }
 
 /// A round placeholder (an avatar) `d` px across.
 pub fn circle(d: f32, cx: &App) -> AnyElement {
-    shimmer(d / 2., cx).flex_none().size(px(d)).into_any_element()
+    shimmer(d / 2., cx)
+        .flex_none()
+        .size(px(d))
+        .into_any_element()
 }
 
 /// A small fixed "random" from `seed` (the web picks widths with
@@ -232,7 +266,12 @@ pub fn message_shape(i: u32) -> (f32, Vec<f32>) {
     let seed = i * 7 + 1;
     let name = (pick(seed, 5) + 5) as f32 * em;
     let lines = pick(seed + 3, 3) + 1;
-    (name, (0..lines).map(|l| (pick(seed + 11 + l, 10) + 15) as f32 * em).collect())
+    (
+        name,
+        (0..lines)
+            .map(|l| (pick(seed + 11 + l, 10) + 15) as f32 * em)
+            .collect(),
+    )
 }
 
 /// `Placeholders`: rows of placeholder messages (avatar, name, 1–3 lines)
@@ -312,10 +351,21 @@ pub fn pulse_with<E>(e: E, id: impl Into<gpui::ElementId>, ms: u64, low: f32) ->
 where
     E: gpui::IntoElement + gpui::Styled + 'static,
 {
-    super::presence::looping(e, id, ms, super::presence::Curve::Linear, 0., move |d, t| {
-        let stops = [(0., 1.), (0.5, low), (1., 1.)];
-        d.opacity(super::presence::keyframes_eased(&stops, t, super::presence::Curve::EaseInOut))
-    })
+    super::presence::looping(
+        e,
+        id,
+        ms,
+        super::presence::Curve::Linear,
+        0.,
+        move |d, t| {
+            let stops = [(0., 1.), (0.5, low), (1., 1.)];
+            d.opacity(super::presence::keyframes_eased(
+                &stops,
+                t,
+                super::presence::Curve::EaseInOut,
+            ))
+        },
+    )
 }
 
 #[cfg(test)]
@@ -353,7 +403,16 @@ mod tests {
         assert!(place(510., 1000., 0., true) < place(500., 1000., 0., true));
         assert!(place(500., 1000., 0.1, true) < place(500., 1000., 0., true));
         // the peak (u = 0.5) a moment later is further right, or further left
-        let peak = |phase: f32, rtl: bool| bends(-5000., 5000., 1000., phase, rtl).into_iter().find(|x| (place(*x, 1000., phase, rtl).rem_euclid(1.) - 0.5).abs() < 1e-4 && *x > -500. && *x < 1500.).unwrap();
+        let peak = |phase: f32, rtl: bool| {
+            bends(-5000., 5000., 1000., phase, rtl)
+                .into_iter()
+                .find(|x| {
+                    (place(*x, 1000., phase, rtl).rem_euclid(1.) - 0.5).abs() < 1e-4
+                        && *x > -500.
+                        && *x < 1500.
+                })
+                .unwrap()
+        };
         assert!(peak(0.1, false) > peak(0.0, false), "left to right");
         assert!(peak(0.1, true) < peak(0.0, true), "right to left");
     }

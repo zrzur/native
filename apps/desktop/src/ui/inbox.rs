@@ -12,8 +12,9 @@ use std::time::Duration;
 
 use chrono::{DateTime, Local, TimeZone};
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
+    Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     Sizable as _, WindowExt as _,
@@ -61,7 +62,9 @@ pub fn open(window: &mut Window, cx: &mut App, state: &Entity<AppState>, view: V
     #[cfg(windows)]
     if crate::ui::activity::full::here(window) {
         let state = state.clone();
-        return crate::ui::activity::full::leave_first(window, cx, move |window, cx| open(window, cx, &state, view));
+        return crate::ui::activity::full::leave_first(window, cx, move |window, cx| {
+            open(window, cx, &state, view)
+        });
     }
     // the button's own tooltip goes
     crate::ui::kit::tooltip::note_overlay(window);
@@ -116,7 +119,9 @@ thread_local! {
 fn last(me: Option<&str>, view: View) -> Option<Value> {
     LAST.with(|l| {
         let l = l.borrow();
-        (Some(l.me.as_str()) == me).then(|| l.answers.iter().find(|a| a.0 == view).map(|a| a.1.clone())).flatten()
+        (Some(l.me.as_str()) == me)
+            .then(|| l.answers.iter().find(|a| a.0 == view).map(|a| a.1.clone()))
+            .flatten()
     })
 }
 
@@ -125,7 +130,10 @@ fn remember(me: Option<&str>, view: View, answer: Value) {
     LAST.with(|l| {
         let mut l = l.borrow_mut();
         if l.me != me {
-            *l = Last { me: me.to_owned(), answers: vec![] };
+            *l = Last {
+                me: me.to_owned(),
+                answers: vec![],
+            };
         }
         l.answers.retain(|a| a.0 != view);
         l.answers.push((view, answer));
@@ -140,10 +148,16 @@ fn forget(view: View) {
 /// The pointer is on the @ button: the first list starts loading before the
 /// click (once in 30 seconds at most).
 pub fn warm(state: &Entity<AppState>, cx: &mut App) {
-    if ASKED.get().is_some_and(|t| t.elapsed() < Duration::from_secs(30)) {
+    if ASKED
+        .get()
+        .is_some_and(|t| t.elapsed() < Duration::from_secs(30))
+    {
         return;
     }
-    let (Some(api), Some(me)) = (state.read(cx).api.clone(), state.read(cx).store.me.clone()) else { return };
+    let (Some(api), Some(me)) = (state.read(cx).api.clone(), state.read(cx).store.me.clone())
+    else {
+        return;
+    };
     ASKED.set(Some(std::time::Instant::now()));
     cx.spawn(async move |_: &mut gpui::AsyncApp| {
         if let Ok(Ok(v)) = crate::runtime::run(async move { api.home_mentions(50).await }).await {
@@ -156,24 +170,46 @@ pub fn warm(state: &Entity<AppState>, cx: &mut App) {
 fn mention_list(v: &Value) -> Vec<Value> {
     match v {
         Value::Array(a) => a.clone(),
-        _ => v.get("messages").and_then(|m| m.as_array()).cloned().unwrap_or_default(),
+        _ => v
+            .get("messages")
+            .and_then(|m| m.as_array())
+            .cloned()
+            .unwrap_or_default(),
     }
 }
 
 fn saved_page(v: &Value) -> Saved {
-    let entries: Vec<Value> = v.get("entries").and_then(|e| e.as_array()).cloned().unwrap_or_default();
-    Saved { more: entries.len() == SAVED_PAGE as usize, messages: by_id(v), entries }
+    let entries: Vec<Value> = v
+        .get("entries")
+        .and_then(|e| e.as_array())
+        .cloned()
+        .unwrap_or_default();
+    Saved {
+        more: entries.len() == SAVED_PAGE as usize,
+        messages: by_id(v),
+        entries,
+    }
 }
 
 /// `splitReminders`: due (delivered) newest first, then the waiting ones
 /// soonest first
 fn reminder_lists(v: &Value) -> Reminders {
-    let all: Vec<Value> = v.get("reminders").and_then(|e| e.as_array()).cloned().unwrap_or_default();
-    let (mut due, mut waiting): (Vec<Value>, Vec<Value>) =
-        all.into_iter().partition(|r| r.get("delivered_at").is_some_and(|d| !d.is_null()));
+    let all: Vec<Value> = v
+        .get("reminders")
+        .and_then(|e| e.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let (mut due, mut waiting): (Vec<Value>, Vec<Value>) = all
+        .into_iter()
+        .partition(|r| r.get("delivered_at").is_some_and(|d| !d.is_null()));
     due.sort_by_key(|r| std::cmp::Reverse(r.get("delivered_at").and_then(time_ms).unwrap_or(0)));
     waiting.sort_by_key(|r| r.get("due_at").and_then(time_ms).unwrap_or(0));
-    Reminders { due, waiting, messages: by_id(v), max_active: v.get("max_active").and_then(|m| m.as_i64()).unwrap_or(0) }
+    Reminders {
+        due,
+        waiting,
+        messages: by_id(v),
+        max_active: v.get("max_active").and_then(|m| m.as_i64()).unwrap_or(0),
+    }
 }
 
 pub struct Inbox {
@@ -198,28 +234,43 @@ pub struct Inbox {
 }
 
 impl Inbox {
-    pub(crate) fn new(state: Entity<AppState>, view: View, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let more_lists = state.read(cx).config.as_ref().is_some_and(|c| c.feature("saved_reminders"));
-        let query = cx.new(|cx| InputState::new(window, cx).placeholder(t("Search saved messages").into_owned()));
+    pub(crate) fn new(
+        state: Entity<AppState>,
+        view: View,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let more_lists = state
+            .read(cx)
+            .config
+            .as_ref()
+            .is_some_and(|c| c.feature("saved_reminders"));
+        let query = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(t("Search saved messages").into_owned())
+        });
         let subs = vec![
             cx.subscribe(&query, |this: &mut Self, _, ev: &InputEvent, cx| {
                 if let InputEvent::Change = ev {
                     this.search_later(cx);
                 }
             }),
-            cx.subscribe_in(&state, window, |this: &mut Self, _, ev: &StateEvent, window, cx| {
-                if let StateEvent::Dev(d) = ev {
-                    match d.name.as_str() {
-                        "inbox-tab" => this.switch(View::parse(&d.arg), cx),
-                        "inbox-search" => {
-                            let q = d.arg.clone();
-                            this.query.update(cx, |s, cx| s.set_value(q, window, cx));
+            cx.subscribe_in(
+                &state,
+                window,
+                |this: &mut Self, _, ev: &StateEvent, window, cx| {
+                    if let StateEvent::Dev(d) = ev {
+                        match d.name.as_str() {
+                            "inbox-tab" => this.switch(View::parse(&d.arg), cx),
+                            "inbox-search" => {
+                                let q = d.arg.clone();
+                                this.query.update(cx, |s, cx| s.set_value(q, window, cx));
+                            }
+                            "inbox-close" => window.close_dialog(cx),
+                            _ => {}
                         }
-                        "inbox-close" => window.close_dialog(cx),
-                        _ => {}
                     }
-                }
-            }),
+                },
+            ),
         ];
         let view = if more_lists { view } else { View::Mentions };
         let mut this = Self {
@@ -248,7 +299,9 @@ impl Inbox {
     fn show_last(&mut self, cx: &mut Context<Self>) {
         let me = self.state.read(cx).store.me.clone();
         for view in [View::Mentions, View::Saved, View::Reminders] {
-            let Some(v) = last(me.as_deref(), view) else { continue };
+            let Some(v) = last(me.as_deref(), view) else {
+                continue;
+            };
             self.keep(&v, cx);
             match view {
                 View::Mentions => self.mentions = Load::Ready(mention_list(&v)),
@@ -276,7 +329,12 @@ impl Inbox {
     }
 
     fn keep(&mut self, answer: &Value, cx: &mut Context<Self>) {
-        for u in answer.get("users").and_then(|u| u.as_array()).into_iter().flatten() {
+        for u in answer
+            .get("users")
+            .and_then(|u| u.as_array())
+            .into_iter()
+            .flatten()
+        {
             if let Some(id) = kit::js(u, "_id") {
                 self.users.insert(id.to_owned(), u.clone());
             }
@@ -310,15 +368,19 @@ impl Inbox {
 
     fn search_later(&mut self, cx: &mut Context<Self>) {
         let typed = self.query.read(cx).value().trim().to_owned();
-        self.search_timer = Some(cx.spawn(async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            cx.background_executor().timer(Duration::from_millis(250)).await;
-            let _ = this.update(cx, |this, cx| {
-                if this.sent_query != typed {
-                    this.sent_query = typed;
-                    this.load_saved(false, cx);
-                }
-            });
-        }));
+        self.search_timer = Some(cx.spawn(
+            async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+                cx.background_executor()
+                    .timer(Duration::from_millis(250))
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    if this.sent_query != typed {
+                        this.sent_query = typed;
+                        this.load_saved(false, cx);
+                    }
+                });
+            },
+        ));
     }
 
     fn load_saved(&mut self, append: bool, cx: &mut Context<Self>) {
@@ -326,7 +388,11 @@ impl Inbox {
         let run = self.latest;
         let before = if append {
             match &self.saved {
-                Load::Ready(s) => s.entries.last().and_then(|e| e.get("saved_at")).and_then(time_ms),
+                Load::Ready(s) => s
+                    .entries
+                    .last()
+                    .and_then(|e| e.get("saved_at"))
+                    .and_then(time_ms),
                 _ => None,
             }
         } else {
@@ -339,7 +405,9 @@ impl Inbox {
         if append {
             self.loading_more = true;
         } else {
-            self.saved = match last(self.state.read(cx).store.me.as_deref(), View::Saved).filter(|_| whole) {
+            self.saved = match last(self.state.read(cx).store.me.as_deref(), View::Saved)
+                .filter(|_| whole)
+            {
                 Some(v) => Load::Ready(saved_page(&v)),
                 None => Load::Loading,
             };
@@ -416,7 +484,8 @@ impl Inbox {
                 match r {
                     Ok(()) => {
                         if let Load::Ready(s) = &mut this.saved {
-                            s.entries.retain(|e| kit::js(e, "message") != Some(message.as_str()));
+                            s.entries
+                                .retain(|e| kit::js(e, "message") != Some(message.as_str()));
                             forget(View::Saved);
                         }
                     }
@@ -438,8 +507,10 @@ impl Inbox {
                     Ok(()) => {
                         if let Load::Ready(list) = &mut this.reminders {
                             forget(View::Reminders);
-                            list.due.retain(|e| kit::js(e, "_id") != Some(reminder.as_str()));
-                            list.waiting.retain(|e| kit::js(e, "_id") != Some(reminder.as_str()));
+                            list.due
+                                .retain(|e| kit::js(e, "_id") != Some(reminder.as_str()));
+                            list.waiting
+                                .retain(|e| kit::js(e, "_id") != Some(reminder.as_str()));
                         }
                     }
                     Err(e) => this.state.update(cx, |s, cx| s.show_error(e, cx)),
@@ -465,13 +536,18 @@ fn by_id(answer: &Value) -> HashMap<String, Value> {
 fn time_ms(v: &Value) -> Option<i64> {
     match v {
         Value::Number(n) => n.as_i64(),
-        Value::String(s) => DateTime::parse_from_rfc3339(s).ok().map(|d| d.timestamp_millis()),
+        Value::String(s) => DateTime::parse_from_rfc3339(s)
+            .ok()
+            .map(|d| d.timestamp_millis()),
         _ => None,
     }
 }
 
 fn local(ms: i64) -> DateTime<Local> {
-    Local.timestamp_millis_opt(ms).single().unwrap_or_else(Local::now)
+    Local
+        .timestamp_millis_opt(ms)
+        .single()
+        .unwrap_or_else(Local::now)
 }
 
 /// `Time format="calendar"`: Today, Tomorrow, else the date with the time.
@@ -533,9 +609,14 @@ impl Render for Inbox {
         head = match tabs {
             // little room beside it for a press outside: a close button too
             Some(tabs) if super::screens::phone() && !self.fill => head.child(
-                kit::hrow().w_full().gap(px(8.)).child(div().flex_1().min_w_0().child(tabs)).child(
-                    parts::toolbar_button(&p, "inbox-close", gpui_kit_assets::IconName::X, 20.).on_click(|_, window, cx| window.close_dialog(cx)),
-                ),
+                kit::hrow()
+                    .w_full()
+                    .gap(px(8.))
+                    .child(div().flex_1().min_w_0().child(tabs))
+                    .child(
+                        parts::toolbar_button(&p, "inbox-close", gpui_kit_assets::IconName::X, 20.)
+                            .on_click(|_, window, cx| window.close_dialog(cx)),
+                    ),
             ),
             Some(tabs) => head.child(tabs),
             None => head.child(title(match self.view {
@@ -547,16 +628,20 @@ impl Render for Inbox {
         let list: AnyElement = match self.view {
             View::Mentions => self.render_mentions(cx),
             View::Saved => {
-                head = head.child(line(t("Only you see this list.").into_owned())).child(
-                    div().mt(px(12.)).child(
-                        kit::search_box("inbox-saved-search").w_full().child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .child(Input::new(&self.query).appearance(false).small().cleanable(true)),
+                head = head
+                    .child(line(t("Only you see this list.").into_owned()))
+                    .child(
+                        div().mt(px(12.)).child(
+                            kit::search_box("inbox-saved-search").w_full().child(
+                                div().flex_1().min_w_0().child(
+                                    Input::new(&self.query)
+                                        .appearance(false)
+                                        .small()
+                                        .cleanable(true),
+                                ),
+                            ),
                         ),
-                    ),
-                );
+                    );
                 self.render_saved(cx)
             }
             View::Reminders => {
@@ -568,14 +653,20 @@ impl Render for Inbox {
                                 .mt(px(4.))
                                 .text_size(px(13.))
                                 .line_height(px(18.))
-                                .text_color(if full { tok::warning() } else { tok::fg_muted() })
+                                .text_color(if full {
+                                    tok::warning()
+                                } else {
+                                    tok::fg_muted()
+                                })
                                 .child(crate::ui::dir_text::says_line(super::tf(
                                     "{0} of {1} waiting.",
                                     &[kit::n(r.waiting.len() as i64), kit::n(r.max_active)],
                                 ))),
                         ))
                     }
-                    _ => head.child(line(t("Messages you asked to be reminded of.").into_owned())),
+                    _ => head.child(line(
+                        t("Messages you asked to be reminded of.").into_owned(),
+                    )),
                 };
                 self.render_reminders(cx)
             }
@@ -590,7 +681,14 @@ impl Render for Inbox {
             .pb(px(12.))
             .text_color(tok::fg_primary())
             .child(head)
-            .child(div().id("inbox-list").flex_1().min_h_0().overflow_y_scroll().child(list))
+            .child(
+                div()
+                    .id("inbox-list")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .child(list),
+            )
     }
 }
 
@@ -611,15 +709,26 @@ fn center(icon_name: &'static str, text: String) -> AnyElement {
 }
 
 fn spinner() -> AnyElement {
-    v_flex().items_center().py(px(36.)).child(kit::progress()).into_any_element()
+    v_flex()
+        .items_center()
+        .py(px(36.))
+        .child(kit::progress())
+        .into_any_element()
 }
 
 impl Inbox {
     fn render_mentions(&self, cx: &mut Context<Self>) -> AnyElement {
         let list = match &self.mentions {
             Load::Loading => return spinner(),
-            Load::Failed => return center("warning-circle", t("Mentions couldn't load. Try again soon.").into_owned()),
-            Load::Ready(list) if list.is_empty() => return center("at", t("No mentions in the last 30 days.").into_owned()),
+            Load::Failed => {
+                return center(
+                    "warning-circle",
+                    t("Mentions couldn't load. Try again soon.").into_owned(),
+                );
+            }
+            Load::Ready(list) if list.is_empty() => {
+                return center("at", t("No mentions in the last 30 days.").into_owned());
+            }
             Load::Ready(list) => list,
         };
         // a day, then one box per person and place (`days`)
@@ -632,7 +741,8 @@ impl Inbox {
             }
             let Some(day) = days.last_mut() else { continue };
             let same = day.1.last().and_then(|b| b.last()).is_some_and(|before| {
-                kit::js(before, "author") == kit::js(m, "author") && kit::js(before, "channel") == kit::js(m, "channel")
+                kit::js(before, "author") == kit::js(m, "author")
+                    && kit::js(before, "channel") == kit::js(m, "channel")
             });
             if same {
                 if let Some(b) = day.1.last_mut() {
@@ -659,7 +769,14 @@ impl Inbox {
                 let mut b = v_flex().rounded(px(12.)).bg(tok::box_bg());
                 for (i, m) in bundle.iter().rev().enumerate() {
                     let note = super::time::short_time(kit::js(m, "_id").unwrap_or_default());
-                    b = b.child(self.message_row(m, i > 0, Some(note), Some(self.mention_kind(m, cx)), None, cx));
+                    b = b.child(self.message_row(
+                        m,
+                        i > 0,
+                        Some(note),
+                        Some(self.mention_kind(m, cx)),
+                        None,
+                        cx,
+                    ));
                 }
                 out = out.child(b);
             }
@@ -685,7 +802,10 @@ impl Inbox {
             return Some("@here".into());
         }
         let s = self.state.read(cx);
-        let channel = s.store.channels.get(kit::js(m, "channel").unwrap_or_default())?;
+        let channel = s
+            .store
+            .channels
+            .get(kit::js(m, "channel").unwrap_or_default())?;
         let v0::Channel::TextChannel { server, .. } = channel else {
             return None;
         };
@@ -766,7 +886,11 @@ impl Inbox {
             .and_then(|a| a.as_array())
             .into_iter()
             .flatten()
-            .map(|f| kit::js(f, "filename").map(str::to_owned).unwrap_or_else(|| t("File").into_owned()))
+            .map(|f| {
+                kit::js(f, "filename")
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| t("File").into_owned())
+            })
             .collect();
         let how = how.flatten();
         let p = super::colors(cx);
@@ -802,7 +926,13 @@ impl Inbox {
                                 .font_weight(FontWeight::SEMIBOLD),
                         )
                         .when_some(note.clone(), |d, n| {
-                            d.child(div().flex_none().text_size(px(12.)).text_color(tok::fg_muted()).child(n))
+                            d.child(
+                                div()
+                                    .flex_none()
+                                    .text_size(px(12.))
+                                    .text_color(tok::fg_muted())
+                                    .child(n),
+                            )
                         }),
                 )
                 .child(
@@ -817,7 +947,11 @@ impl Inbox {
                                 .text_size(px(12.))
                                 .text_color(tok::fg_muted())
                                 .child(crate::ui::dir_text::says_line(
-                                    place.iter().map(|n| format!("\u{2068}{n}\u{2069}")).collect::<Vec<_>>().join(" · "),
+                                    place
+                                        .iter()
+                                        .map(|n| format!("\u{2068}{n}\u{2069}"))
+                                        .collect::<Vec<_>>()
+                                        .join(" · "),
                                 )),
                         ))
                         .when_some(how.clone(), |d, k| d.child(kind_pill(k))),
@@ -845,7 +979,8 @@ impl Inbox {
         } else if !preview.is_empty() {
             body = body.child(
                 kit::auto_dir(&preview)
-                    .text_ellipsis().line_clamp(2)
+                    .text_ellipsis()
+                    .line_clamp(2)
                     .text_size(px(14.))
                     .line_height(px(20.))
                     .text_color(tok::fg_secondary()),
@@ -913,9 +1048,17 @@ impl Inbox {
     fn render_saved(&self, cx: &mut Context<Self>) -> AnyElement {
         let saved = match &self.saved {
             Load::Loading => return spinner(),
-            Load::Failed => return center("warning-circle", t("Saved messages couldn't load. Try again soon.").into_owned()),
+            Load::Failed => {
+                return center(
+                    "warning-circle",
+                    t("Saved messages couldn't load. Try again soon.").into_owned(),
+                );
+            }
             Load::Ready(s) if s.entries.is_empty() && !self.sent_query.is_empty() => {
-                return center("magnifying-glass", t("No saved message matches your search.").into_owned());
+                return center(
+                    "magnifying-glass",
+                    t("No saved message matches your search.").into_owned(),
+                );
             }
             Load::Ready(s) if s.entries.is_empty() => {
                 return center(
@@ -935,9 +1078,17 @@ impl Inbox {
                 .get(&mid)
                 .filter(|_| entry.get("available").and_then(|a| a.as_bool()) != Some(false))
                 .cloned();
-            let note = entry.get("saved_at").and_then(time_ms).map(|ms| super::time::relative(ms / 1000));
+            let note = entry
+                .get("saved_at")
+                .and_then(time_ms)
+                .map(|ms| super::time::relative(ms / 1000));
             let view = cx.entity();
-            let remove = entry_action(format!("saved-remove-{mid}"), "x", t("Remove from saved").into_owned()).on_click({
+            let remove = entry_action(
+                format!("saved-remove-{mid}"),
+                "x",
+                t("Remove from saved").into_owned(),
+            )
+            .on_click({
                 let mid = mid.clone();
                 move |_, _, cx| {
                     cx.stop_propagation();
@@ -946,23 +1097,34 @@ impl Inbox {
             });
             let mut actions = hrow().gap(px(4.));
             if let Some(m) = &message {
-                actions = actions.child(self.remind_action(m, "clock", t("Remind me").into_owned()));
+                actions =
+                    actions.child(self.remind_action(m, "clock", t("Remind me").into_owned()));
             }
-            out = out.child(self.entry(message.as_ref(), note, actions.child(remove).into_any_element(), cx));
+            out = out.child(self.entry(
+                message.as_ref(),
+                note,
+                actions.child(remove).into_any_element(),
+                cx,
+            ));
         }
         if saved.more {
             let view = cx.entity();
             out = out.child(
                 hrow().justify_center().py(px(4.)).child(
-                    parts::button(&p, "saved-more", t("Show more").into_owned(), Variant::Tonal)
-                        .when(self.loading_more, |d| d.opacity(0.5))
-                        .on_click(move |_, _, cx| {
-                            view.update(cx, |this, cx| {
-                                if !this.loading_more {
-                                    this.load_saved(true, cx)
-                                }
-                            })
-                        }),
+                    parts::button(
+                        &p,
+                        "saved-more",
+                        t("Show more").into_owned(),
+                        Variant::Tonal,
+                    )
+                    .when(self.loading_more, |d| d.opacity(0.5))
+                    .on_click(move |_, _, cx| {
+                        view.update(cx, |this, cx| {
+                            if !this.loading_more {
+                                this.load_saved(true, cx)
+                            }
+                        })
+                    }),
                 ),
             );
         }
@@ -971,7 +1133,12 @@ impl Inbox {
 
     fn render_reminders(&self, cx: &mut Context<Self>) -> AnyElement {
         let r = match &self.reminders {
-            Load::Failed => return center("warning-circle", t("Reminders couldn't load. Try again soon.").into_owned()),
+            Load::Failed => {
+                return center(
+                    "warning-circle",
+                    t("Reminders couldn't load. Try again soon.").into_owned(),
+                );
+            }
             Load::Loading => return spinner(),
             Load::Ready(r) if r.due.is_empty() && r.waiting.is_empty() => {
                 return center(
@@ -1008,13 +1175,25 @@ impl Inbox {
             for rem in &due {
                 let rid = kit::js(rem, "_id").unwrap_or_default().to_owned();
                 let view = cx.entity();
-                let note = rem.get("delivered_at").and_then(time_ms).map(|ms| super::time::relative(ms / 1000));
-                let clear =
-                    entry_action(format!("reminder-clear-{rid}"), "check", t("Done, clear it").into_owned()).on_click(move |_, _, cx| {
-                        cx.stop_propagation();
-                        view.update(cx, |this, cx| this.remove_reminder(rid.clone(), cx))
-                    });
-                out = out.child(self.entry(message_of(rem).as_ref(), note, clear.into_any_element(), cx));
+                let note = rem
+                    .get("delivered_at")
+                    .and_then(time_ms)
+                    .map(|ms| super::time::relative(ms / 1000));
+                let clear = entry_action(
+                    format!("reminder-clear-{rid}"),
+                    "check",
+                    t("Done, clear it").into_owned(),
+                )
+                .on_click(move |_, _, cx| {
+                    cx.stop_propagation();
+                    view.update(cx, |this, cx| this.remove_reminder(rid.clone(), cx))
+                });
+                out = out.child(self.entry(
+                    message_of(rem).as_ref(),
+                    note,
+                    clear.into_any_element(),
+                    cx,
+                ));
             }
         }
         if !waiting.is_empty() {
@@ -1023,17 +1202,30 @@ impl Inbox {
                 let rid = kit::js(rem, "_id").unwrap_or_default().to_owned();
                 let view = cx.entity();
                 let note = rem.get("due_at").and_then(time_ms).map(calendar_time);
-                let cancel =
-                    entry_action(format!("reminder-cancel-{rid}"), "x", t("Cancel reminder").into_owned()).on_click(move |_, _, cx| {
-                        cx.stop_propagation();
-                        view.update(cx, |this, cx| this.remove_reminder(rid.clone(), cx))
-                    });
+                let cancel = entry_action(
+                    format!("reminder-cancel-{rid}"),
+                    "x",
+                    t("Cancel reminder").into_owned(),
+                )
+                .on_click(move |_, _, cx| {
+                    cx.stop_propagation();
+                    view.update(cx, |this, cx| this.remove_reminder(rid.clone(), cx))
+                });
                 let message = message_of(rem);
                 let mut actions = hrow().gap(px(4.));
                 if let Some(m) = &message {
-                    actions = actions.child(self.remind_action(m, "pencil-simple", t("Change the time").into_owned()));
+                    actions = actions.child(self.remind_action(
+                        m,
+                        "pencil-simple",
+                        t("Change the time").into_owned(),
+                    ));
                 }
-                out = out.child(self.entry(message.as_ref(), note, actions.child(cancel).into_any_element(), cx));
+                out = out.child(self.entry(
+                    message.as_ref(),
+                    note,
+                    actions.child(cancel).into_any_element(),
+                    cx,
+                ));
             }
         }
         out.into_any_element()
@@ -1041,19 +1233,33 @@ impl Inbox {
 
     /// `InboxEntry`: a message on its own box with its actions, or the
     /// quiet line of one that is gone.
-    fn entry(&self, message: Option<&Value>, note: Option<String>, actions: AnyElement, cx: &mut Context<Self>) -> AnyElement {
+    fn entry(
+        &self,
+        message: Option<&Value>,
+        note: Option<String>,
+        actions: AnyElement,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         match message {
             Some(m) => div()
                 .rounded(px(12.))
                 .bg(tok::box_bg())
-                .child(self.message_row(
-                    m,
-                    false,
-                    note,
-                    None,
-                    Some(hrow().flex_none().gap(px(4.)).child(actions).into_any_element()),
-                    cx,
-                ))
+                .child(
+                    self.message_row(
+                        m,
+                        false,
+                        note,
+                        None,
+                        Some(
+                            hrow()
+                                .flex_none()
+                                .gap(px(4.))
+                                .child(actions)
+                                .into_any_element(),
+                        ),
+                        cx,
+                    ),
+                )
                 .into_any_element(),
             None => hrow()
                 .gap(px(12.))
@@ -1080,22 +1286,29 @@ impl Inbox {
 impl Inbox {
     /// "Remind me" / "Change the time": the `remind_message` dialog
     /// (dialog lane, through the menus' hooks). The list loads again after.
-    fn remind_action(&self, m: &Value, name: &'static str, label: String) -> gpui::Stateful<gpui::Div> {
+    fn remind_action(
+        &self,
+        m: &Value,
+        name: &'static str,
+        label: String,
+    ) -> gpui::Stateful<gpui::Div> {
         let channel = kit::js(m, "channel").unwrap_or_default().to_owned();
         let message = kit::js(m, "_id").unwrap_or_default().to_owned();
         let st = self.state.clone();
-        entry_action(format!("remind-{name}-{message}"), name, label).on_click(move |_, window, cx| {
-            cx.stop_propagation();
-            crate::ui::menus::hooks::open(
-                crate::ui::menus::hooks::Dialog::RemindMessage {
-                    channel: channel.clone(),
-                    message: message.clone(),
-                },
-                window,
-                cx,
-                &st,
-            );
-        })
+        entry_action(format!("remind-{name}-{message}"), name, label).on_click(
+            move |_, window, cx| {
+                cx.stop_propagation();
+                crate::ui::menus::hooks::open(
+                    crate::ui::menus::hooks::Dialog::RemindMessage {
+                        channel: channel.clone(),
+                        message: message.clone(),
+                    },
+                    window,
+                    cx,
+                    &st,
+                );
+            },
+        )
     }
 }
 
@@ -1115,15 +1328,19 @@ fn entry_action(id: String, name: &'static str, label: String) -> gpui::Stateful
         .hover(|d| d.bg(tok::slate1()))
         .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
         .child(
-            div().relative().size(px(20.)).child(icon(name, 20., tok::icon_neutral())).child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .opacity(0.)
-                    .group_hover(group, |d| d.opacity(1.))
-                    .child(icon(name, 20., tok::icon_hover())),
-            ),
+            div()
+                .relative()
+                .size(px(20.))
+                .child(icon(name, 20., tok::icon_neutral()))
+                .child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .opacity(0.)
+                        .group_hover(group, |d| d.opacity(1.))
+                        .child(icon(name, 20., tok::icon_hover())),
+                ),
         )
 }
 
@@ -1188,7 +1405,9 @@ fn preview_of(s: &AppState, m: &Value) -> String {
             (Some(b'#'), Some(j)) => {
                 let id = &after[2..j];
                 let name = match s.store.channels.get(id) {
-                    Some(v0::Channel::TextChannel { name, .. } | v0::Channel::Group { name, .. }) => name.clone(),
+                    Some(
+                        v0::Channel::TextChannel { name, .. } | v0::Channel::Group { name, .. },
+                    ) => name.clone(),
                     _ => id.to_owned(),
                 };
                 out.push('#');
@@ -1211,7 +1430,13 @@ fn preview_of(s: &AppState, m: &Value) -> String {
 }
 
 /// Development commands: `inbox mentions|saved|reminders` opens the box.
-pub fn dev(cmd: &str, arg: &str, window: &mut Window, cx: &mut App, state: &Entity<AppState>) -> bool {
+pub fn dev(
+    cmd: &str,
+    arg: &str,
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+) -> bool {
     if cmd == "inbox" {
         open(window, cx, state, View::parse(arg));
         return true;

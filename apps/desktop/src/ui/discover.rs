@@ -14,8 +14,9 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, AppContext, Context, Entity, Focusable, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
-    SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder, px,
+    AnyElement, AppContext, Context, Entity, Focusable, FontWeight, InteractiveElement,
+    IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
+    Subscription, Task, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     input::{Input, InputEvent, InputState},
@@ -173,7 +174,10 @@ impl Listing {
             id: s("_id")?,
             name: if bot { s("username") } else { s("name") }.unwrap_or_default(),
             description: s("description").unwrap_or_default(),
-            icon: v.get(if bot { "avatar" } else { "icon" }).filter(|x| !x.is_null()).cloned(),
+            icon: v
+                .get(if bot { "avatar" } else { "icon" })
+                .filter(|x| !x.is_null())
+                .cloned(),
             banner: v.get("banner").filter(|x| !x.is_null()).cloned(),
             verified: if bot {
                 v.get("verified").and_then(|x| x.as_bool()).unwrap_or(false)
@@ -225,7 +229,12 @@ pub fn keep_joined<V>(state: &Entity<AppState>, v: &Value, cx: &mut Context<V>) 
             s.store.servers.insert(server.id.clone(), server);
         });
     }
-    for c in v.get("channels").and_then(|c| c.as_array()).into_iter().flatten() {
+    for c in v
+        .get("channels")
+        .and_then(|c| c.as_array())
+        .into_iter()
+        .flatten()
+    {
         if let Ok(ch) = serde_json::from_value::<zrzur_core::models::Channel>(c.clone()) {
             state.update(cx, |s, _| {
                 s.store.channels.insert(ch.id().to_owned(), ch);
@@ -276,7 +285,10 @@ impl PaneWidth {
     /// The same for a page with its own steps: `look` tells them apart, and
     /// a width with another look draws the window again (the first one too:
     /// that drawing was made before anything was measured).
-    pub fn probe_for<L: PartialEq + 'static>(&self, look: impl Fn(f32) -> L + 'static) -> impl IntoElement {
+    pub fn probe_for<L: PartialEq + 'static>(
+        &self,
+        look: impl Fn(f32) -> L + 'static,
+    ) -> impl IntoElement {
         let cell = self.0.clone();
         gpui::canvas(
             move |b, window, cx| {
@@ -329,7 +341,11 @@ fn listings(v: &Value, bot: bool) -> Vec<Listing> {
 
 /// Each listing once, in order, past the ones already `seen` (`once`).
 fn once(items: &[Listing], seen: &mut HashSet<String>) -> Vec<Listing> {
-    items.iter().filter(|i| seen.insert(i.id.clone())).cloned().collect()
+    items
+        .iter()
+        .filter(|i| seen.insert(i.id.clone()))
+        .cloned()
+        .collect()
 }
 
 #[derive(Default)]
@@ -386,64 +402,78 @@ pub struct DiscoverView {
 
 impl DiscoverView {
     pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let query = cx.new(|cx| InputState::new(window, cx).placeholder(t("Search servers").into_owned()));
+        let query =
+            cx.new(|cx| InputState::new(window, cx).placeholder(t("Search servers").into_owned()));
         let subs = vec![
-            cx.subscribe_in(&query, window, |this: &mut Self, _, ev: &InputEvent, _, cx| match ev {
-                InputEvent::Change => this.typed(cx),
-                InputEvent::PressEnter { .. } => {
-                    this.timer = None;
-                    this.send_query(cx);
-                }
-                _ => {}
-            }),
-            cx.observe(&state, |this: &mut Self, _, cx| this.ensure_loaded(cx)),
-            cx.subscribe_in(&state, window, |this: &mut Self, _, ev: &StateEvent, window, cx| {
-                if let StateEvent::Dev(d) = ev {
-                    match d.name.as_str() {
-                        "discover-tab" => {
-                            let tab = match d.arg.as_str() {
-                                "bots" => Tab::Bots,
-                                "teams" => Tab::Teams,
-                                "tournaments" => Tab::Tournaments,
-                                _ => Tab::Servers,
-                            };
-                            this.set_tab(tab, window, cx);
-                        }
-                        "discover-search" => {
-                            let q = d.arg.clone();
-                            this.query.update(cx, |s, cx| s.set_value(q, window, cx));
-                            this.timer = None;
-                            this.send_query(cx);
-                        }
-                        "discover-category" => {
-                            this.category = (!d.arg.is_empty() && d.arg != "all").then(|| d.arg.clone());
-                            this.reload(cx);
-                        }
-                        "discover-server" => this.open_server_page(d.arg.clone(), cx),
-                        "discover-bot" => this.open_bot_page(d.arg.clone(), cx),
-                        "discover-back" => this.close_page(cx),
-                        "discover-sort" => {
-                            this.sort = if d.arg == "new" { Sort::New } else { Sort::Popular };
-                            this.reload(cx);
-                        }
-                        "discover-tag" => {
-                            this.tag = (!d.arg.is_empty()).then(|| d.arg.clone());
-                            this.page = None;
-                            this.reload(cx);
-                        }
-                        "discover-scroll" => {
-                            let y: f32 = d.arg.parse().unwrap_or(0.);
-                            this.scroll.set_offset(gpui::point(px(0.), px(-y)));
-                            cx.notify();
-                        }
-                        // (lane discover) local test data: list your own servers
-                        // the way Server settings -> Discover does, then (as a
-                        // moderator of the local stack) approve them
-                        "discover-list-test" => this.list_test(d.arg.clone(), cx),
-                        _ => {}
+            cx.subscribe_in(
+                &query,
+                window,
+                |this: &mut Self, _, ev: &InputEvent, _, cx| match ev {
+                    InputEvent::Change => this.typed(cx),
+                    InputEvent::PressEnter { .. } => {
+                        this.timer = None;
+                        this.send_query(cx);
                     }
-                }
-            }),
+                    _ => {}
+                },
+            ),
+            cx.observe(&state, |this: &mut Self, _, cx| this.ensure_loaded(cx)),
+            cx.subscribe_in(
+                &state,
+                window,
+                |this: &mut Self, _, ev: &StateEvent, window, cx| {
+                    if let StateEvent::Dev(d) = ev {
+                        match d.name.as_str() {
+                            "discover-tab" => {
+                                let tab = match d.arg.as_str() {
+                                    "bots" => Tab::Bots,
+                                    "teams" => Tab::Teams,
+                                    "tournaments" => Tab::Tournaments,
+                                    _ => Tab::Servers,
+                                };
+                                this.set_tab(tab, window, cx);
+                            }
+                            "discover-search" => {
+                                let q = d.arg.clone();
+                                this.query.update(cx, |s, cx| s.set_value(q, window, cx));
+                                this.timer = None;
+                                this.send_query(cx);
+                            }
+                            "discover-category" => {
+                                this.category =
+                                    (!d.arg.is_empty() && d.arg != "all").then(|| d.arg.clone());
+                                this.reload(cx);
+                            }
+                            "discover-server" => this.open_server_page(d.arg.clone(), cx),
+                            "discover-bot" => this.open_bot_page(d.arg.clone(), cx),
+                            "discover-back" => this.close_page(cx),
+                            "discover-sort" => {
+                                this.sort = if d.arg == "new" {
+                                    Sort::New
+                                } else {
+                                    Sort::Popular
+                                };
+                                this.reload(cx);
+                            }
+                            "discover-tag" => {
+                                this.tag = (!d.arg.is_empty()).then(|| d.arg.clone());
+                                this.page = None;
+                                this.reload(cx);
+                            }
+                            "discover-scroll" => {
+                                let y: f32 = d.arg.parse().unwrap_or(0.);
+                                this.scroll.set_offset(gpui::point(px(0.), px(-y)));
+                                cx.notify();
+                            }
+                            // (lane discover) local test data: list your own servers
+                            // the way Server settings -> Discover does, then (as a
+                            // moderator of the local stack) approve them
+                            "discover-list-test" => this.list_test(d.arg.clone(), cx),
+                            _ => {}
+                        }
+                    }
+                },
+            ),
         ];
         let mut subs = subs;
         subs.push(Self::shortcuts(cx));
@@ -483,11 +513,19 @@ impl DiscoverView {
     }
 
     fn teams_on(&self, cx: &App) -> bool {
-        self.state.read(cx).config.as_ref().is_some_and(|c| c.feature("teams"))
+        self.state
+            .read(cx)
+            .config
+            .as_ref()
+            .is_some_and(|c| c.feature("teams"))
     }
 
     fn tournaments_on(&self, cx: &App) -> bool {
-        self.state.read(cx).config.as_ref().is_some_and(|c| c.feature("tournaments"))
+        self.state
+            .read(cx)
+            .config
+            .as_ref()
+            .is_some_and(|c| c.feature("tournaments"))
     }
 
     fn set_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
@@ -519,7 +557,8 @@ impl DiscoverView {
         });
         if tab == Tab::Teams && self.teams.is_none() {
             let st = self.state.clone();
-            self.teams = Some(cx.new(|cx| super::teams::TeamsDiscover::new(st, self.pane.clone(), cx)));
+            self.teams =
+                Some(cx.new(|cx| super::teams::TeamsDiscover::new(st, self.pane.clone(), cx)));
         }
         if tab == Tab::Tournaments && self.tournaments.is_none() {
             let st = self.state.clone();
@@ -554,10 +593,14 @@ impl DiscoverView {
             return;
         }
         self.page = None;
-        self.timer = Some(cx.spawn(async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            cx.background_executor().timer(Duration::from_millis(120)).await;
-            let _ = this.update(cx, |this, cx| this.send_query(cx));
-        }));
+        self.timer = Some(cx.spawn(
+            async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+                cx.background_executor()
+                    .timer(Duration::from_millis(120))
+                    .await;
+                let _ = this.update(cx, |this, cx| this.send_query(cx));
+            },
+        ));
         cx.notify();
     }
 
@@ -570,7 +613,11 @@ impl DiscoverView {
     }
 
     fn browsing(&self) -> bool {
-        !self.show_all && self.q.is_empty() && self.category.is_none() && self.tag.is_none() && self.language.is_none()
+        !self.show_all
+            && self.q.is_empty()
+            && self.category.is_none()
+            && self.tag.is_none()
+            && self.language.is_none()
     }
 
     fn reload(&mut self, cx: &mut Context<Self>) {
@@ -607,9 +654,18 @@ impl DiscoverView {
         self.failed = false;
         if self.browsing() {
             let pairs = |extra: Vec<(&'static str, Option<String>)>| extra;
-            let featured = pairs(vec![("featured", Some("true".into())), ("limit", Some("6".into()))]);
-            let popular = pairs(vec![("sort", Some("popular".into())), ("limit", Some(PAGE_SIZE.to_string()))]);
-            let fresh = pairs(vec![("sort", Some("new".into())), ("limit", Some("8".into()))]);
+            let featured = pairs(vec![
+                ("featured", Some("true".into())),
+                ("limit", Some("6".into())),
+            ]);
+            let popular = pairs(vec![
+                ("sort", Some("popular".into())),
+                ("limit", Some(PAGE_SIZE.to_string())),
+            ]);
+            let fresh = pairs(vec![
+                ("sort", Some("new".into())),
+                ("limit", Some("8".into())),
+            ]);
             kit::load(
                 &self.state,
                 cx,
@@ -631,12 +687,17 @@ impl DiscoverView {
                         Ok((f, p, n, row)) => {
                             // no places on sale (billing off): no row
                             let promoted = row
-                                .filter(|row| row.get("slots").and_then(|x| x.as_i64()).unwrap_or(0) > 0)
+                                .filter(|row| {
+                                    row.get("slots").and_then(|x| x.as_i64()).unwrap_or(0) > 0
+                                })
                                 .map(|row| PromotedRow {
                                     open: row.get("open").and_then(|x| x.as_i64()).unwrap_or(0),
                                     items: listings(&row, bot),
                                 });
-                            let top_row = promoted.as_ref().map(|r| r.items.clone()).unwrap_or_default();
+                            let top_row = promoted
+                                .as_ref()
+                                .map(|r| r.items.clone())
+                                .unwrap_or_default();
                             this.browse = Browse {
                                 featured: listings(&f, bot),
                                 popular: listings(&p, bot),
@@ -663,7 +724,17 @@ impl DiscoverView {
             ("category", self.category.clone()),
             ("language", self.language.clone()),
             ("tag", self.tag.clone()),
-            ("sort", Some(if self.sort == Sort::New { "new" } else { "popular" }.into())),
+            (
+                "sort",
+                Some(
+                    if self.sort == Sort::New {
+                        "new"
+                    } else {
+                        "popular"
+                    }
+                    .into(),
+                ),
+            ),
             ("limit", Some(PAGE_SIZE.to_string())),
             ("offset", Some(offset.to_string())),
         ];
@@ -742,7 +813,10 @@ impl DiscoverView {
     /// Visit a server, Add a bot.
     fn card(&self, item: &Listing, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let s = self.state.read(cx);
-        let banner = item.banner.as_ref().and_then(|f| kit::file_url_of(s, f, "banners"));
+        let banner = item
+            .banner
+            .as_ref()
+            .and_then(|f| kit::file_url_of(s, f, "banners"));
         let icon_url = item
             .icon
             .as_ref()
@@ -793,7 +867,9 @@ impl DiscoverView {
                 banner,
                 icon: icon_url,
                 action: Some(action),
-                ..dparts::CardInput::new(std::rc::Rc::new(move |_, cx| open.update(cx, |this, cx| this.open_detail(&it, cx))))
+                ..dparts::CardInput::new(std::rc::Rc::new(move |_, cx| {
+                    open.update(cx, |this, cx| this.open_detail(&it, cx))
+                }))
             },
             window,
             cx,
@@ -818,7 +894,11 @@ impl DiscoverView {
                 let this = view.read(cx);
                 let here = matches!(this.state.read(cx).route, crate::state::Route::Discover);
                 let field = this.query.read(cx);
-                (here, field.focus_handle(cx).is_focused(window), field.value().is_empty())
+                (
+                    here,
+                    field.focus_handle(cx).is_focused(window),
+                    field.value().is_empty(),
+                )
             };
             if !here {
                 return;
@@ -868,7 +948,14 @@ impl DiscoverView {
             vec![only]
         };
         for (i, id) in servers.into_iter().enumerate() {
-            let cats = ["gaming", "community", "technology", "music", "education", "art"];
+            let cats = [
+                "gaming",
+                "community",
+                "technology",
+                "music",
+                "education",
+                "art",
+            ];
             let body = serde_json::json!({
                 "tags": ["local", "test", "zrzur"],
                 "category": cats[i % cats.len()],
@@ -879,9 +966,15 @@ impl DiscoverView {
                 &self.state,
                 cx,
                 move |api| async move {
-                    let put = api.server_listing(&id, zrzur_core::routes_ui::Op::Replace, Some(body)).await;
+                    let put = api
+                        .server_listing(&id, zrzur_core::routes_ui::Op::Replace, Some(body))
+                        .await;
                     let decide = api.decide_server_listing(&id, true).await;
-                    log::info!("discover-list-test {id}: put={:?} approve={:?}", put.is_ok(), decide.as_ref().map(|_| ()));
+                    log::info!(
+                        "discover-list-test {id}: put={:?} approve={:?}",
+                        put.is_ok(),
+                        decide.as_ref().map(|_| ())
+                    );
                     Ok::<_, zrzur_core::ApiError>(())
                 },
                 |this: &mut Self, _, cx| this.reload(cx),
@@ -916,7 +1009,11 @@ impl DiscoverView {
     }
 
     /// `PromoteSlot`: the free top-row place, offered beside the paid ones.
-    fn promote_slot(&self, target: super::modals::promote::PromoteTarget, window: &Window) -> AnyElement {
+    fn promote_slot(
+        &self,
+        target: super::modals::promote::PromoteTarget,
+        window: &Window,
+    ) -> AnyElement {
         let bot = self.tab == Tab::Bots;
         let st = self.state.clone();
         let name = target.name.clone();
@@ -960,7 +1057,9 @@ impl DiscoverView {
                     window,
                 )
                 .on_click(move |_, window, cx| {
-                    super::pages::tournaments::parts::open_server_settings(&st, &id, "overview", window, cx)
+                    super::pages::tournaments::parts::open_server_settings(
+                        &st, &id, "overview", window, cx,
+                    )
                 })
                 .into_any_element()
             }
@@ -985,13 +1084,19 @@ impl DiscoverView {
                     .on_click(move |_, _, cx| {
                         if bot {
                             // the portal is part of the app (`/developers`)
-                            st.update(cx, |s, cx| s.navigate(crate::state::Route::Developers { path: vec![] }, cx));
+                            st.update(cx, |s, cx| {
+                                s.navigate(crate::state::Route::Developers { path: vec![] }, cx)
+                            });
                         } else {
                             // the rules open beside the page
                             cx.open_url("https://zrzur.com/legal/discover-guidelines");
                         }
                     })
-                    .child(crate::ui::dir_text::says_line(if bot { t("Developer Portal") } else { t("Discover rules") }))
+                    .child(crate::ui::dir_text::says_line(if bot {
+                        t("Developer Portal")
+                    } else {
+                        t("Discover rules")
+                    }))
                     .child(icon("arrow-square-out", 16., fg))
                     .into_any_element()
             }
@@ -1001,11 +1106,27 @@ impl DiscoverView {
             .min_w_0()
             .gap(px(4.))
             .child(
-                kit::start(div().text_size(px(18.)).line_height(px(26.)).font_weight(FontWeight::BOLD).text_color(on_art))
-                    .child(crate::ui::dir_text::says_line(if bot { t("Made a bot?") } else { t("Own a server?") })),
+                kit::start(
+                    div()
+                        .text_size(px(18.))
+                        .line_height(px(26.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(on_art),
+                )
+                .child(crate::ui::dir_text::says_line(if bot {
+                    t("Made a bot?")
+                } else {
+                    t("Own a server?")
+                })),
             )
             .child(
-                kit::start(div().text_size(px(13.)).line_height(px(20.)).text_color(on_art)).child(crate::ui::dir_text::says(
+                kit::start(
+                    div()
+                        .text_size(px(13.))
+                        .line_height(px(20.))
+                        .text_color(on_art),
+                )
+                .child(crate::ui::dir_text::says(
                     if bot {
                         t("List it from the bot's settings.")
                     } else {
@@ -1030,18 +1151,24 @@ impl DiscoverView {
             .child(
                 inner
                     .relative()
-                    .child(div().flex_none().child(icon(if bot { "robot" } else { "users-three" }, 24., on_art)))
+                    .child(div().flex_none().child(icon(
+                        if bot { "robot" } else { "users-three" },
+                        24.,
+                        on_art,
+                    )))
                     .child(words)
                     .child(action),
             )
             .into_any_element()
     }
-
 }
 
 impl DiscoverView {
     /// What a listing page asks for.
-    fn go_handler(&self, cx: &mut Context<Self>) -> std::rc::Rc<dyn Fn(super::discover_page::Go, &mut App)> {
+    fn go_handler(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> std::rc::Rc<dyn Fn(super::discover_page::Go, &mut App)> {
         let view = cx.entity().downgrade();
         std::rc::Rc::new(move |go, cx: &mut App| {
             let _ = view.update(cx, |this, cx| match go {
@@ -1103,7 +1230,10 @@ impl DiscoverView {
         let st = self.state.clone();
         let go = self.go_handler(cx);
         let pane = self.pane.clone();
-        self.page = Some(Page::Server(cx.new(|cx| super::discover_page::ServerPage::new(st, slug, go, pane, cx))));
+        self.page =
+            Some(Page::Server(cx.new(|cx| {
+                super::discover_page::ServerPage::new(st, slug, go, pane, cx)
+            })));
         self.scroll.set_offset(gpui::Point::default());
         cx.notify();
     }
@@ -1127,7 +1257,9 @@ impl DiscoverView {
         let st = self.state.clone();
         let go = self.go_handler(cx);
         let pane = self.pane.clone();
-        self.page = Some(Page::Bot(cx.new(|cx| super::discover_page::BotPage::new(st, id, known, go, pane, cx))));
+        self.page = Some(Page::Bot(cx.new(|cx| {
+            super::discover_page::BotPage::new(st, id, known, go, pane, cx)
+        })));
         self.scroll.set_offset(gpui::Point::default());
         cx.notify();
     }
@@ -1177,7 +1309,11 @@ impl DiscoverView {
             |this: &mut Self, r, cx| {
                 if let Ok(v) = r {
                     let s = this.state.read(cx);
-                    let users = v.get("users").and_then(|u| u.as_array()).cloned().unwrap_or_default();
+                    let users = v
+                        .get("users")
+                        .and_then(|u| u.as_array())
+                        .cloned()
+                        .unwrap_or_default();
                     let bots: Vec<super::modals::promote::PromoteTarget> = v
                         .get("bots")
                         .and_then(|b| b.as_array())
@@ -1185,13 +1321,24 @@ impl DiscoverView {
                         .flatten()
                         .filter_map(|b| {
                             let id = kit::js(b, "_id")?.to_owned();
-                            let user = users.iter().find(|u| kit::js(u, "_id") == Some(id.as_str()));
+                            let user = users
+                                .iter()
+                                .find(|u| kit::js(u, "_id") == Some(id.as_str()));
                             let name = user
-                                .and_then(|u| kit::js(u, "display_name").or_else(|| kit::js(u, "username")))
+                                .and_then(|u| {
+                                    kit::js(u, "display_name").or_else(|| kit::js(u, "username"))
+                                })
                                 .map(str::to_owned)
                                 .unwrap_or_else(|| crate::ui::people::name(s, &id, None));
-                            let icon = user.and_then(|u| u.get("avatar")).and_then(|f| kit::file_url_of(s, f, "avatars"));
-                            Some(super::modals::promote::PromoteTarget { bot: true, id, name, icon })
+                            let icon = user
+                                .and_then(|u| u.get("avatar"))
+                                .and_then(|f| kit::file_url_of(s, f, "avatars"));
+                            Some(super::modals::promote::PromoteTarget {
+                                bot: true,
+                                id,
+                                name,
+                                icon,
+                            })
                         })
                         .collect();
                     this.own_bots = Some(bots);
@@ -1206,7 +1353,12 @@ impl DiscoverView {
         let row = self.browse.promoted.as_ref()?;
         let taken: HashSet<&str> = row.items.iter().map(|i| i.id.as_str()).collect();
         if self.tab == Tab::Bots {
-            return self.own_bots.as_ref()?.iter().find(|b| !taken.contains(b.id.as_str())).cloned();
+            return self
+                .own_bots
+                .as_ref()?
+                .iter()
+                .find(|b| !taken.contains(b.id.as_str()))
+                .cloned();
         }
         let s = self.state.read(cx);
         let me = s.store.me.clone().unwrap_or_default();
@@ -1215,7 +1367,9 @@ impl DiscoverView {
             .ordered_servers()
             .into_iter()
             .filter(|srv| {
-                !taken.contains(srv.id.as_str()) && zrzur_core::permissions::server_permissions(&s.store, &srv.id) & (1 << 1) != 0
+                !taken.contains(srv.id.as_str())
+                    && zrzur_core::permissions::server_permissions(&s.store, &srv.id) & (1 << 1)
+                        != 0
             })
             .collect();
         let pick = servers.iter().position(|srv| srv.owner == me).unwrap_or(0);
@@ -1227,7 +1381,10 @@ impl DiscoverView {
             bot: false,
             id: srv.id.clone(),
             name: srv.name.clone(),
-            icon: srv.icon.as_ref().and_then(|f| super::avatar::file_url(s, f)),
+            icon: srv
+                .icon
+                .as_ref()
+                .and_then(|f| super::avatar::file_url(s, f)),
         })
     }
 }
@@ -1268,19 +1425,30 @@ impl Render for DiscoverView {
         let narrow = self.pane.vw(window) <= NARROW_W;
         let phone = dparts::phone(window);
         // `Content`: padding 16 clamp(16px, 3vw, 40px) 24, gap 24; phones 8 16 24, gap 16
-        let pad_x = if phone { 16. } else { (win_w * 0.03).clamp(16., 40.) };
+        let pad_x = if phone {
+            16.
+        } else {
+            (win_w * 0.03).clamp(16., 40.)
+        };
         let pad_top = if phone { 8. } else { 16. };
         let gap = if phone { 16. } else { 24. };
         let search_open = narrow && DISCOVER_SEARCH_OPEN.with(std::cell::Cell::get);
         // `Bar`: 64 high and sticky; narrow 44, in the page, the field on its own row
-        let bar_h = if narrow { 44. + if search_open { 52. } else { 0. } } else { 64. };
+        let bar_h = if narrow {
+            44. + if search_open { 52. } else { 0. }
+        } else {
+            64.
+        };
         let tab_h = if narrow { 44. } else { 64. };
         let scrolled = -f32::from(self.scroll.offset().y);
         // `TopMark` (24 down) has left the screen: the bar stands on a strip
         let stuck = !narrow && scrolled > 24.;
 
         // ---- the bar: tabs and the search
-        let mut tabs = vec![(Tab::Servers, "users-three", t("Servers")), (Tab::Bots, "robot", t("Bots"))];
+        let mut tabs = vec![
+            (Tab::Servers, "users-three", t("Servers")),
+            (Tab::Bots, "robot", t("Bots")),
+        ];
         if self.teams_on(cx) {
             tabs.push((Tab::Teams, "users", t("Teams")));
         }
@@ -1294,7 +1462,13 @@ impl Render for DiscoverView {
             .h(px(tab_h))
             .gap(px(4.))
             // the first tab's words start where the page's do
-            .when(!narrow, |d| if crate::ui::is_rtl() { d.mr(px(-12.)) } else { d.ml(px(-12.)) })
+            .when(!narrow, |d| {
+                if crate::ui::is_rtl() {
+                    d.mr(px(-12.))
+                } else {
+                    d.ml(px(-12.))
+                }
+            })
             .when(narrow, |d| d.flex_1().min_w_0().overflow_x_scroll());
         for (tab, ic, label) in tabs {
             // `tabSelected`: a listing's page keeps its kind's tab
@@ -1309,12 +1483,18 @@ impl Render for DiscoverView {
                     .flex_none()
                     .h_full()
                     .cursor_pointer()
-                    .on_click(move |_, window, cx| v.update(cx, |this, cx| this.set_tab(tab, window, cx)))
+                    .on_click(move |_, window, cx| {
+                        v.update(cx, |this, cx| this.set_tab(tab, window, cx))
+                    })
                     .child(crate::ui::kit::presence::hovered(
                         SharedString::from(format!("discover-tab-touch-{tab:?}")),
                         120,
                         move |ht| {
-                            let fg = if selected { primary } else { crate::ui::kit::presence::lerp_color(muted, primary, ht) };
+                            let fg = if selected {
+                                primary
+                            } else {
+                                crate::ui::kit::presence::lerp_color(muted, primary, ht)
+                            };
                             hrow()
                                 .relative()
                                 .h(px(tab_h))
@@ -1350,7 +1530,8 @@ impl Render for DiscoverView {
         let field_value = self.query.read(cx).value().to_string();
         let focused = self.query.read(cx).focus_handle(cx).is_focused(window);
         let page_bg = dz::page();
-        let (rest_border, hover_border) = (tk.fg_primary.opacity(0.12), tk.fg_primary.opacity(0.20));
+        let (rest_border, hover_border) =
+            (tk.fg_primary.opacity(0.12), tk.fg_primary.opacity(0.20));
         let trailing: AnyElement = if field_value.is_empty() {
             // the key that jumps here
             div()
@@ -1377,7 +1558,9 @@ impl Render for DiscoverView {
                 .when(phone, |d| if rtl { d.ml(px(-12.)) } else { d.mr(px(-12.)) })
                 .rounded(px(tk.shape_chip()))
                 .cursor_pointer()
-                .tooltip(crate::ui::kit::tooltip::tooltip(t("Clear search").into_owned()))
+                .tooltip(crate::ui::kit::tooltip::tooltip(
+                    t("Clear search").into_owned(),
+                ))
                 .on_click(move |_, window, cx| {
                     cx.stop_propagation();
                     v.update(cx, |this, cx| {
@@ -1387,15 +1570,23 @@ impl Render for DiscoverView {
                         this.typed(cx);
                     })
                 })
-                .child(crate::ui::kit::presence::hovered("discover-clear-touch", 120, move |ht| {
-                    div()
-                        .size_full()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(icon("x", 16., crate::ui::kit::presence::lerp_color(secondary, primary, ht)))
-                        .into_any_element()
-                }))
+                .child(crate::ui::kit::presence::hovered(
+                    "discover-clear-touch",
+                    120,
+                    move |ht| {
+                        div()
+                            .size_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(icon(
+                                "x",
+                                16.,
+                                crate::ui::kit::presence::lerp_color(secondary, primary, ht),
+                            ))
+                            .into_any_element()
+                    },
+                ))
                 .into_any_element()
         };
         let focus_shadow = tk.field_focus_shadow();
@@ -1413,7 +1604,9 @@ impl Render for DiscoverView {
             .border_color(if focused { tk.focus } else { rest_border })
             .bg(page_bg.opacity(0.45))
             .when(focused, |d| d.shadow(focus_shadow))
-            .when(!focused, |d| d.hover(move |d| d.border_color(hover_border).bg(page_bg.opacity(0.60))))
+            .when(!focused, |d| {
+                d.hover(move |d| d.border_color(hover_border).bg(page_bg.opacity(0.60)))
+            })
             .text_color(tk.fg_muted)
             .child(icon("magnifying-glass", 16., tk.fg_muted))
             .child(
@@ -1449,14 +1642,33 @@ impl Render for DiscoverView {
                     }
                 })
                 // (lane icons) Discover.tsx SearchToggle: x while open, 24 px
-                .child(icon(if open { "x" } else { "magnifying-glass" }, 24., tk.fg_primary));
+                .child(icon(
+                    if open { "x" } else { "magnifying-glass" },
+                    24.,
+                    tk.fg_primary,
+                ));
             v_flex()
                 .w_full()
                 .min_h(px(44.))
-                .child(hrow().w_full().items_center().gap(px(4.)).child(tab_row).child(toggle))
+                .child(
+                    hrow()
+                        .w_full()
+                        .items_center()
+                        .gap(px(4.))
+                        .child(tab_row)
+                        .child(toggle),
+                )
                 .when(search_open, |d| d.child(find))
         } else {
-            v_flex().child(hrow().h(px(64.)).items_center().gap(px(16.)).child(tab_row).child(div().flex_1()).child(find))
+            v_flex().child(
+                hrow()
+                    .h(px(64.))
+                    .items_center()
+                    .gap(px(16.))
+                    .child(tab_row)
+                    .child(div().flex_1())
+                    .child(find),
+            )
         };
         let bar_layer = |bar: gpui::Div| {
             div()
@@ -1464,9 +1676,23 @@ impl Render for DiscoverView {
                 .relative()
                 .when(stuck, |d| {
                     // the solid strip, edge to edge
-                    d.child(div().absolute().inset_0().bg(dz::page()).border_b_1().border_color(tk.border_subtle))
+                    d.child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .bg(dz::page())
+                            .border_b_1()
+                            .border_color(tk.border_subtle),
+                    )
                 })
-                .child(div().w_full().max_w(px(1200.)).mx_auto().px(px(pad_x)).child(bar))
+                .child(
+                    div()
+                        .w_full()
+                        .max_w(px(1200.))
+                        .mx_auto()
+                        .px(px(pad_x))
+                        .child(bar),
+                )
         };
 
         // ---- below the bar
@@ -1501,7 +1727,14 @@ impl Render for DiscoverView {
                         .w_full()
                         .h(px((height + top).max(0.)))
                         .overflow_hidden()
-                        .child(div().absolute().left_0().right_0().top(px(top)).child(dparts::hero(lit, title, line, pane_w)))
+                        .child(
+                            div()
+                                .absolute()
+                                .left_0()
+                                .right_0()
+                                .top(px(top))
+                                .child(dparts::hero(lit, title, line, pane_w)),
+                        )
                         .into_any_element(),
                 );
                 on_hero = true;
@@ -1523,7 +1756,14 @@ impl Render for DiscoverView {
                             .w_full()
                             .h(px((height + top).max(0.)))
                             .overflow_hidden()
-                            .child(div().absolute().left_0().right_0().top(px(top)).child(dparts::hero(lit, title, line, pane_w)))
+                            .child(
+                                div()
+                                    .absolute()
+                                    .left_0()
+                                    .right_0()
+                                    .top(px(top))
+                                    .child(dparts::hero(lit, title, line, pane_w)),
+                            )
                             .into_any_element(),
                     );
                     on_hero = true;
@@ -1537,7 +1777,11 @@ impl Render for DiscoverView {
             let columns = self.columns(window);
             if !show_results {
                 // `Hero`: the sky, edge to edge under the bar, its top under the bar too
-                let title = kit::plain(&if bot { t("Find the right <0>bot</0>") } else { t("Find your <0>community</0>") });
+                let title = kit::plain(&if bot {
+                    t("Find the right <0>bot</0>")
+                } else {
+                    t("Find your <0>community</0>")
+                });
                 let line = if bot {
                     t("See what each bot does and which permissions it asks for.")
                 } else {
@@ -1554,7 +1798,14 @@ impl Render for DiscoverView {
                         .w_full()
                         .h(px((height + top).max(0.)))
                         .overflow_hidden()
-                        .child(div().absolute().left_0().right_0().top(px(top)).child(dparts::hero(lit, title, line, pane_w)))
+                        .child(
+                            div()
+                                .absolute()
+                                .left_0()
+                                .right_0()
+                                .top(px(top))
+                                .child(dparts::hero(lit, title, line, pane_w)),
+                        )
                         .into_any_element(),
                 );
                 on_hero = true;
@@ -1564,91 +1815,110 @@ impl Render for DiscoverView {
             // from 601 px, gap 4/24; phones scroll them sideways, gap 16,
             // and they stay at the top once the page scrolls under them)
             let make_words = |sticky: bool| {
-            let mut row = div()
-                .flex()
-                .when(rtl, |d| d.flex_row_reverse())
-                .when(!phone, |d| d.flex_wrap().gap_x(px(24.)).gap_y(px(4.)))
-                .when(phone, |d| d.flex_none().gap(px(16.)));
-            let word = |id: String, label: String, current: bool, on: std::rc::Rc<dyn Fn(&mut App)>| {
-                let (muted, primary) = (tk.fg_muted, tk.fg_primary);
-                div()
-                    .id(SharedString::from(format!("discover-word-{id}")))
-                    .flex_none()
-                    .cursor_pointer()
+                let mut row = div()
                     .flex()
-                    .items_center()
-                    .min_h(px(44.))
-                    .when(phone, |d| d.min_w(px(44.)).justify_center())
-                    .text_size(px(if phone { 16. } else { 18. }))
-                    .line_height(px(24.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .whitespace_nowrap()
-                    .text_color(if current { primary } else { muted })
-                    .hover(move |d| d.text_color(primary))
-                    .on_click(move |_, _, cx| on(cx))
-                    .child(crate::ui::dir_text::says_line(label))
-            };
-            {
-                let v = view.clone();
-                // `clearAll`
-                row = row.child(word(
-                    "all".into(),
-                    t("All").into_owned(),
-                    self.category.is_none() && self.tag.is_none() && !typing,
-                    std::rc::Rc::new(move |cx: &mut App| v.update(cx, |this, cx| this.clear_all(cx))),
-                ));
-            }
-            for (id, _) in if bot { BOT_CATEGORIES } else { SERVER_CATEGORIES } {
-                let v = view.clone();
-                let pick = (*id).to_owned();
-                row = row.child(word(
-                    (*id).to_owned(),
-                    category_label(id),
-                    self.category.as_deref() == Some(*id),
-                    std::rc::Rc::new(move |cx: &mut App| {
-                        let pick = pick.clone();
-                        v.update(cx, |this, cx| this.pick_category(pick, cx))
-                    }),
-                ));
-            }
-            if let Some(tag) = self.tag.clone() {
-                // the tag in use: pressed, it comes off
-                let v = view.clone();
-                let primary = tk.fg_primary;
-                row = row.child(
-                    hrow()
-                        .id("discover-word-tag")
+                    .when(rtl, |d| d.flex_row_reverse())
+                    .when(!phone, |d| d.flex_wrap().gap_x(px(24.)).gap_y(px(4.)))
+                    .when(phone, |d| d.flex_none().gap(px(16.)));
+                let word = |id: String,
+                            label: String,
+                            current: bool,
+                            on: std::rc::Rc<dyn Fn(&mut App)>| {
+                    let (muted, primary) = (tk.fg_muted, tk.fg_primary);
+                    div()
+                        .id(SharedString::from(format!("discover-word-{id}")))
                         .flex_none()
-                        .min_h(px(44.))
-                        .gap(px(8.))
-                        .items_center()
                         .cursor_pointer()
+                        .flex()
+                        .items_center()
+                        .min_h(px(44.))
+                        .when(phone, |d| d.min_w(px(44.)).justify_center())
                         .text_size(px(if phone { 16. } else { 18. }))
                         .line_height(px(24.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(primary)
-                        .tooltip(crate::ui::kit::tooltip::tooltip(t("Remove filter").into_owned()))
-                        .on_click(move |_, _, cx| {
-                            v.update(cx, |this, cx| {
-                                this.tag = None;
-                                this.reload(cx);
+                        .whitespace_nowrap()
+                        .text_color(if current { primary } else { muted })
+                        .hover(move |d| d.text_color(primary))
+                        .on_click(move |_, _, cx| on(cx))
+                        .child(crate::ui::dir_text::says_line(label))
+                };
+                {
+                    let v = view.clone();
+                    // `clearAll`
+                    row = row.child(word(
+                        "all".into(),
+                        t("All").into_owned(),
+                        self.category.is_none() && self.tag.is_none() && !typing,
+                        std::rc::Rc::new(move |cx: &mut App| {
+                            v.update(cx, |this, cx| this.clear_all(cx))
+                        }),
+                    ));
+                }
+                for (id, _) in if bot {
+                    BOT_CATEGORIES
+                } else {
+                    SERVER_CATEGORIES
+                } {
+                    let v = view.clone();
+                    let pick = (*id).to_owned();
+                    row = row.child(word(
+                        (*id).to_owned(),
+                        category_label(id),
+                        self.category.as_deref() == Some(*id),
+                        std::rc::Rc::new(move |cx: &mut App| {
+                            let pick = pick.clone();
+                            v.update(cx, |this, cx| this.pick_category(pick, cx))
+                        }),
+                    ));
+                }
+                if let Some(tag) = self.tag.clone() {
+                    // the tag in use: pressed, it comes off
+                    let v = view.clone();
+                    let primary = tk.fg_primary;
+                    row = row.child(
+                        hrow()
+                            .id("discover-word-tag")
+                            .flex_none()
+                            .min_h(px(44.))
+                            .gap(px(8.))
+                            .items_center()
+                            .cursor_pointer()
+                            .text_size(px(if phone { 16. } else { 18. }))
+                            .line_height(px(24.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(primary)
+                            .tooltip(crate::ui::kit::tooltip::tooltip(
+                                t("Remove filter").into_owned(),
+                            ))
+                            .on_click(move |_, _, cx| {
+                                v.update(cx, |this, cx| {
+                                    this.tag = None;
+                                    this.reload(cx);
+                                })
                             })
-                        })
-                        .child(crate::ui::dir_text::auto_line(format!("#{tag}")))
-                        .child(icon("x", 16., primary)),
-                );
-            }
-            div()
-                .id(if sticky { "discover-words-stuck" } else { "discover-words" })
-                .w_full()
-                .when(!sticky, |d| d.mt(px(8.)))
-                .py(px(4.))
-                .when(phone, |d| d.overflow_x_scroll())
-                .child(row)
+                            .child(crate::ui::dir_text::auto_line(format!("#{tag}")))
+                            .child(icon("x", 16., primary)),
+                    );
+                }
+                div()
+                    .id(if sticky {
+                        "discover-words-stuck"
+                    } else {
+                        "discover-words"
+                    })
+                    .w_full()
+                    .when(!sticky, |d| d.mt(px(8.)))
+                    .py(px(4.))
+                    .when(phone, |d| d.overflow_x_scroll())
+                    .child(row)
             };
             let words = make_words(false);
             // `Words` on a phone: `position: sticky; top: 0`
-            let words_y = if on_hero { hero_h + gap } else { pad_top + bar_h + gap };
+            let words_y = if on_hero {
+                hero_h + gap
+            } else {
+                pad_top + bar_h + gap
+            };
             if phone && scrolled > words_y + 8. {
                 sticky_words = Some(
                     div()
@@ -1674,8 +1944,14 @@ impl Render for DiscoverView {
                         .chain(self.results.iter())
                         .filter(|i| {
                             i.bot == bot
-                                && self.category.as_ref().is_none_or(|c| i.category.as_ref() == Some(c))
-                                && self.language.as_ref().is_none_or(|l| i.language.as_ref() == Some(l))
+                                && self
+                                    .category
+                                    .as_ref()
+                                    .is_none_or(|c| i.category.as_ref() == Some(c))
+                                && self
+                                    .language
+                                    .as_ref()
+                                    .is_none_or(|l| i.language.as_ref() == Some(l))
                                 && self.tag.as_ref().is_none_or(|t| i.tags.contains(t))
                         })
                         .cloned()
@@ -1689,9 +1965,17 @@ impl Render for DiscoverView {
                 } else {
                     self.results.clone()
                 };
-                let waiting = self.loading || (typing && self.answered.as_deref() != Some(typed.as_str()));
+                let waiting =
+                    self.loading || (typing && self.answered.as_deref() != Some(typed.as_str()));
                 let title = if typing || !self.q.is_empty() {
-                    super::tf("Results for “{0}”", &[kit::s(if typing { typed.clone() } else { self.q.clone() })])
+                    super::tf(
+                        "Results for “{0}”",
+                        &[kit::s(if typing {
+                            typed.clone()
+                        } else {
+                            self.q.clone()
+                        })],
+                    )
                 } else if let Some(tag) = &self.tag {
                     format!("#{tag}")
                 } else if let Some(c) = &self.category {
@@ -1706,7 +1990,10 @@ impl Render for DiscoverView {
                     &p,
                     "discover-sort",
                     &self.sort,
-                    vec![(Sort::Popular, t("Popular").into(), None), (Sort::New, t("New").into(), None)],
+                    vec![
+                        (Sort::Popular, t("Popular").into(), None),
+                        (Sort::New, t("New").into(), None),
+                    ],
                     move |value, _, cx| {
                         v.update(cx, |this, cx| {
                             this.sort = value;
@@ -1725,9 +2012,21 @@ impl Render for DiscoverView {
                         .child(
                             v_flex()
                                 .min_w_0()
-                                .child(kit::auto_dir(&title).text_size(px(22.)).line_height(px(30.)).font_weight(FontWeight::BOLD))
                                 .child(
-                                    kit::start(div().min_h(px(20.)).text_size(px(13.)).line_height(px(20.)).text_color(tk.fg_muted)).when(
+                                    kit::auto_dir(&title)
+                                        .text_size(px(22.))
+                                        .line_height(px(30.))
+                                        .font_weight(FontWeight::BOLD),
+                                )
+                                .child(
+                                    kit::start(
+                                        div()
+                                            .min_h(px(20.))
+                                            .text_size(px(13.))
+                                            .line_height(px(20.))
+                                            .text_color(tk.fg_muted),
+                                    )
+                                    .when(
                                         !shown.is_empty(),
                                         |d| {
                                             d.child(crate::ui::dir_text::says(super::tf(
@@ -1750,14 +2049,21 @@ impl Render for DiscoverView {
                 main = main.child(grid);
                 if !waiting && !self.failed && shown.is_empty() {
                     let v = view.clone();
-                    let clear = dparts::primary_button("discover-clear", t("Clear filters").into_owned(), dparts::Look::Secondary, false, false, window)
-                        .on_click(move |_, window, cx| {
-                            v.update(cx, |this, cx| {
-                                this.query.update(cx, |s, cx| s.set_value("", window, cx));
-                                this.clear_all(cx);
-                            })
+                    let clear = dparts::primary_button(
+                        "discover-clear",
+                        t("Clear filters").into_owned(),
+                        dparts::Look::Secondary,
+                        false,
+                        false,
+                        window,
+                    )
+                    .on_click(move |_, window, cx| {
+                        v.update(cx, |this, cx| {
+                            this.query.update(cx, |s, cx| s.set_value("", window, cx));
+                            this.clear_all(cx);
                         })
-                        .into_any_element();
+                    })
+                    .into_any_element();
                     main = main.child(kit::empty_state(
                         Art::Search,
                         t("Nothing matches your search.").into_owned(),
@@ -1771,7 +2077,12 @@ impl Render for DiscoverView {
                         }
                         main = main.child(div().flex_1()).child(dparts::section(
                             "lightning",
-                            if bot { t("Popular bots") } else { t("Popular communities") }.into_owned(),
+                            if bot {
+                                t("Popular bots")
+                            } else {
+                                t("Popular communities")
+                            }
+                            .into_owned(),
                             None,
                             four.into_any_element(),
                         ));
@@ -1783,7 +2094,12 @@ impl Render for DiscoverView {
                         hrow().justify_center().child(
                             dparts::primary_button(
                                 "discover-more",
-                                if self.loading { t("Loading…") } else { t("Load more") }.into_owned(),
+                                if self.loading {
+                                    t("Loading…")
+                                } else {
+                                    t("Load more")
+                                }
+                                .into_owned(),
                                 dparts::Look::Secondary,
                                 true,
                                 self.loading,
@@ -1843,7 +2159,13 @@ impl Render for DiscoverView {
                     }
                     // only a row that is on sale has the heading
                     main = main.child(if self.browse.promoted.is_some() {
-                        dparts::section("megaphone", t("Top row").into_owned(), None, grid.into_any_element()).into_any_element()
+                        dparts::section(
+                            "megaphone",
+                            t("Top row").into_owned(),
+                            None,
+                            grid.into_any_element(),
+                        )
+                        .into_any_element()
                     } else {
                         grid.into_any_element()
                     });
@@ -1853,7 +2175,12 @@ impl Render for DiscoverView {
                     for item in &picked {
                         grid = grid.child(self.card(item, window, cx));
                     }
-                    main = main.child(dparts::section("seal-check", t("Hand-picked").into_owned(), None, grid.into_any_element()));
+                    main = main.child(dparts::section(
+                        "seal-check",
+                        t("Hand-picked").into_owned(),
+                        None,
+                        grid.into_any_element(),
+                    ));
                 }
                 if !list.is_empty() {
                     let more = (self.browse.popular.len() >= PAGE_SIZE).then(|| {
@@ -1881,7 +2208,11 @@ impl Render for DiscoverView {
                 if self.loading && list.is_empty() && picked.is_empty() {
                     main = main.child(dparts::rows(columns).children(dparts::skeletons(8, window)));
                 }
-                if !self.loading && !self.failed && self.browse.popular.is_empty() && self.browse.featured.is_empty() {
+                if !self.loading
+                    && !self.failed
+                    && self.browse.popular.is_empty()
+                    && self.browse.featured.is_empty()
+                {
                     main = main.child(kit::empty_state(
                         Art::Communities,
                         if bot {
@@ -1895,7 +2226,9 @@ impl Render for DiscoverView {
                     ));
                 }
                 // the last section sits at the foot of the list
-                main = main.child(div().flex_1()).child(self.owners_card(window, cx));
+                main = main
+                    .child(div().flex_1())
+                    .child(self.owners_card(window, cx));
             }
             content = content.child(main);
 
@@ -1906,9 +2239,16 @@ impl Render for DiscoverView {
                     t("Discover couldn't be loaded right now.").into_owned(),
                     None,
                     Some(
-                        dparts::primary_button("discover-retry", t("Try again").into_owned(), dparts::Look::Secondary, false, false, window)
-                            .on_click(move |_, _, cx| v.update(cx, |this, cx| this.reload(cx)))
-                            .into_any_element(),
+                        dparts::primary_button(
+                            "discover-retry",
+                            t("Try again").into_owned(),
+                            dparts::Look::Secondary,
+                            false,
+                            false,
+                            window,
+                        )
+                        .on_click(move |_, _, cx| v.update(cx, |this, cx| this.reload(cx)))
+                        .into_any_element(),
                     ),
                 ));
             }
@@ -1923,13 +2263,26 @@ impl Render for DiscoverView {
 
         // the bar over the page: sticky on wide windows, in the page on narrow ones
         let bar_el = bar_layer(bar);
-        let (bar_in_page, bar_on_top) = if narrow { (Some(bar_el), None) } else { (None, Some(bar_el)) };
+        let (bar_in_page, bar_on_top) = if narrow {
+            (Some(bar_el), None)
+        } else {
+            (None, Some(bar_el))
+        };
         let scroll_body = div()
             .relative()
             .w_full()
             .children(hero_block)
             .child(content)
-            .when_some(bar_in_page, |d, b| d.child(div().absolute().top(px(pad_top)).left_0().right_0().child(b)));
+            .when_some(bar_in_page, |d, b| {
+                d.child(
+                    div()
+                        .absolute()
+                        .top(px(pad_top))
+                        .left_0()
+                        .right_0()
+                        .child(b),
+                )
+            });
         let root = v_flex()
             .relative()
             .size_full()
@@ -1947,9 +2300,18 @@ impl Render for DiscoverView {
                     .on_scroll_wheel(cx.listener(|_, _, _, cx| cx.notify()))
                     .child(scroll_body),
             )
-            .when_some(sticky_words, |d, w| d.child(div().absolute().top_0().left_0().right_0().child(w)))
+            .when_some(sticky_words, |d, w| {
+                d.child(div().absolute().top_0().left_0().right_0().child(w))
+            })
             .when_some(bar_on_top, |d, b| {
-                d.child(div().absolute().left_0().right_0().top(px((pad_top - scrolled).max(0.))).child(b))
+                d.child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .top(px((pad_top - scrolled).max(0.)))
+                        .child(b),
+                )
             });
         root
     }

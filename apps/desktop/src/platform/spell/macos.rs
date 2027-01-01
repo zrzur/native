@@ -14,12 +14,16 @@ pub struct Engine {
 }
 
 fn list(array: &NSArray<NSString>) -> Vec<String> {
-    (0..array.count()).map(|i| array.objectAtIndex(i).to_string()).collect()
+    (0..array.count())
+        .map(|i| array.objectAtIndex(i).to_string())
+        .collect()
 }
 
 impl Engine {
     pub fn new() -> Option<Engine> {
-        Some(Engine { checker: NSSpellChecker::sharedSpellChecker() })
+        Some(Engine {
+            checker: NSSpellChecker::sharedSpellChecker(),
+        })
     }
 }
 
@@ -34,14 +38,15 @@ impl SpellEngine for Engine {
         let lang = NSString::from_str(tag);
         // SAFETY: word_count may be null
         let range = unsafe {
-            self.checker.checkSpellingOfString_startingAt_language_wrap_inSpellDocumentWithTag_wordCount(
-                &word,
-                0,
-                Some(&lang),
-                false,
-                0,
-                std::ptr::null_mut(),
-            )
+            self.checker
+                .checkSpellingOfString_startingAt_language_wrap_inSpellDocumentWithTag_wordCount(
+                    &word,
+                    0,
+                    Some(&lang),
+                    false,
+                    0,
+                    std::ptr::null_mut(),
+                )
         };
         Some(range.length > 0)
     }
@@ -51,7 +56,12 @@ impl SpellEngine for Engine {
         let lang = NSString::from_str(tag);
         let range = NSRange::new(0, text.length());
         self.checker
-            .guessesForWordRange_inString_language_inSpellDocumentWithTag(range, &text, Some(&lang), 0)
+            .guessesForWordRange_inString_language_inSpellDocumentWithTag(
+                range,
+                &text,
+                Some(&lang),
+                0,
+            )
             .map(|a| list(&a))
             .unwrap_or_default()
     }

@@ -42,12 +42,16 @@ pub struct Card {
 }
 
 fn load_servers(model: &Entity<Card>, state: &Entity<AppState>, cx: &mut App) {
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     model.update(cx, |m, cx| {
         m.asked = true;
         cx.spawn(async move |this, cx| {
             let r = crate::runtime::run(async move { api.my_discord_roles().await }).await;
-            let _ = this.update(cx, |m, _| m.servers = Some(r.ok().and_then(Result::ok).unwrap_or_default()));
+            let _ = this.update(cx, |m, _| {
+                m.servers = Some(r.ok().and_then(Result::ok).unwrap_or_default())
+            });
             let _ = cx.update(|cx| cx.refresh_windows());
         })
         .detach();
@@ -55,18 +59,25 @@ fn load_servers(model: &Entity<Card>, state: &Entity<AppState>, cx: &mut App) {
 }
 
 fn go(model: &Entity<Card>, state: &Entity<AppState>, cx: &mut App) {
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     model.update(cx, |m, cx| {
         m.busy = true;
         m.error = None;
         m.stuck = false;
         cx.spawn(async move |this, cx| {
-            let r = crate::runtime::run(async move { api.start_connection("discord", ORIGIN).await }).await;
+            let r =
+                crate::runtime::run(async move { api.start_connection("discord", ORIGIN).await })
+                    .await;
             let _ = cx.update(|cx| {
                 let _ = this.update(cx, |m, cx| {
                     m.busy = false;
                     match r {
-                        Ok(Ok(v)) => match v["url"].as_str().filter(|u| u.starts_with("https://") || crate::platform::update::is_loopback_http(u)) {
+                        Ok(Ok(v)) => match v["url"].as_str().filter(|u| {
+                            u.starts_with("https://")
+                                || crate::platform::update::is_loopback_http(u)
+                        }) {
                             Some(url) => {
                                 // its return link is accepted once, for a while
                                 crate::ui::pages::service_return::started("discord", url);
@@ -86,12 +97,15 @@ fn go(model: &Entity<Card>, state: &Entity<AppState>, cx: &mut App) {
 }
 
 fn disconnect(model: &Entity<Card>, state: &Entity<AppState>, cx: &mut App) {
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     model.update(cx, |m, cx| {
         m.busy = true;
         m.error = None;
         cx.spawn(async move |this, cx| {
-            let r = crate::runtime::run(async move { api.remove_connection("discord").await }).await;
+            let r =
+                crate::runtime::run(async move { api.remove_connection("discord").await }).await;
             let _ = this.update(cx, |m, _| {
                 m.busy = false;
                 match r {
@@ -142,12 +156,23 @@ fn stuck_line() -> AnyElement {
 
 /// `Body`: the part under the row, 16 in
 fn body(children: Vec<AnyElement>) -> AnyElement {
-    v_flex().w_full().gap(px(12.)).px(px(16.)).pb(px(16.)).children(children).into_any_element()
+    v_flex()
+        .w_full()
+        .gap(px(12.))
+        .px(px(16.))
+        .pb(px(16.))
+        .children(children)
+        .into_any_element()
 }
 
 /// The Discord card for `entry` (`GET /users/@me/connections` → `discord`),
 /// or None when the server does not list it.
-pub fn card(state: &Entity<AppState>, entry: &Value, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
+pub fn card(
+    state: &Entity<AppState>,
+    entry: &Value,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<AnyElement> {
     if !entry.is_object() {
         return None;
     }
@@ -155,13 +180,23 @@ pub fn card(state: &Entity<AppState>, entry: &Value, window: &mut Window, cx: &m
     let model = window.use_keyed_state("dm-member-card", cx, |_, _| Card::default());
     let (over, asking, agreed, busy, stuck, error) = {
         let m = model.read(cx);
-        (m.account.clone(), m.asking, m.agreed, m.busy, m.stuck, m.error.clone())
+        (
+            m.account.clone(),
+            m.asking,
+            m.agreed,
+            m.busy,
+            m.stuck,
+            m.error.clone(),
+        )
     };
     let account = over.unwrap_or_else(|| entry["account"].clone());
     let linked = account.is_object();
     let p = colors(cx);
 
-    let title = account["display_name"].as_str().filter(|s| !s.is_empty()).map(|n| format!("\u{2068}{n}\u{2069}"));
+    let title = account["display_name"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .map(|n| format!("\u{2068}{n}\u{2069}"));
     let description = if !available {
         t("Discord can't be linked on this server yet.")
     } else if linked {
@@ -169,20 +204,29 @@ pub fn card(state: &Entity<AppState>, entry: &Value, window: &mut Window, cx: &m
     } else {
         t("Get your roles back in servers that moved here from Discord.")
     };
-    let mut row = parts::row("dm-member-row", title.unwrap_or_else(|| t("Not linked").into_owned()))
-        .icon_el(icon("users", 20., tok::icon_neutral()))
-        .description(description.into_owned());
+    let mut row = parts::row(
+        "dm-member-row",
+        title.unwrap_or_else(|| t("Not linked").into_owned()),
+    )
+    .icon_el(icon("users", 20., tok::icon_neutral()))
+    .description(description.into_owned());
     if available && !linked && !asking {
         let m = model.clone();
-        row = row.control(parts::row_button(&p, "dm-member-connect", tf("Connect {0}", &[arg(NAME)]), Variant::Filled).on_click(
-            move |_, _, cx| {
+        row = row.control(
+            parts::row_button(
+                &p,
+                "dm-member-connect",
+                tf("Connect {0}", &[arg(NAME)]),
+                Variant::Filled,
+            )
+            .on_click(move |_, _, cx| {
                 m.update(cx, |m, cx| {
                     m.asking = true;
                     cx.notify();
                 });
                 cx.refresh_windows();
-            },
-        ));
+            }),
+        );
     }
     let mut sec = parts::section(NAME).row(row);
 
@@ -274,24 +318,34 @@ pub fn card(state: &Entity<AppState>, entry: &Value, window: &mut Window, cx: &m
                 .flex_wrap()
                 .gap(px(8.))
                 .child(
-                    parts::button(&p, "dm-member-again", t("Link again").into_owned(), Variant::Outlined)
-                        .when(busy, |d| d.opacity(0.5))
-                        .on_click(move |_, _, cx| {
-                            let idle = !m1.read(cx).busy;
-                            if idle {
-                                go(&m1, &s1, cx)
-                            }
-                        }),
+                    parts::button(
+                        &p,
+                        "dm-member-again",
+                        t("Link again").into_owned(),
+                        Variant::Outlined,
+                    )
+                    .when(busy, |d| d.opacity(0.5))
+                    .on_click(move |_, _, cx| {
+                        let idle = !m1.read(cx).busy;
+                        if idle {
+                            go(&m1, &s1, cx)
+                        }
+                    }),
                 )
                 .child(
-                    parts::button(&p, "dm-member-remove", t("Disconnect").into_owned(), Variant::Outlined)
-                        .when(busy, |d| d.opacity(0.5))
-                        .on_click(move |_, _, cx| {
-                            let idle = !m2.read(cx).busy;
-                            if idle {
-                                disconnect(&m2, &s2, cx)
-                            }
-                        }),
+                    parts::button(
+                        &p,
+                        "dm-member-remove",
+                        t("Disconnect").into_owned(),
+                        Variant::Outlined,
+                    )
+                    .when(busy, |d| d.opacity(0.5))
+                    .on_click(move |_, _, cx| {
+                        let idle = !m2.read(cx).busy;
+                        if idle {
+                            disconnect(&m2, &s2, cx)
+                        }
+                    }),
                 )
                 .into_any_element(),
         );
@@ -353,7 +407,10 @@ pub fn card(state: &Entity<AppState>, entry: &Value, window: &mut Window, cx: &m
             .into_any_element(),
         ];
         if let Some(e) = error.clone() {
-            c.push(error_line(format!("{} {e}", tf("{0} could not be opened.", &[arg(NAME)]))));
+            c.push(error_line(format!(
+                "{} {e}",
+                tf("{0} could not be opened.", &[arg(NAME)])
+            )));
         }
         if stuck {
             c.push(stuck_line());
@@ -365,25 +422,38 @@ pub fn card(state: &Entity<AppState>, entry: &Value, window: &mut Window, cx: &m
                 .map(crate::ui::kit::justify_row_end)
                 .flex_wrap()
                 .gap(px(8.))
-                .child(parts::button(&p, "dm-member-notnow", t("Not now").into_owned(), Variant::Outlined).on_click(move |_, _, cx| {
-                    m4.update(cx, |m, cx| {
-                        m.asking = false;
-                        m.agreed = false;
-                        m.error = None;
-                        m.stuck = false;
-                        cx.notify();
-                    });
-                    cx.refresh_windows();
-                }))
                 .child(
-                    parts::button(&p, "dm-member-continue", tf("Continue to {0}", &[arg(NAME)]), Variant::Filled)
-                        .when(!agreed || busy, |d| d.opacity(0.5))
-                        .on_click(move |_, _, cx| {
-                            let ok = m3.read(cx).agreed && !m3.read(cx).busy;
-                            if ok {
-                                go(&m3, &s3, cx)
-                            }
-                        }),
+                    parts::button(
+                        &p,
+                        "dm-member-notnow",
+                        t("Not now").into_owned(),
+                        Variant::Outlined,
+                    )
+                    .on_click(move |_, _, cx| {
+                        m4.update(cx, |m, cx| {
+                            m.asking = false;
+                            m.agreed = false;
+                            m.error = None;
+                            m.stuck = false;
+                            cx.notify();
+                        });
+                        cx.refresh_windows();
+                    }),
+                )
+                .child(
+                    parts::button(
+                        &p,
+                        "dm-member-continue",
+                        tf("Continue to {0}", &[arg(NAME)]),
+                        Variant::Filled,
+                    )
+                    .when(!agreed || busy, |d| d.opacity(0.5))
+                    .on_click(move |_, _, cx| {
+                        let ok = m3.read(cx).agreed && !m3.read(cx).busy;
+                        if ok {
+                            go(&m3, &s3, cx)
+                        }
+                    }),
                 )
                 .into_any_element(),
         );

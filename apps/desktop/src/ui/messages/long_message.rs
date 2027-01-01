@@ -36,7 +36,10 @@ pub struct Rules {
 /// `canBecomeFile`: files are allowed here, there is room for one more,
 /// and the file is not too big.
 pub fn can_become_file(text: &str, rules: &Rules) -> bool {
-    rules.can_upload && !text.trim().is_empty() && rules.files_in_draft < rules.max_files && text.len() as u64 <= rules.max_file_size
+    rules.can_upload
+        && !text.trim().is_empty()
+        && rules.files_in_draft < rules.max_files
+        && text.len() as u64 <= rules.max_file_size
 }
 
 /// `pasteBecomesFile`: the message would be over the limit with the pasted
@@ -98,7 +101,10 @@ pub fn too_long_text(len: usize, max: usize) -> String {
     // plain digits, like the counter next to the box
     zrzur_i18n::t_args(
         "{over, plural, one {This message is too long. Remove # character to send it (up to {max}).} other {This message is too long. Remove # characters to send it (up to {max}).}}",
-        &[("over", zrzur_i18n::Arg::Int(len.saturating_sub(max) as i64)), ("max", crate::ui::arg(max.to_string()))],
+        &[
+            ("over", zrzur_i18n::Arg::Int(len.saturating_sub(max) as i64)),
+            ("max", crate::ui::arg(max.to_string())),
+        ],
     )
 }
 
@@ -107,7 +113,13 @@ mod tests {
     use super::*;
 
     fn rules() -> Rules {
-        Rules { max_length: 10, can_upload: true, max_file_size: 1000, files_in_draft: 0, max_files: 5 }
+        Rules {
+            max_length: 10,
+            can_upload: true,
+            max_file_size: 1000,
+            files_in_draft: 0,
+            max_files: 5,
+        }
     }
 
     #[test]
@@ -128,9 +140,33 @@ mod tests {
     #[test]
     fn no_file_without_room_or_permission() {
         let long = "x".repeat(20);
-        assert!(!paste_becomes_file(&long, "", "", &Rules { can_upload: false, ..rules() }));
-        assert!(!paste_becomes_file(&long, "", "", &Rules { files_in_draft: 5, ..rules() }));
-        assert!(!paste_becomes_file(&long, "", "", &Rules { max_file_size: 5, ..rules() }));
+        assert!(!paste_becomes_file(
+            &long,
+            "",
+            "",
+            &Rules {
+                can_upload: false,
+                ..rules()
+            }
+        ));
+        assert!(!paste_becomes_file(
+            &long,
+            "",
+            "",
+            &Rules {
+                files_in_draft: 5,
+                ..rules()
+            }
+        ));
+        assert!(!paste_becomes_file(
+            &long,
+            "",
+            "",
+            &Rules {
+                max_file_size: 5,
+                ..rules()
+            }
+        ));
         assert!(!can_become_file("   ", &rules()));
     }
 
@@ -141,8 +177,14 @@ mod tests {
         assert_eq!(counter(1990, 2000), "10");
         assert_eq!(counter(2003, 2000), "\u{2212}3");
         assert_eq!(counter(12_001, 2000), "Too long");
-        assert_eq!(too_long_text(2001, 2000), "This message is too long. Remove 1 character to send it (up to 2000).");
-        assert_eq!(too_long_text(2003, 2000), "This message is too long. Remove 3 characters to send it (up to 2000).");
+        assert_eq!(
+            too_long_text(2001, 2000),
+            "This message is too long. Remove 1 character to send it (up to 2000)."
+        );
+        assert_eq!(
+            too_long_text(2003, 2000),
+            "This message is too long. Remove 3 characters to send it (up to 2000)."
+        );
     }
 
     #[test]

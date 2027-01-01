@@ -21,7 +21,9 @@ pub mod public;
 #[allow(unused_imports)]
 use gpui::StyledImage as _;
 use gpui::prelude::*;
-use gpui::{AnyElement, AppContext, Context, Entity, IntoElement, ParentElement, Render, Window, div};
+use gpui::{
+    AnyElement, AppContext, Context, Entity, IntoElement, ParentElement, Render, Window, div,
+};
 use zrzur_i18n::t;
 
 use crate::state::{AppState, Route};
@@ -57,7 +59,9 @@ impl Page {
                 };
                 if let Some(server) = server {
                     let path = words.iter().skip(1).take(3).cloned().collect();
-                    self.state.update(cx, |s, cx| s.navigate(Route::ServerTournaments { server, path }, cx));
+                    self.state.update(cx, |s, cx| {
+                        s.navigate(Route::ServerTournaments { server, path }, cx)
+                    });
                 }
                 true
             }
@@ -73,7 +77,10 @@ impl Page {
                 true
             }
             "tournament-tab" => {
-                if let (Some((_, d)), Some(tab)) = (&self.detail, words.first().and_then(|w| detail::Tab::parse(w))) {
+                if let (Some((_, d)), Some(tab)) = (
+                    &self.detail,
+                    words.first().and_then(|w| detail::Tab::parse(w)),
+                ) {
                     d.update(cx, |d, cx| d.set_tab(tab, cx));
                 }
                 true
@@ -84,8 +91,12 @@ impl Page {
                     let what = words.first().cloned().unwrap_or_default();
                     let value = words.iter().skip(1).cloned().collect::<Vec<_>>().join(" ");
                     // (lane pagesx) a lane app is seldom the active window: fall back to the first one
-                    if let Some(handle) = cx.active_window().or_else(|| cx.windows().first().copied()) {
-                        let _ = handle.update(cx, move |_, window, cx| f.update(cx, |f, cx| f.dev(&what, &value, window, cx)));
+                    if let Some(handle) =
+                        cx.active_window().or_else(|| cx.windows().first().copied())
+                    {
+                        let _ = handle.update(cx, move |_, window, cx| {
+                            f.update(cx, |f, cx| f.dev(&what, &value, window, cx))
+                        });
                     }
                 }
                 true
@@ -101,9 +112,14 @@ impl Page {
             // (lane pagesx) `tournament-scroll <px>`: look further down the page
             "tournament-scroll" => {
                 if let Some((_, d)) = &self.detail {
-                    let y = words.first().and_then(|w| w.parse::<f32>().ok()).unwrap_or(0.);
+                    let y = words
+                        .first()
+                        .and_then(|w| w.parse::<f32>().ok())
+                        .unwrap_or(0.);
                     d.update(cx, |d, cx| {
-                        d.extras.scroll.set_offset(gpui::point(gpui::px(0.), gpui::px(-y)));
+                        d.extras
+                            .scroll
+                            .set_offset(gpui::point(gpui::px(0.), gpui::px(-y)));
                         cx.notify();
                     });
                 }
@@ -112,9 +128,17 @@ impl Page {
             // (lane core) `tournament-match <n>`: open the n-th match (0 first, not a bye)
             "tournament-match" => {
                 if let Some((_, d)) = &self.detail {
-                    let at = words.first().and_then(|w| w.parse::<usize>().ok()).unwrap_or(0);
+                    let at = words
+                        .first()
+                        .and_then(|w| w.parse::<usize>().ok())
+                        .unwrap_or(0);
                     let opener = d.read(cx).opener();
-                    let id = d.read(cx).matches.as_ref().and_then(|l| l.iter().filter(|m| !data::is_bye(m)).nth(at)).map(|m| data::id(m).to_owned());
+                    let id = d
+                        .read(cx)
+                        .matches
+                        .as_ref()
+                        .and_then(|l| l.iter().filter(|m| !data::is_bye(m)).nth(at))
+                        .map(|m| data::id(m).to_owned());
                     if let Some(id) = id {
                         opener(&id, cx);
                     }
@@ -123,13 +147,18 @@ impl Page {
             }
             // (lane events) `tournament-nth <n> [tab]`: open the n-th tournament of the tab shown
             "tournament-nth" => {
-                let n = words.first().and_then(|w| w.parse::<usize>().ok()).unwrap_or(0);
+                let n = words
+                    .first()
+                    .and_then(|w| w.parse::<usize>().ok())
+                    .unwrap_or(0);
                 if let Some((server, l)) = &self.list
                     && let Some(id) = l.read(cx).nth_id(n)
                 {
                     let path = std::iter::once(id).chain(words.get(1).cloned()).collect();
                     let server = server.clone();
-                    self.state.update(cx, |s, cx| s.navigate(Route::ServerTournaments { server, path }, cx));
+                    self.state.update(cx, |s, cx| {
+                        s.navigate(Route::ServerTournaments { server, path }, cx)
+                    });
                 }
                 true
             }
@@ -148,7 +177,9 @@ impl Page {
                 {
                     let path = std::iter::once(id).chain(words.first().cloned()).collect();
                     let server = server.clone();
-                    self.state.update(cx, |s, cx| s.navigate(Route::ServerTournaments { server, path }, cx));
+                    self.state.update(cx, |s, cx| {
+                        s.navigate(Route::ServerTournaments { server, path }, cx)
+                    });
                 }
                 true
             }
@@ -175,7 +206,12 @@ impl Page {
         l
     }
 
-    fn detail_of(&mut self, server: &str, id: &str, cx: &mut Context<Self>) -> Entity<detail::Detail> {
+    fn detail_of(
+        &mut self,
+        server: &str,
+        id: &str,
+        cx: &mut Context<Self>,
+    ) -> Entity<detail::Detail> {
         if let Some(((s, i), d)) = &self.detail
             && s == server
             && i == id
@@ -194,7 +230,10 @@ impl Render for Page {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (route, on) = {
             let s = self.state.read(cx);
-            (crate::ui::tabs::route_for(cx.entity_id(), s), s.config.as_ref().is_none_or(|c| c.feature("tournaments")))
+            (
+                crate::ui::tabs::route_for(cx.entity_id(), s),
+                s.config.as_ref().is_none_or(|c| c.feature("tournaments")),
+            )
         };
         let Route::ServerTournaments { server, path } = route else {
             return super::page().into_any_element();
@@ -202,15 +241,19 @@ impl Render for Page {
         if !on {
             // `TournamentsOff`: the instance has no tournaments
             return super::page()
-                .child(
-                    div()
-                        .p(gpui::px(24.))
-                        .child(parts::empty_state("trophy", t("Tournaments").into_owned(), None, None)),
-                )
+                .child(div().p(gpui::px(24.)).child(parts::empty_state(
+                    "trophy",
+                    t("Tournaments").into_owned(),
+                    None,
+                    None,
+                )))
                 .into_any_element();
         }
         // the form: `new`, or `<t>/edit`
-        let editing = match (path.first().map(String::as_str), path.get(1).map(String::as_str)) {
+        let editing = match (
+            path.first().map(String::as_str),
+            path.get(1).map(String::as_str),
+        ) {
             (Some("new"), _) => Some(None),
             (Some(id), Some("edit")) if !id.is_empty() => Some(Some(id.to_owned())),
             _ => None,
@@ -221,11 +264,22 @@ impl Render for Page {
             let (st, server) = (self.state.clone(), server.clone());
             window.defer(cx, move |window, cx| {
                 let path = editing.clone().into_iter().collect();
-                st.update(cx, |s, cx| s.navigate(Route::ServerTournaments { server: server.clone(), path }, cx));
+                st.update(cx, |s, cx| {
+                    s.navigate(
+                        Route::ServerTournaments {
+                            server: server.clone(),
+                            path,
+                        },
+                        cx,
+                    )
+                });
                 form::open(window, cx, &st, &server, editing);
             });
         }
-        let a = path.first().map(String::as_str).filter(|a| !a.is_empty() && *a != "new");
+        let a = path
+            .first()
+            .map(String::as_str)
+            .filter(|a| !a.is_empty() && *a != "new");
         let content: AnyElement = match a {
             None => {
                 self.detail = None;

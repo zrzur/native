@@ -24,7 +24,10 @@ pub fn from_args() -> Option<String> {
 /// (lane xplat) Links the system hands over itself (macOS sends `zrzur://`
 /// as an Apple Event, not as a start argument): main.rs passes
 /// `Application::on_open_urls` here; kept until [`start`] takes them.
-type Pending = (Vec<String>, Option<futures::channel::mpsc::UnboundedSender<String>>);
+type Pending = (
+    Vec<String>,
+    Option<futures::channel::mpsc::UnboundedSender<String>>,
+);
 static SYSTEM: std::sync::Mutex<Pending> = std::sync::Mutex::new((Vec::new(), None));
 
 pub fn from_system(urls: Vec<String>) {
@@ -42,17 +45,27 @@ fn open(link: &Link, state: &Entity<AppState>, window: AnyWindowHandle, cx: &mut
     match link.clone() {
         Link::Invite(code) => {
             let state = state.clone();
-            let _ = window.update(cx, move |_, window, cx| crate::ui::modals::server::invite_preview(window, cx, &state, &code));
+            let _ = window.update(cx, move |_, window, cx| {
+                crate::ui::modals::server::invite_preview(window, cx, &state, &code)
+            });
         }
         Link::Server(id) => state.update(cx, |s, cx| s.open_server(&id, cx)),
-        Link::Channel { server, channel } => state.update(cx, |s, cx| s.navigate(Route::Channel { server, channel }, cx)),
-        Link::ConnectionReturn { service, query } => crate::ui::pages::service_return::open(state, service, query, cx),
+        Link::Channel { server, channel } => state.update(cx, |s, cx| {
+            s.navigate(Route::Channel { server, channel }, cx)
+        }),
+        Link::ConnectionReturn { service, query } => {
+            crate::ui::pages::service_return::open(state, service, query, cx)
+        }
         // (lane dmove) Discord's answer for "Move from Discord"
         Link::DiscordMoveReturn { bot, query } => {
             let state = state.clone();
-            let _ = window.update(cx, move |_, window, cx| crate::ui::discord_move::on_return(&state, bot, query, window, cx));
+            let _ = window.update(cx, move |_, window, cx| {
+                crate::ui::discord_move::on_return(&state, bot, query, window, cx)
+            });
         }
-        Link::Tournament(id) => state.update(cx, |s, cx| s.navigate(Route::PublicTournament { id }, cx)),
+        Link::Tournament(id) => {
+            state.update(cx, |s, cx| s.navigate(Route::PublicTournament { id }, cx))
+        }
         // (lane gaps) `/voice-sign-in`
         Link::VoiceSignIn(code) => {
             let state = state.clone();
@@ -75,7 +88,8 @@ fn open_auth(link: &AuthLink, state: &Entity<AppState>, cx: &mut App) {
         crate::ui::login::auth::open_link(&path, cx);
     } else {
         let s = state.read(cx);
-        if let Some(page) = crate::ui::own_links::server_page(&s.api_base, s.config.as_ref(), &path) {
+        if let Some(page) = crate::ui::own_links::server_page(&s.api_base, s.config.as_ref(), &path)
+        {
             cx.open_url(&page);
         }
     }
@@ -101,7 +115,9 @@ pub fn start(state: Entity<AppState>, window: AnyWindowHandle, cx: &mut App) {
         let state = state.clone();
         cx.spawn(async move |cx: &mut AsyncApp| {
             for _ in 0..60 {
-                cx.background_executor().timer(std::time::Duration::from_millis(500)).await;
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(500))
+                    .await;
                 let ready = cx.update(|cx| can_open(&link, state.read(cx)));
                 if ready {
                     cx.update(|cx| open(&link, &state, window, cx));

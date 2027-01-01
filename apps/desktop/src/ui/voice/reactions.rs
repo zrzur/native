@@ -6,7 +6,10 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use gpui::{Animation, AnimationExt, AnyElement, App, Entity, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div, px};
+use gpui::{
+    Animation, AnimationExt, AnyElement, App, Entity, InteractiveElement, IntoElement,
+    ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+};
 
 use super::tok;
 use crate::state::AppState;
@@ -36,9 +39,16 @@ struct Reactions {
 impl Reactions {
     /// The newest of a person replaces their last one
     fn add(&mut self, channel: &str, user: &str, emoji: &str, now: Instant) {
-        self.list.retain(|s| s.user != user && now.duration_since(s.at) < SHOWN);
+        self.list
+            .retain(|s| s.user != user && now.duration_since(s.at) < SHOWN);
         self.serial += 1;
-        self.list.push(Shown { channel: channel.to_owned(), user: user.to_owned(), emoji: emoji.to_owned(), at: now, serial: self.serial });
+        self.list.push(Shown {
+            channel: channel.to_owned(),
+            user: user.to_owned(),
+            emoji: emoji.to_owned(),
+            at: now,
+            serial: self.serial,
+        });
     }
 
     fn of(&self, channel: &str, user: &str, now: Instant) -> Option<(String, u64)> {
@@ -55,7 +65,12 @@ thread_local! {
 
 /// Socket events; called for each one (subscribers.rs)
 pub fn on_gateway(event: &zrzur_core::types::EventV1, cx: &mut App) {
-    if let zrzur_core::types::EventV1::VoiceReaction { channel_id, user, emoji } = event {
+    if let zrzur_core::types::EventV1::VoiceReaction {
+        channel_id,
+        user,
+        emoji,
+    } = event
+    {
         show(channel_id, user, emoji, cx);
     }
 }
@@ -68,7 +83,9 @@ pub fn show(channel: &str, user: &str, emoji: &str, cx: &mut App) {
     voice::update(cx, |_, _| {});
     // drawn once more when its time is over
     cx.spawn(async move |cx| {
-        cx.background_executor().timer(SHOWN + Duration::from_millis(30)).await;
+        cx.background_executor()
+            .timer(SHOWN + Duration::from_millis(30))
+            .await;
         let _ = cx.update(|cx| voice::update(cx, |_, _| {}));
     })
     .detach();
@@ -79,20 +96,28 @@ pub fn on_tile(channel: &str, user: &str, h: f32) -> Option<AnyElement> {
     let (emoji, serial) = REACTIONS.with(|r| r.borrow().of(channel, user, Instant::now()))?;
     let size = (h * 0.24).clamp(22., 56.);
     let glyph = crate::ui::interactions::components::emoji_element(&emoji, size)?;
-    let place = div().absolute().top(px(if h < 110. { 5. } else { 12. })).right(px(if h < 110. { 5. } else { 12. })).child(glyph);
+    let place = div()
+        .absolute()
+        .top(px(if h < 110. { 5. } else { 12. }))
+        .right(px(if h < 110. { 5. } else { 12. }))
+        .child(glyph);
     if crate::ui::kit::presence::css_still() {
         return Some(place.into_any_element());
     }
     let total = SHOWN.as_secs_f32();
     Some(
         place
-            .with_animation(SharedString::from(format!("vc-reaction:{user}:{serial}")), Animation::new(SHOWN), move |d, t| {
-                // up into place in a fifth of a second, away in the last third
-                let into = (t * total / 0.2).clamp(0., 1.);
-                let away = ((1. - t) * total / 0.3).clamp(0., 1.);
-                let settle = 1. - (1. - into).powi(3);
-                d.opacity(settle.min(away)).mt(px((1. - settle) * 14.))
-            })
+            .with_animation(
+                SharedString::from(format!("vc-reaction:{user}:{serial}")),
+                Animation::new(SHOWN),
+                move |d, t| {
+                    // up into place in a fifth of a second, away in the last third
+                    let into = (t * total / 0.2).clamp(0., 1.);
+                    let away = ((1. - t) * total / 0.3).clamp(0., 1.);
+                    let settle = 1. - (1. - into).powi(3);
+                    d.opacity(settle.min(away)).mt(px((1. - settle) * 14.))
+                },
+            )
             .into_any_element(),
     )
 }
@@ -137,7 +162,13 @@ pub fn open(state: &Entity<AppState>, window: &mut Window, cx: &mut App) {
                             .justify_center()
                             .rounded(px(10.))
                             .cursor_pointer()
-                            .hover(|d| d.bg(crate::ui::frame::mix(tok::fg_primary(), tok::bg_raised(), 0.12)))
+                            .hover(|d| {
+                                d.bg(crate::ui::frame::mix(
+                                    tok::fg_primary(),
+                                    tok::bg_raised(),
+                                    0.12,
+                                ))
+                            })
                             .child(crate::ui::interactions::components::emoji_element(e, 26.)?)
                             .on_click(move |_, _, cx| send(&st, &emoji, cx)),
                     )
@@ -146,17 +177,32 @@ pub fn open(state: &Entity<AppState>, window: &mut Window, cx: &mut App) {
         });
         let mut menu = menus::Menu::new(vec![menus::Entry::Custom(row)]);
         menu.min_w = 0.;
+        // as wide as its eight emoji: the menus' 280 px cut the last ones off
+        menu.max_w = None;
         menu.anchor = gpui::Anchor::BottomLeft;
         menu
     });
     let at = window.mouse_position();
-    menus::open_at(gpui::point(at.x, at.y - px(28.)), Some(state), build, window, cx);
+    menus::open_at(
+        gpui::point(at.x, at.y - px(28.)),
+        Some(state),
+        build,
+        window,
+        cx,
+    );
 }
 
 fn send(state: &Entity<AppState>, emoji: &str, cx: &mut App) {
-    let Some(channel) = voice::get(cx).and_then(|v| v.read(cx).channel.clone()) else { return };
+    let Some(channel) = voice::get(cx).and_then(|v| v.read(cx).channel.clone()) else {
+        return;
+    };
     let emoji = emoji.to_owned();
-    menus::message::call::<()>(state, cx, move |api| Box::pin(async move { api.react_in_call(&channel, &emoji).await }), |_, _| {});
+    menus::message::call::<()>(
+        state,
+        cx,
+        move |api| Box::pin(async move { api.react_in_call(&channel, &emoji).await }),
+        |_, _| {},
+    );
 }
 
 #[cfg(test)]
@@ -180,7 +226,10 @@ mod tests {
 
     #[test]
     fn yours_first_and_none_twice() {
-        let list = fill(["🔥", "❤"].into_iter().map(String::from), USUAL.iter().map(|e| e.to_string()));
+        let list = fill(
+            ["🔥", "❤"].into_iter().map(String::from),
+            USUAL.iter().map(|e| e.to_string()),
+        );
         assert_eq!(list.len(), 8);
         assert_eq!(&list[..3], ["🔥", "❤", "👍"]);
         assert_eq!(list.iter().filter(|e| e.starts_with('❤')).count(), 1);

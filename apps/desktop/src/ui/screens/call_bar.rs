@@ -9,7 +9,10 @@
 use std::cell::Cell;
 use std::time::{Duration, Instant};
 
-use gpui::{AnyElement, App, Entity, IntoElement, ParentElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px};
+use gpui::{
+    AnyElement, App, Entity, IntoElement, ParentElement as _, Styled as _, Window, div,
+    prelude::FluentBuilder as _, px,
+};
 use zrzur_i18n::t;
 
 use crate::state::AppState;
@@ -44,12 +47,17 @@ pub fn touch(cx: &mut App) {
     redraw_call(cx);
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
         loop {
-            let until = MOVED.with(Cell::get).map(|m| m + IDLE + FADE).unwrap_or_else(Instant::now);
+            let until = MOVED
+                .with(Cell::get)
+                .map(|m| m + IDLE + FADE)
+                .unwrap_or_else(Instant::now);
             let now = Instant::now();
             if now >= until {
                 break;
             }
-            cx.background_executor().timer(until - now + Duration::from_millis(16)).await;
+            cx.background_executor()
+                .timer(until - now + Duration::from_millis(16))
+                .await;
         }
         WAITING.with(|w| w.set(false));
         let _ = cx.update(redraw_call);
@@ -70,7 +78,10 @@ fn redraw_call(cx: &mut App) {
 /// The row's opacity now (0: not drawn).
 pub fn opacity(window: &Window, cx: &App) -> f32 {
     let now = Instant::now();
-    let want = MORE.with(Cell::get) || MOVED.with(Cell::get).is_some_and(|m| now.duration_since(m) < IDLE);
+    let want = MORE.with(Cell::get)
+        || MOVED
+            .with(Cell::get)
+            .is_some_and(|m| now.duration_since(m) < IDLE);
     let (was, since) = SHOWN.with(Cell::get).unwrap_or((false, now - FADE));
     let since = if was != want {
         SHOWN.with(|s| s.set(Some((want, now))));
@@ -81,7 +92,9 @@ pub fn opacity(window: &Window, cx: &App) -> f32 {
     if crate::ui::kit::motion::reduced(cx) || crate::ui::kit::presence::css_still() {
         return if want { 1. } else { 0. };
     }
-    let k = (now.duration_since(since).as_secs_f32() / (FADE.as_secs_f32() * crate::ui::kit::motion::slow(1) as f32)).clamp(0., 1.);
+    let k = (now.duration_since(since).as_secs_f32()
+        / (FADE.as_secs_f32() * crate::ui::kit::motion::slow(1) as f32))
+        .clamp(0., 1.);
     if k < 1. {
         window.request_animation_frame();
     }
@@ -91,7 +104,12 @@ pub fn opacity(window: &Window, cx: &App) -> f32 {
 }
 
 /// The essential buttons, and the rest behind "More".
-pub fn essentials(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, cx: &App) -> AnyElement {
+pub fn essentials(
+    state: &Entity<AppState>,
+    vs: &VoiceState,
+    server_call: bool,
+    cx: &App,
+) -> AnyElement {
     let unmuted = !(vs.muted() || vs.deafened()) && vs.can_speak;
     let deaf = vs.deafened() || !vs.can_hear;
     let connected = vs.phase == Phase::Connected;
@@ -105,15 +123,33 @@ pub fn essentials(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, 
         .child(control(
             "vcf-mic",
             if unmuted { "call-mic" } else { "call-mic-off" },
-            if !vs.can_speak { t("Server muted") } else if unmuted { t("Mute") } else { t("Unmute") }.into_owned(),
+            if !vs.can_speak {
+                t("Server muted")
+            } else if unmuted {
+                t("Mute")
+            } else {
+                t("Unmute")
+            }
+            .into_owned(),
             if unmuted { Tone::Neutral } else { Tone::Off },
             !vs.can_speak,
             move |cx| voice::toggle_mute(&st, cx),
         ))
         .child(control(
             "vcf-deafen",
-            if deaf { "call-headphones-off" } else { "call-headphones" },
-            if !vs.can_hear { t("Server deafened") } else if vs.deafened() { t("Undeafen") } else { t("Deafen") }.into_owned(),
+            if deaf {
+                "call-headphones-off"
+            } else {
+                "call-headphones"
+            },
+            if !vs.can_hear {
+                t("Server deafened")
+            } else if vs.deafened() {
+                t("Undeafen")
+            } else {
+                t("Deafen")
+            }
+            .into_owned(),
             if deaf { Tone::Off } else { Tone::Neutral },
             !vs.can_hear,
             move |cx| voice::toggle_deafen(&st2, cx),
@@ -121,26 +157,55 @@ pub fn essentials(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, 
         .when(more, |r| {
             r.child(control(
                 "vcf-camera",
-                if vs.camera_on() { "call-camera" } else { "call-camera-off" },
-                if vs.camera_on() { t("Stop camera") } else { t("Start camera") }.into_owned(),
-                if vs.camera_on() { Tone::On } else { Tone::Neutral },
+                if vs.camera_on() {
+                    "call-camera"
+                } else {
+                    "call-camera-off"
+                },
+                if vs.camera_on() {
+                    t("Stop camera")
+                } else {
+                    t("Start camera")
+                }
+                .into_owned(),
+                if vs.camera_on() {
+                    Tone::On
+                } else {
+                    Tone::Neutral
+                },
                 !connected || vs.camera_busy,
                 |cx| voice::toggle_camera(cx),
             ))
             .child(control(
                 "vcf-share",
                 "call-share",
-                if vs.sharing() { t("Stop sharing") } else { t("Share screen") }.into_owned(),
-                if vs.sharing() { Tone::On } else { Tone::Neutral },
+                if vs.sharing() {
+                    t("Stop sharing")
+                } else {
+                    t("Share screen")
+                }
+                .into_owned(),
+                if vs.sharing() {
+                    Tone::On
+                } else {
+                    Tone::Neutral
+                },
                 !connected || vs.share_busy,
                 move |cx| crate::ui::voice::screen::toggle(&st3, cx),
             ))
             // (lane buttons, Maher) the soundboard stays in the voice panel only
         })
-        .child(control("vcf-more", "dots-three", t("More").into_owned(), if more { Tone::On } else { Tone::Neutral }, false, |cx| {
-            MORE.with(|m| m.set(!m.get()));
-            cx.refresh_windows();
-        }))
+        .child(control(
+            "vcf-more",
+            "dots-three",
+            t("More").into_owned(),
+            if more { Tone::On } else { Tone::Neutral },
+            false,
+            |cx| {
+                MORE.with(|m| m.set(!m.get()));
+                cx.refresh_windows();
+            },
+        ))
         .child(crate::ui::voice::room::leave_control("vcf-leave", state))
         .into_any_element()
 }

@@ -17,7 +17,10 @@ use zrzur_types::ApiError as ServerError;
 #[derive(Debug, Clone)]
 pub enum ApiError {
     /// The server answered with one of its error types (`InvalidCredentials`, …).
-    Server { status: u16, error: Box<ServerError> },
+    Server {
+        status: u16,
+        error: Box<ServerError>,
+    },
     /// The server answered with an error body we could not read.
     Status { status: u16, body: String },
     /// No answer: offline, DNS, TLS, timeout.
@@ -61,7 +64,9 @@ impl ApiError {
     pub fn number(&self, field: &str) -> Option<u64> {
         let v = match self {
             ApiError::Server { error, .. } => serde_json::to_value(&error.error_type).ok()?,
-            ApiError::Status { body, .. } => serde_json::from_str::<serde_json::Value>(body).ok()?,
+            ApiError::Status { body, .. } => {
+                serde_json::from_str::<serde_json::Value>(body).ok()?
+            }
             _ => return None,
         };
         v.get(field)?.as_u64()
@@ -72,7 +77,11 @@ impl std::fmt::Display for ApiError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ApiError::Server { status, .. } => {
-                write!(f, "{} ({status})", self.kind().unwrap_or_else(|| "error".into()))
+                write!(
+                    f,
+                    "{} ({status})",
+                    self.kind().unwrap_or_else(|| "error".into())
+                )
             }
             ApiError::Status { status, body } => write!(f, "HTTP {status}: {body}"),
             ApiError::Network(e) => write!(f, "network: {e}"),
@@ -102,7 +111,9 @@ fn fallback_runtime() -> Option<&'static tokio::runtime::Handle> {
         return None;
     }
     let rt = RUNTIME.get()?;
-    log::warn!("api: a request was awaited outside the tokio runtime; moved onto it (wrap it in runtime::run)");
+    log::warn!(
+        "api: a request was awaited outside the tokio runtime; moved onto it (wrap it in runtime::run)"
+    );
     Some(rt)
 }
 
@@ -187,18 +198,32 @@ impl Api {
             .redirect(crate::net_policy::same_origin_redirects())
             .build()
             .expect("http client");
-        Self { http, base: base.trim_end_matches('/').into(), token: None, bot: false, limits: Default::default() }
+        Self {
+            http,
+            base: base.trim_end_matches('/').into(),
+            token: None,
+            bot: false,
+            limits: Default::default(),
+        }
     }
 
     /// The same client (connection pool, limits) with a session token.
     pub fn with_token(&self, token: Option<&str>) -> Self {
-        Self { token: token.map(Into::into), bot: false, ..self.clone() }
+        Self {
+            token: token.map(Into::into),
+            bot: false,
+            ..self.clone()
+        }
     }
 
     /// The same client with a bot's token (sent as `X-Bot-Token`, as the
     /// server expects from bots). The events socket takes either kind.
     pub fn with_bot_token(&self, token: &str) -> Self {
-        Self { token: Some(token.into()), bot: true, ..self.clone() }
+        Self {
+            token: Some(token.into()),
+            bot: true,
+            ..self.clone()
+        }
     }
 
     /// True when the token is a bot's ([`Self::with_bot_token`]).
@@ -208,7 +233,11 @@ impl Api {
 
     /// The token's header name: `X-Bot-Token` for a bot, else `X-Session-Token`.
     fn token_header(&self) -> &'static str {
-        if self.bot { "X-Bot-Token" } else { "X-Session-Token" }
+        if self.bot {
+            "X-Bot-Token"
+        } else {
+            "X-Session-Token"
+        }
     }
 
     pub fn base(&self) -> &str {
@@ -231,7 +260,9 @@ impl Api {
     async fn wait_for_bucket(&self, group: &str) {
         let until = {
             let l = self.limits.lock();
-            l.groups.get(group).and_then(|b| l.closed_until.get(b).copied())
+            l.groups
+                .get(group)
+                .and_then(|b| l.closed_until.get(b).copied())
         };
         if let Some(until) = until {
             let now = Instant::now();
@@ -242,15 +273,23 @@ impl Api {
     }
 
     fn note_limits(&self, group: &str, headers: &reqwest::header::HeaderMap) {
-        let h = |name: &str| headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_owned);
-        let Some(bucket) = h("x-ratelimit-bucket") else { return };
+        let h = |name: &str| {
+            headers
+                .get(name)
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_owned)
+        };
+        let Some(bucket) = h("x-ratelimit-bucket") else {
+            return;
+        };
         let remaining = h("x-ratelimit-remaining").and_then(|v| v.parse::<u64>().ok());
         let reset_ms = h("x-ratelimit-reset-after").and_then(|v| v.parse::<u64>().ok());
         let mut l = self.limits.lock();
         l.groups.insert(group.to_owned(), bucket.clone());
         match (remaining, reset_ms) {
             (Some(0), Some(ms)) => {
-                l.closed_until.insert(bucket, Instant::now() + Duration::from_millis(ms));
+                l.closed_until
+                    .insert(bucket, Instant::now() + Duration::from_millis(ms));
             }
             _ => {
                 l.closed_until.remove(&bucket);
@@ -269,7 +308,10 @@ impl Api {
     ) -> Result<Vec<u8>> {
         if let Some(rt) = fallback_runtime() {
             let (me, path, extra) = (self.clone(), path.to_owned(), extra.clone());
-            return rt.spawn(async move { me.send_raw_here(method, &path, body, &extra).await }).await.map_err(task_failed)?;
+            return rt
+                .spawn(async move { me.send_raw_here(method, &path, body, &extra).await })
+                .await
+                .map_err(task_failed)?;
         }
         self.send_raw_here(method, path, body, extra).await
     }
@@ -305,10 +347,16 @@ impl Api {
             if let Some(b) = &body {
                 req = req.json(b);
             }
-            let res = req.send().await.map_err(|e| ApiError::Network(e.to_string()))?;
+            let res = req
+                .send()
+                .await
+                .map_err(|e| ApiError::Network(e.to_string()))?;
             let status = res.status();
             self.note_limits(&group, res.headers());
-            let bytes = res.bytes().await.map_err(|e| ApiError::Network(e.to_string()))?;
+            let bytes = res
+                .bytes()
+                .await
+                .map_err(|e| ApiError::Network(e.to_string()))?;
             if status == StatusCode::TOO_MANY_REQUESTS && attempts < 3 {
                 attempts += 1;
                 let wait = serde_json::from_slice::<serde_json::Value>(&bytes)
@@ -321,13 +369,26 @@ impl Api {
             if !status.is_success() {
                 // (lane people) which request failed, ids left out: a
                 // lasting "not found" line is then traceable from the log
-                if cfg!(debug_assertions) && status.is_client_error() && status != StatusCode::UNAUTHORIZED {
+                if cfg!(debug_assertions)
+                    && status.is_client_error()
+                    && status != StatusCode::UNAUTHORIZED
+                {
                     let shape: Vec<&str> = path
                         .split('?')
                         .next()
                         .unwrap_or_default()
                         .split('/')
-                        .map(|seg| if seg.len() >= 20 && seg.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') { ":id" } else { seg })
+                        .map(|seg| {
+                            if seg.len() >= 20
+                                && seg
+                                    .bytes()
+                                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+                            {
+                                ":id"
+                            } else {
+                                seg
+                            }
+                        })
                         .collect();
                     log::warn!("api: {method} {} -> {}", shape.join("/"), status.as_u16());
                 }
@@ -355,29 +416,34 @@ impl Api {
         // private threads and the quiet time of threads
         zrzur_types::thread_extra::note_bytes(&bytes);
         let slice: &[u8] = if bytes.is_empty() { b"null" } else { &bytes };
-        serde_json::from_slice(slice).map_err(|e| {
-            ApiError::Decode(format!("{path}: {e}; body: {}", body_preview(slice)))
-        })
+        serde_json::from_slice(slice)
+            .map_err(|e| ApiError::Decode(format!("{path}: {e}; body: {}", body_preview(slice))))
     }
 
     pub async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
-        self.request(Method::GET, path, None, &Extra::default()).await
+        self.request(Method::GET, path, None, &Extra::default())
+            .await
     }
 
     pub async fn post<T: DeserializeOwned>(&self, path: &str, body: &impl Serialize) -> Result<T> {
-        self.request(Method::POST, path, Some(to_json(body)?), &Extra::default()).await
+        self.request(Method::POST, path, Some(to_json(body)?), &Extra::default())
+            .await
     }
 
     pub async fn put<T: DeserializeOwned>(&self, path: &str, body: &impl Serialize) -> Result<T> {
-        self.request(Method::PUT, path, Some(to_json(body)?), &Extra::default()).await
+        self.request(Method::PUT, path, Some(to_json(body)?), &Extra::default())
+            .await
     }
 
     pub async fn patch<T: DeserializeOwned>(&self, path: &str, body: &impl Serialize) -> Result<T> {
-        self.request(Method::PATCH, path, Some(to_json(body)?), &Extra::default()).await
+        self.request(Method::PATCH, path, Some(to_json(body)?), &Extra::default())
+            .await
     }
 
     pub async fn delete(&self, path: &str) -> Result<()> {
-        self.send_raw(Method::DELETE, path, None, &Extra::default()).await.map(|_| ())
+        self.send_raw(Method::DELETE, path, None, &Extra::default())
+            .await
+            .map(|_| ())
     }
 
     /// Uploads one file to the file server (autumn) and returns its id.
@@ -396,11 +462,21 @@ impl Api {
         content_type: &str,
     ) -> Result<String> {
         if let Some(rt) = fallback_runtime() {
-            let (me, base, tag, name, bytes, ct) =
-                (self.clone(), files_base.to_owned(), tag.to_owned(), filename.to_owned(), bytes.to_vec(), content_type.to_owned());
-            return rt.spawn(async move { me.upload_here(&base, &tag, &name, &bytes, &ct).await }).await.map_err(task_failed)?;
+            let (me, base, tag, name, bytes, ct) = (
+                self.clone(),
+                files_base.to_owned(),
+                tag.to_owned(),
+                filename.to_owned(),
+                bytes.to_vec(),
+                content_type.to_owned(),
+            );
+            return rt
+                .spawn(async move { me.upload_here(&base, &tag, &name, &bytes, &ct).await })
+                .await
+                .map_err(task_failed)?;
         }
-        self.upload_here(files_base, tag, filename, bytes, content_type).await
+        self.upload_here(files_base, tag, filename, bytes, content_type)
+            .await
     }
 
     async fn upload_here(
@@ -423,14 +499,23 @@ impl Api {
             let mut req = self
                 .http
                 .post(&url)
-                .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
+                .header(
+                    "Content-Type",
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
                 .body(body.clone());
             if let Some(token) = &self.token {
                 req = req.header(self.token_header(), &**token);
             }
-            let res = req.send().await.map_err(|e| ApiError::Network(e.to_string()))?;
+            let res = req
+                .send()
+                .await
+                .map_err(|e| ApiError::Network(e.to_string()))?;
             let status = res.status();
-            let bytes = res.bytes().await.map_err(|e| ApiError::Network(e.to_string()))?;
+            let bytes = res
+                .bytes()
+                .await
+                .map_err(|e| ApiError::Network(e.to_string()))?;
             if status == StatusCode::TOO_MANY_REQUESTS && attempts < 3 {
                 attempts += 1;
                 let wait = serde_json::from_slice::<serde_json::Value>(&bytes)
@@ -461,7 +546,9 @@ impl Api {
         path: &str,
         body: Option<serde_json::Value>,
     ) -> Result<()> {
-        self.send_raw(method, path, body, &Extra::default()).await.map(|_| ())
+        self.send_raw(method, path, body, &Extra::default())
+            .await
+            .map(|_| ())
     }
 }
 
@@ -482,12 +569,18 @@ fn body_preview(body: &[u8]) -> String {
 
 /// (lane e2ee) An error as if the server had answered `status` with `body`.
 pub fn error_from_body(status: u16, body: &[u8]) -> ApiError {
-    error_of(StatusCode::from_u16(status).unwrap_or(StatusCode::BAD_REQUEST), body)
+    error_of(
+        StatusCode::from_u16(status).unwrap_or(StatusCode::BAD_REQUEST),
+        body,
+    )
 }
 
 fn error_of(status: StatusCode, body: &[u8]) -> ApiError {
     match serde_json::from_slice::<ServerError>(body) {
-        Ok(error) => ApiError::Server { status: status.as_u16(), error: Box::new(error) },
+        Ok(error) => ApiError::Server {
+            status: status.as_u16(),
+            error: Box::new(error),
+        },
         Err(_) => ApiError::Status {
             status: status.as_u16(),
             body: String::from_utf8_lossy(body).chars().take(300).collect(),
@@ -508,7 +601,10 @@ fn multipart_boundary() -> String {
 /// browser's `FormData.append("file", blob, name)` sends it. Quotes and line
 /// breaks in the file name are escaped the way browsers do (`%22`, `%0D`, `%0A`).
 pub fn multipart_body(boundary: &str, filename: &str, content_type: &str, bytes: &[u8]) -> Vec<u8> {
-    let name = filename.replace('"', "%22").replace('\r', "%0D").replace('\n', "%0A");
+    let name = filename
+        .replace('"', "%22")
+        .replace('\r', "%0D")
+        .replace('\n', "%0A");
     let content_type = if content_type.is_empty() || content_type.contains(['\r', '\n']) {
         "application/octet-stream"
     } else {
@@ -516,7 +612,10 @@ pub fn multipart_body(boundary: &str, filename: &str, content_type: &str, bytes:
     };
     let mut out = Vec::with_capacity(bytes.len() + 256);
     out.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
-    out.extend_from_slice(format!("Content-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n").as_bytes());
+    out.extend_from_slice(
+        format!("Content-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n")
+            .as_bytes(),
+    );
     out.extend_from_slice(format!("Content-Type: {content_type}\r\n\r\n").as_bytes());
     out.extend_from_slice(bytes);
     out.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
@@ -562,19 +661,27 @@ mod tests {
         want.extend_from_slice(b"\r\n--B--\r\n");
         assert_eq!(body, want);
         let body = multipart_body("B", "x", "", b"");
-        assert!(String::from_utf8_lossy(&body).contains("Content-Type: application/octet-stream\r\n"));
+        assert!(
+            String::from_utf8_lossy(&body).contains("Content-Type: application/octet-stream\r\n")
+        );
         assert!(multipart_boundary().len() > 30);
     }
 
     #[test]
     fn groups_follow_ids() {
-        assert_eq!(path_group(&Method::POST, "/channels/01A/messages?x=1"), "POST channels/01A/messages");
+        assert_eq!(
+            path_group(&Method::POST, "/channels/01A/messages?x=1"),
+            "POST channels/01A/messages"
+        );
         assert_eq!(path_group(&Method::GET, "/users/@me"), "GET users/@me");
     }
 
     #[test]
     fn server_errors_are_typed() {
-        let e = error_of(StatusCode::UNAUTHORIZED, br#"{"type":"InvalidCredentials","location":"x"}"#);
+        let e = error_of(
+            StatusCode::UNAUTHORIZED,
+            br#"{"type":"InvalidCredentials","location":"x"}"#,
+        );
         assert_eq!(e.kind().as_deref(), Some("InvalidCredentials"));
         assert_eq!(e.status(), Some(401));
         let e = error_of(StatusCode::BAD_GATEWAY, b"<html>");
@@ -590,8 +697,20 @@ mod tests {
             #[serde(skip_serializing_if = "Option::is_none")]
             before: Option<String>,
         }
-        assert_eq!(query(&O { limit: Some(50), before: None }), "?limit=50");
-        assert_eq!(query(&O { limit: None, before: None }), "");
+        assert_eq!(
+            query(&O {
+                limit: Some(50),
+                before: None
+            }),
+            "?limit=50"
+        );
+        assert_eq!(
+            query(&O {
+                limit: None,
+                before: None
+            }),
+            ""
+        );
     }
 }
 

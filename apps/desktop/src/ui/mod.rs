@@ -5,91 +5,91 @@ pub use zrzur_ui_kit::bidi_text; // (K38 split) in the kit crate
 // lane select: selecting and copying message text
 pub use zrzur_ui_kit::selection; // (K38 split) in the kit crate
 // lane select: spell checking in text fields (Windows spell checker)
-pub mod spellcheck;
-#[cfg(debug_assertions)]
-pub mod selection_dev;
 pub mod channel_glyph;
-pub mod side;
 pub mod chat;
 pub mod composer_files;
 pub mod dock;
+#[cfg(debug_assertions)]
+pub mod selection_dev;
+pub mod side;
+pub mod spellcheck;
 // (lane dnd) drag to reorder: channel list, tab strip
 pub mod dnd;
 pub use zrzur_ui_kit::emoji_data; // (K38 split) in the kit crate
 // lane chatfx: message embeds
 pub mod embeds;
 // sites' own players playing in the message (WebView2 on Windows)
-pub mod web_player;
-/// (0067) activities of bots: the box, the start card, the developer's tab
-pub mod room_apps;
 /// (0067) activities in voice rooms
 pub mod activity;
-pub mod emoji_picker;
 pub mod emoji_box;
+pub mod emoji_picker;
 pub mod flag_emoji;
+/// (0067) activities of bots: the box, the start card, the developer's tab
+pub mod room_apps;
+pub mod web_player;
 // (lane parity) favourites, most used, skin tone
 pub mod emoji_prefs;
-pub mod image_viewer;
 pub mod frame;
 pub mod friends;
 pub mod gift_card;
 pub mod home;
 pub mod home_kit;
+pub mod image_viewer;
 /// (lane setx) text direction for sentences, user text and dates
 pub use zrzur_ui_kit::dir_text; // (K38 split) in the kit crate
+pub mod discover;
 pub mod inbox;
 pub mod invite_card;
-pub mod voice_room_card;
 pub mod requests;
-pub mod discover;
+pub mod voice_room_card;
 // (lane dmove) Move your server from Discord (proposal 0047)
 pub mod discord_move;
-pub mod teams;
 pub mod language_names;
 pub mod link_open;
+pub mod teams;
 // lane routes
 pub mod app_links;
+pub mod discover_art;
+pub mod jump;
 /// (fixP) our own links: one builder and one reader (zrzur.cc first)
 pub mod own_links;
-pub mod jump;
-pub mod discover_art;
 // lane listrules: K34 listing requirements (server Discovery, bot Discover)
 pub mod discover_listing;
 pub mod discover_page;
 pub mod discover_parts;
 pub mod discover_tournaments;
-pub mod team_page;
+pub mod login;
 pub mod team_form;
 pub mod team_manage;
-pub mod login;
+pub mod team_page;
 // lane passkey: passkey sign-in and adding a passkey (passkeys.ts)
 pub mod passkey_flow;
 pub use login::auth::take_pending_invite;
+pub mod hide_all;
 pub mod markdown;
-pub mod progress_bar;
 pub mod math;
 pub mod members;
-pub mod people;
 pub mod menus;
 pub mod modals;
 pub mod pages;
-pub mod profile;
+pub mod people;
 pub mod poll;
+pub mod profile;
+pub mod progress_bar;
 pub mod rail;
-pub mod shell;
 pub mod settings;
+pub mod shell;
 pub mod sidebar;
+pub mod stand_in;
+pub mod stream_privacy;
 pub mod time;
 pub mod voice;
 pub mod voice_channel;
 pub mod voice_edge;
 pub mod voice_mode;
-pub mod voice_switch;
-pub mod hide_all;
-pub mod stand_in;
-pub mod stream_privacy;
 pub mod voice_panel;
 pub mod voice_settings;
+pub mod voice_switch;
 // (lane voicex) in-app tabs and split view; Screen layout's parts
 pub mod screen_parts;
 pub mod tabs;
@@ -119,8 +119,8 @@ mod no_copies;
 
 use gpui::prelude::*;
 use gpui::{
-    App, AppContext, Context, Entity, Hsla, IntoElement, ParentElement, Render, SharedString, Styled, Window, div,
-    prelude::FluentBuilder, px,
+    App, AppContext, Context, Entity, Hsla, IntoElement, ParentElement, Render, SharedString,
+    Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{ActiveTheme as _, Theme, ThemeMode, v_flex};
 use zrzur_i18n::{Locale, t};
@@ -158,7 +158,15 @@ pub fn apply_theme(rtl: bool, text_size: f32, cx: &mut App) {
     // (lane kit, review items 5/15/16/17) the mode, the popover, the scrim
     // and the corners of the theme in effect
     let tk = kit::tokens(cx);
-    Theme::change(if tk.dark { ThemeMode::Dark } else { ThemeMode::Light }, None, cx);
+    Theme::change(
+        if tk.dark {
+            ThemeMode::Dark
+        } else {
+            ThemeMode::Light
+        },
+        None,
+        cx,
+    );
     Theme::update(cx, |t| {
         t.background = p.bg_chat;
         t.foreground = p.fg_primary;
@@ -202,7 +210,11 @@ pub fn apply_theme(rtl: bool, text_size: f32, cx: &mut App) {
     });
     reading::theme_applied(cx);
     scrolling::apply(cx);
-    let dir = if rtl { gpui_base::LayoutDirection::Rtl } else { gpui_base::LayoutDirection::Ltr };
+    let dir = if rtl {
+        gpui_base::LayoutDirection::Rtl
+    } else {
+        gpui_base::LayoutDirection::Ltr
+    };
     dir.set_global(cx);
 }
 
@@ -241,13 +253,22 @@ impl ZrzurApp {
             }
         })
         .detach();
-        Self { state, login: None, shell: None, settings: None, voice_mode: None, startup_frame: false, startup_ready: false }
+        Self {
+            state,
+            login: None,
+            shell: None,
+            settings: None,
+            voice_mode: None,
+            startup_frame: false,
+            startup_ready: false,
+        }
     }
 }
 
 /// Set when the open session ended elsewhere and another account took its
 /// place: the app root then opens `SignedOutModal` once.
-pub static SIGNED_OUT_NOTICE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub static SIGNED_OUT_NOTICE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 impl Render for ZrzurApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -261,7 +282,8 @@ impl Render for ZrzurApp {
         web_player::after_frame(window);
         activity::after_frame(window);
         // start-up timing (startup.rs)
-        crate::startup::mark("first render"); crate::startup::count_render();
+        crate::startup::mark("first render");
+        crate::startup::count_render();
         crate::ui::messages::scroll_perf::window_start();
         if !std::mem::replace(&mut self.startup_frame, true) {
             window.on_next_frame(|_, _| crate::startup::mark("first frame drawn"));
@@ -272,13 +294,17 @@ impl Render for ZrzurApp {
                 crate::startup::mark("first usable frame drawn");
                 // memory once settled (perf: what idle costs)
                 cx.spawn(async move |cx: &mut gpui::AsyncApp| {
-                    cx.background_executor().timer(std::time::Duration::from_secs(20)).await;
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_secs(20))
+                        .await;
                     crate::startup::mark("idle, 20 s after the first usable frame");
                 })
                 .detach();
             });
         }
-        if phase != Phase::SignedOut && SIGNED_OUT_NOTICE.swap(false, std::sync::atomic::Ordering::Relaxed) {
+        if phase != Phase::SignedOut
+            && SIGNED_OUT_NOTICE.swap(false, std::sync::atomic::Ordering::Relaxed)
+        {
             let st = self.state.clone();
             window.defer(cx, move |window, cx| {
                 crate::ui::modals::account::open_signed_out(window, cx, &st);
@@ -292,22 +318,34 @@ impl Render for ZrzurApp {
                 self.shell = None;
                 self.voice_mode = None;
                 let state = self.state.clone();
-                let login = self.login.get_or_insert_with(|| cx.new(|cx| login::LoginView::new(state, window, cx)));
+                let login = self
+                    .login
+                    .get_or_insert_with(|| cx.new(|cx| login::LoginView::new(state, window, cx)));
                 login.clone().into_any_element()
             }
             Phase::Starting | Phase::Connecting if self.state.read(cx).store.ready == false => {
-                pages::loading_screen::loading_screen(p.bg_app, p.fg_primary, window, cx).into_any_element()
+                pages::loading_screen::loading_screen(p.bg_app, p.fg_primary, window, cx)
+                    .into_any_element()
             }
             _ if self.state.read(cx).settings.is_some() => {
                 // Zrzur Voice has a few of these pages; the rest need the whole app
-                if voice_mode::on() && !self.state.read(cx).settings.as_ref().is_some_and(voice_mode::has_settings) {
+                if voice_mode::on()
+                    && !self
+                        .state
+                        .read(cx)
+                        .settings
+                        .as_ref()
+                        .is_some_and(voice_mode::has_settings)
+                {
                     window.defer(cx, voice_mode::whole_for_settings);
                 }
                 let target = self.state.read(cx).settings.clone().expect("checked");
                 let state = self.state.clone();
                 let view = self
                     .settings
-                    .get_or_insert_with(|| cx.new(|cx| settings::SettingsView::new(state, target.clone(), window, cx)))
+                    .get_or_insert_with(|| {
+                        cx.new(|cx| settings::SettingsView::new(state, target.clone(), window, cx))
+                    })
                     .clone();
                 view.update(cx, |v, cx| v.set_target(target, cx));
                 view.into_any_element()
@@ -320,7 +358,12 @@ impl Render for ZrzurApp {
                     crate::image_cache::shared(cx).update(cx, |c, cx| c.release_all(window, cx));
                 }
                 let state = self.state.clone();
-                self.voice_mode.get_or_insert_with(|| cx.new(|cx| voice_mode::VoiceModeView::new(state, window, cx))).clone().into_any_element()
+                self.voice_mode
+                    .get_or_insert_with(|| {
+                        cx.new(|cx| voice_mode::VoiceModeView::new(state, window, cx))
+                    })
+                    .clone()
+                    .into_any_element()
             }
             _ => {
                 self.voice_mode = None;
@@ -339,13 +382,20 @@ impl Render for ZrzurApp {
                 if self.shell.is_none() {
                     // (lane pagesx) `ActivityIntro`: the one-time activity question
                     let st = self.state.clone();
-                    window.defer(cx, move |window, cx| pages::activity_intro::maybe_open(&st, window, cx));
+                    window.defer(cx, move |window, cx| {
+                        pages::activity_intro::maybe_open(&st, window, cx)
+                    });
                 }
                 // (lane gaps) `policyAttentionRequired`: Ready's policy
                 // changes open "Review policy changes" (once per run)
                 if !self.state.read(cx).store.policy_changes.is_empty() {
-                    let changes = self.state.update(cx, |s, _| std::mem::take(&mut s.store.policy_changes));
-                    let items: Vec<_> = changes.iter().filter_map(modals::misc::PolicyItem::from_value).collect();
+                    let changes = self
+                        .state
+                        .update(cx, |s, _| std::mem::take(&mut s.store.policy_changes));
+                    let items: Vec<_> = changes
+                        .iter()
+                        .filter_map(modals::misc::PolicyItem::from_value)
+                        .collect();
                     if !items.is_empty() {
                         let st = self.state.clone();
                         window.defer(cx, move |window, cx| {
@@ -354,7 +404,9 @@ impl Render for ZrzurApp {
                     }
                 }
                 let state = self.state.clone();
-                let shell = self.shell.get_or_insert_with(|| cx.new(|cx| shell::Shell::new(state, window, cx)));
+                let shell = self
+                    .shell
+                    .get_or_insert_with(|| cx.new(|cx| shell::Shell::new(state, window, cx)));
                 shell.clone().into_any_element()
             }
         };
@@ -362,7 +414,8 @@ impl Render for ZrzurApp {
         // (lane motion) the start cover: only the mark until the app below
         // is laid out, then it fades into the app (pages/loading_screen.rs)
         let boot_cover = if phase != Phase::SignedOut
-            && !(matches!(phase, Phase::Starting | Phase::Connecting) && !self.state.read(cx).store.ready)
+            && !(matches!(phase, Phase::Starting | Phase::Connecting)
+                && !self.state.read(cx).store.ready)
         {
             pages::loading_screen::cover(p.bg_app, p.fg_primary, window, cx)
         } else {
@@ -371,15 +424,22 @@ impl Render for ZrzurApp {
         let status: Option<(SharedString, Hsla)> = match connection {
             _ if phase == Phase::SignedOut => None,
             Connection::Online => None,
-            Connection::Connecting(n) if n > 0 => Some((t("Zrzur is reconnecting…").into_owned().into(), p.warning)),
-            Connection::Offline { .. } => Some((t("Zrzur is reconnecting…").into_owned().into(), p.warning)),
+            Connection::Connecting(n) if n > 0 => {
+                Some((t("Zrzur is reconnecting…").into_owned().into(), p.warning))
+            }
+            Connection::Offline { .. } => {
+                Some((t("Zrzur is reconnecting…").into_owned().into(), p.warning))
+            }
             _ => None,
         };
 
         // the web's Titlebar: reconnecting replaces the place in the centre,
         // on the frame tinted with the warning colour
         let signed_in = phase != Phase::SignedOut;
-        let reconnecting = status.as_ref().map(|(text, _)| text.clone()).filter(|_| !pages::loading_screen::covering());
+        let reconnecting = status
+            .as_ref()
+            .map(|(text, _)| text.clone())
+            .filter(|_| !pages::loading_screen::covering());
         let bar_bg = status
             .as_ref()
             .filter(|_| !pages::loading_screen::covering())
@@ -391,11 +451,26 @@ impl Render for ZrzurApp {
         let whole_screen = false;
         let bar = {
             let s = self.state.read(cx);
-            frame::title_bar(if signed_in && !pages::loading_screen::covering() { Some(s) } else { None }, Some(&self.state), reconnecting, bar_bg, window, cx)
+            frame::title_bar(
+                if signed_in && !pages::loading_screen::covering() {
+                    Some(s)
+                } else {
+                    None
+                },
+                Some(&self.state),
+                reconnecting,
+                bar_bg,
+                window,
+                cx,
+            )
         };
         // Zrzur Voice as its arrow at the side of the screen: nothing else
         if voice_mode::on() && voice_edge::shown() == voice_edge::Shown::Tab {
-            return kit::focus::root(v_flex()).size_full().font_family(cx.theme().font_family.clone()).child(body).into_any_element();
+            return kit::focus::root(v_flex())
+                .size_full()
+                .font_family(cx.theme().font_family.clone())
+                .child(body)
+                .into_any_element();
         }
         let whole = kit::focus::root(v_flex())
             .size_full()
@@ -404,7 +479,10 @@ impl Render for ZrzurApp {
             .font_family(cx.theme().font_family.clone())
             // (lane overlay) "Zrzur title bar" off: the system draws its own
             // over the whole screen an activity stands alone
-            .when(crate::desktop::started().custom_frame && !whole_screen, |d| d.child(bar))
+            .when(
+                crate::desktop::started().custom_frame && !whole_screen,
+                |d| d.child(bar),
+            )
             .when_some(error, |d, e| {
                 let state = self.state.clone();
                 // (lane people) a sentence in the interface's direction (the
@@ -441,13 +519,30 @@ impl Render for ZrzurApp {
                 )
             })
             // every picture below is held by the app's bounded cache (image_cache.rs)
-            .child(div().flex_1().min_h_0().relative().child(gpui::image_cache(crate::image_cache::shared(cx)).size_full().child(body)).children(boot_cover))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .relative()
+                    .child(
+                        gpui::image_cache(crate::image_cache::shared(cx))
+                            .size_full()
+                            .child(body),
+                    )
+                    .children(boot_cover),
+            )
             // the profile card beside a name (ui/profile/card.rs)
             // (perf) in the same picture cache as the chat: an avatar already
             // shown is not fetched and decoded a second time for the card
-            .child(gpui::image_cache(crate::image_cache::shared(cx)).child(crate::ui::profile::card_overlay(cx)))
+            .child(
+                gpui::image_cache(crate::image_cache::shared(cx))
+                    .child(crate::ui::profile::card_overlay(cx)),
+            )
             // the server tag's card (ui/profile/server_card.rs), above dialogs
-            .child(gpui::image_cache(crate::image_cache::shared(cx)).child(crate::ui::profile::server_card::overlay(cx)))
+            .child(
+                gpui::image_cache(crate::image_cache::shared(cx))
+                    .child(crate::ui::profile::server_card::overlay(cx)),
+            )
             // the context menus (ui/menus): drawn above everything, dialogs included
             .child(menus::overlay(cx))
             // the snackbars (ui/kit): last, over everything
@@ -471,8 +566,19 @@ fn splash(p: &Palette, text: &str) -> impl IntoElement {
         .justify_center()
         .gap_3()
         .bg(p.bg_app)
-        .child(div().text_2xl().font_weight(gpui::FontWeight::BOLD).text_color(p.accent_text).child("Zrzur"))
-        .child(div().text_sm().text_color(p.fg_muted).child(text.to_owned()))
+        .child(
+            div()
+                .text_2xl()
+                .font_weight(gpui::FontWeight::BOLD)
+                .text_color(p.accent_text)
+                .child("Zrzur"),
+        )
+        .child(
+            div()
+                .text_sm()
+                .text_color(p.fg_muted)
+                .child(text.to_owned()),
+        )
 }
 
 /// Runs a core API call off the UI thread and hands the result (or the
@@ -487,7 +593,9 @@ pub fn api_call<V, T, Fut>(
     T: Send + 'static,
     Fut: std::future::Future<Output = Result<T, zrzur_core::ApiError>> + Send + 'static,
 {
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     let fut = call(api);
     cx.spawn(async move |this, cx| {
         let result = match crate::runtime::run(fut).await {

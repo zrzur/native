@@ -27,11 +27,11 @@ pub mod composer_emoji;
 pub mod dev;
 pub mod drop;
 pub mod folds;
-pub mod long_message;
 pub mod hover;
-pub mod load_failure;
 /// (scrolling) row changes told to the list one by one
 pub mod list_diff;
+pub mod load_failure;
+pub mod long_message;
 pub mod media;
 pub mod media_picker;
 pub mod recorder;
@@ -61,7 +61,9 @@ pub fn call<T, Fut>(
     T: Send + 'static,
     Fut: std::future::Future<Output = Result<T, zrzur_core::ApiError>> + Send + 'static,
 {
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     let fut = call(api);
     cx.spawn(async move |cx| {
         let result = match crate::runtime::run(fut).await {

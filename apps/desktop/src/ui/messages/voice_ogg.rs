@@ -15,8 +15,19 @@ struct OpusEncoder {
 }
 
 unsafe extern "C" {
-    fn opus_encoder_create(fs: i32, channels: c_int, application: c_int, error: *mut c_int) -> *mut OpusEncoder;
-    fn opus_encode(st: *mut OpusEncoder, pcm: *const i16, frame_size: c_int, data: *mut c_uchar, max: i32) -> i32;
+    fn opus_encoder_create(
+        fs: i32,
+        channels: c_int,
+        application: c_int,
+        error: *mut c_int,
+    ) -> *mut OpusEncoder;
+    fn opus_encode(
+        st: *mut OpusEncoder,
+        pcm: *const i16,
+        frame_size: c_int,
+        data: *mut c_uchar,
+        max: i32,
+    ) -> i32;
     fn opus_encoder_ctl(st: *mut OpusEncoder, request: c_int, ...) -> c_int;
     fn opus_encoder_destroy(st: *mut OpusEncoder);
 }
@@ -80,14 +91,26 @@ pub fn encode(samples: &[i16]) -> Result<Vec<u8>, String> {
     // (lane media) the encoder holds back `pre_skip` samples: silent frames
     // follow the sound until it is all out, else its last ~6.5 ms were lost
     // and the file was shorter than its own end position says
-    let end = if total == 0 { 0 } else { total + pre_skip as usize };
+    let end = if total == 0 {
+        0
+    } else {
+        total + pre_skip as usize
+    };
     while at < end {
         let n = total.saturating_sub(at).min(FRAME);
         if n > 0 {
             frame[..n].copy_from_slice(&samples[at..at + n]);
         }
         frame[n..].fill(0);
-        let len = unsafe { opus_encode(enc, frame.as_ptr(), FRAME as c_int, buf.as_mut_ptr(), buf.len() as i32) };
+        let len = unsafe {
+            opus_encode(
+                enc,
+                frame.as_ptr(),
+                FRAME as c_int,
+                buf.as_mut_ptr(),
+                buf.len() as i32,
+            )
+        };
         if len < 0 {
             result = Err(format!("opus encode: {len}"));
             break;
@@ -119,7 +142,11 @@ struct OggWriter {
 
 impl OggWriter {
     fn new(serial: u32) -> Self {
-        Self { out: Vec::new(), serial, sequence: 0 }
+        Self {
+            out: Vec::new(),
+            serial,
+            sequence: 0,
+        }
     }
 
     /// One page holding whole `packets` (each under 255 × 255 bytes, fewer
@@ -159,7 +186,11 @@ fn crc32(data: &[u8]) -> u32 {
     for &b in data {
         crc ^= (b as u32) << 24;
         for _ in 0..8 {
-            crc = if crc & 0x8000_0000 != 0 { (crc << 1) ^ 0x04c1_1db7 } else { crc << 1 };
+            crc = if crc & 0x8000_0000 != 0 {
+                (crc << 1) ^ 0x04c1_1db7
+            } else {
+                crc << 1
+            };
         }
     }
     crc

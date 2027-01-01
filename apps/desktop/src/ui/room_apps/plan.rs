@@ -74,7 +74,11 @@ pub fn ads(all: &[RoomAppAd], hidden: &[String]) -> Vec<RoomAppAd> {
         RoomAppAdKind::Outside(o) => o.url.starts_with("https://"),
         RoomAppAdKind::Activity { .. } => true,
     };
-    all.iter().filter(|a| !hidden.contains(&a.id) && leads(a)).take(ADS).cloned().collect()
+    all.iter()
+        .filter(|a| !hidden.contains(&a.id) && leads(a))
+        .take(ADS)
+        .cloned()
+        .collect()
 }
 
 /// What runs in a room: the bot (or `watch`, `draw`, our own), its session
@@ -85,7 +89,10 @@ pub fn runs_in(activity: Option<&Value>) -> Option<(String, String, usize)> {
         Some(id) => id.as_str()?,
         None => a.get("kind")?.as_str()?,
     };
-    let people = a.get("people").and_then(Value::as_array).map_or(0, Vec::len);
+    let people = a
+        .get("people")
+        .and_then(Value::as_array)
+        .map_or(0, Vec::len);
     Some((app.to_owned(), a.get("_id")?.as_str()?.to_owned(), people))
 }
 
@@ -98,39 +105,106 @@ pub fn in_the_way(runs: &(String, String, usize), wanted: &str) -> bool {
 /// An older server's list of one room, in the shelf's words
 pub fn from_list(list: RoomAppList) -> RoomAppShelf {
     let (testing, apps) = list.apps.into_iter().partition(|a| a.test);
-    RoomAppShelf { can_start: true, apps, testing, activity: list.activity, tests: list.tests, ..Default::default() }
+    RoomAppShelf {
+        can_start: true,
+        apps,
+        testing,
+        activity: list.activity,
+        tests: list.tests,
+        ..Default::default()
+    }
 }
 
 /// `found`: whether these words are in it (nothing typed: always)
-pub fn sections(stock: &RoomAppShelf, own: &[Kind], local: &Local, open: &[String], searching: bool, found: impl Fn(&Entry) -> bool) -> Vec<Section> {
-    let apps = |l: &[RoomAppCard]| l.iter().cloned().map(|a| Entry::App(Box::new(a))).collect::<Vec<_>>();
-    let mut all: Vec<Entry> = own.iter().map(|k| Entry::Own(*k)).chain(apps(&stock.apps)).collect();
+pub fn sections(
+    stock: &RoomAppShelf,
+    own: &[Kind],
+    local: &Local,
+    open: &[String],
+    searching: bool,
+    found: impl Fn(&Entry) -> bool,
+) -> Vec<Section> {
+    let apps = |l: &[RoomAppCard]| {
+        l.iter()
+            .cloned()
+            .map(|a| Entry::App(Box::new(a)))
+            .collect::<Vec<_>>()
+    };
+    let mut all: Vec<Entry> = own
+        .iter()
+        .map(|k| Entry::Own(*k))
+        .chain(apps(&stock.apps))
+        .collect();
     let testing = apps(&stock.testing);
     let mut out = vec![];
     let mut put = |title, looks, entries: Vec<Entry>, more| {
         if !entries.is_empty() {
-            out.push(Section { title, looks, entries, more });
+            out.push(Section {
+                title,
+                looks,
+                entries,
+                more,
+            });
         }
     };
     if searching {
         all.retain(&found);
         put(Title::Activities, Looks::Cards, all, false);
-        put(Title::Developers, Looks::Cards, testing.into_iter().filter(&found).collect(), false);
+        put(
+            Title::Developers,
+            Looks::Cards,
+            testing.into_iter().filter(&found).collect(),
+            false,
+        );
         return out;
     }
-    all.retain(|e| e.id().is_none_or(|id| !local.hidden.iter().any(|h| h == id)));
-    let recent = local.recent.iter().filter_map(|id| all.iter().chain(&testing).find(|e| e.id() == Some(id.as_str())).cloned()).collect();
+    all.retain(|e| {
+        e.id()
+            .is_none_or(|id| !local.hidden.iter().any(|h| h == id))
+    });
+    let recent = local
+        .recent
+        .iter()
+        .filter_map(|id| {
+            all.iter()
+                .chain(&testing)
+                .find(|e| e.id() == Some(id.as_str()))
+                .cloned()
+        })
+        .collect();
     put(Title::Recent, Looks::Icons, recent, false);
-    put(Title::Ads, Looks::Cards, ads(&stock.ads, &local.hidden_ads).into_iter().map(|a| Entry::Ad(Box::new(a))).collect(), false);
-    let rest = if all.len() >= MANY { all.split_off(CARDS) } else { vec![] };
+    put(
+        Title::Ads,
+        Looks::Cards,
+        ads(&stock.ads, &local.hidden_ads)
+            .into_iter()
+            .map(|a| Entry::Ad(Box::new(a)))
+            .collect(),
+        false,
+    );
+    let rest = if all.len() >= MANY {
+        all.split_off(CARDS)
+    } else {
+        vec![]
+    };
     put(Title::Activities, Looks::Cards, all, false);
     for kind in words::KINDS {
         // a word of a newer server stands with "something else"
-        let is = |e: &&Entry| e.kind().filter(|k| words::kind(k).is_some()).unwrap_or("other") == kind;
+        let is = |e: &&Entry| {
+            e.kind()
+                .filter(|k| words::kind(k).is_some())
+                .unwrap_or("other")
+                == kind
+        };
         let of: Vec<Entry> = rest.iter().filter(is).cloned().collect();
         let all_of = open.iter().any(|o| o == kind);
         let more = !all_of && of.len() > OF_KIND;
-        put(Title::Kind(kind.to_owned()), Looks::Lines, if more { of[..OF_KIND].to_vec() } else { of }, more);
+        put(
+            Title::Kind(kind.to_owned()),
+            Looks::Lines,
+            if more { of[..OF_KIND].to_vec() } else { of },
+            more,
+        );
     }
     put(Title::Developers, Looks::Cards, testing, false);
     out
@@ -156,7 +230,11 @@ pub fn step(at: usize, rows: &[usize], key: &str, rtl: bool) -> usize {
         "down" if row + 1 < rows.len() => over(row + 1),
         "up" if row > 0 => over(row - 1),
         "left" | "right" if n > 1 => {
-            if (key == "right") != rtl { start + (place + 1).min(n - 1) } else { start + place.saturating_sub(1) }
+            if (key == "right") != rtl {
+                start + (place + 1).min(n - 1)
+            } else {
+                start + place.saturating_sub(1)
+            }
         }
         _ => at,
     }
@@ -173,7 +251,9 @@ mod tests {
 
     fn stock(apps: usize) -> RoomAppShelf {
         let kinds = ["puzzle", "drawing", "puzzle", "space"];
-        let apps: Vec<_> = (0..apps).map(|i| app(&format!("A{i}"), kinds[i % 4])).collect();
+        let apps: Vec<_> = (0..apps)
+            .map(|i| app(&format!("A{i}"), kinds[i % 4]))
+            .collect();
         serde_json::from_value(json!({
             "place": "somewhere", "can_start": true, "ours": ["watch"], "apps": apps, "testing": [{"app_id": "T", "name": "T", "test": true}],
             "ads": [
@@ -192,32 +272,81 @@ mod tests {
             Entry::Ad(a) => format!("ad{}", a.id),
             e => e.id().unwrap().to_owned(),
         };
-        l.iter().map(|s| format!("{:?}: {}{}", s.title, s.entries.iter().map(id).collect::<Vec<_>>().join(" "), if s.more { " +" } else { "" })).collect()
+        l.iter()
+            .map(|s| {
+                format!(
+                    "{:?}: {}{}",
+                    s.title,
+                    s.entries.iter().map(id).collect::<Vec<_>>().join(" "),
+                    if s.more { " +" } else { "" }
+                )
+            })
+            .collect()
     }
 
     #[test]
     fn few_stand_together_and_many_by_kind() {
-        let local = Local { recent: vec!["A1".into(), "gone".into(), "T".into(), "watch".into()], ..Default::default() };
-        let go = |n: usize, open: &[String]| told(&sections(&stock(n), &[Kind::Watch], &local, open, false, |_| true));
-        assert_eq!(go(4, &[]), ["Recent: A1 T watch", "Ads: ad1 ad2", "Activities: watch A0 A1 A2 A3", "Developers: T"]);
+        let local = Local {
+            recent: vec!["A1".into(), "gone".into(), "T".into(), "watch".into()],
+            ..Default::default()
+        };
+        let go = |n: usize, open: &[String]| {
+            told(&sections(
+                &stock(n),
+                &[Kind::Watch],
+                &local,
+                open,
+                false,
+                |_| true,
+            ))
+        };
+        assert_eq!(
+            go(4, &[]),
+            [
+                "Recent: A1 T watch",
+                "Ads: ad1 ad2",
+                "Activities: watch A0 A1 A2 A3",
+                "Developers: T"
+            ]
+        );
         let many = go(16, &[]);
-        assert_eq!(many[2..], [
-            "Activities: watch A0 A1 A2",
-            "Kind(\"drawing\"): A5 A9 A13",
-            "Kind(\"puzzle\"): A4 A6 A8 +",
-            "Kind(\"other\"): A3 A7 A11 +",
-            "Developers: T"
-        ]);
-        assert_eq!(go(16, &["puzzle".into()])[4], "Kind(\"puzzle\"): A4 A6 A8 A10 A12 A14");
-        assert!(sections(&RoomAppShelf::default(), &[], &local, &[], false, |_| true).is_empty(), "nothing: no empty headings");
+        assert_eq!(
+            many[2..],
+            [
+                "Activities: watch A0 A1 A2",
+                "Kind(\"drawing\"): A5 A9 A13",
+                "Kind(\"puzzle\"): A4 A6 A8 +",
+                "Kind(\"other\"): A3 A7 A11 +",
+                "Developers: T"
+            ]
+        );
+        assert_eq!(
+            go(16, &["puzzle".into()])[4],
+            "Kind(\"puzzle\"): A4 A6 A8 A10 A12 A14"
+        );
+        assert!(
+            sections(&RoomAppShelf::default(), &[], &local, &[], false, |_| true).is_empty(),
+            "nothing: no empty headings"
+        );
     }
 
     #[test]
     fn hidden_ones_are_away_but_can_be_found() {
-        let local = Local { recent: vec!["A1".into()], hidden_ads: vec!["1".into(), "2".into()], hidden: vec!["A1".into()] };
-        assert_eq!(told(&sections(&stock(2), &[], &local, &[], false, |_| true)), ["Ads: ad3", "Activities: A0", "Developers: T"]);
+        let local = Local {
+            recent: vec!["A1".into()],
+            hidden_ads: vec!["1".into(), "2".into()],
+            hidden: vec!["A1".into()],
+        };
+        assert_eq!(
+            told(&sections(&stock(2), &[], &local, &[], false, |_| true)),
+            ["Ads: ad3", "Activities: A0", "Developers: T"]
+        );
         let one = |e: &Entry| e.id() == Some("A1");
-        assert_eq!(told(&sections(&stock(2), &[], &local, &[], true, one)), ["Activities: A1"], "no ads while one searches");
+        assert_eq!(
+            told(&sections(&stock(2), &[], &local, &[], true, one)),
+            ["Activities: A1"],
+            "no ads while one searches"
+        );
         let all: Vec<String> = ["1", "2", "3"].map(str::to_owned).to_vec();
         assert!(ads(&stock(0).ads, &all).is_empty());
     }
@@ -226,10 +355,15 @@ mod tests {
     fn what_runs_is_a_bots_or_ours() {
         let a = json!({"_id": "S", "kind": "app", "people": ["u", "v"], "app": {"app_id": "B"}});
         assert_eq!(runs_in(Some(&a)), Some(("B".into(), "S".into(), 2)));
-        assert_eq!(runs_in(Some(&json!({"_id": "S", "kind": "watch"}))), Some(("watch".into(), "S".into(), 0)));
+        assert_eq!(
+            runs_in(Some(&json!({"_id": "S", "kind": "watch"}))),
+            Some(("watch".into(), "S".into(), 0))
+        );
         assert_eq!(runs_in(Some(&json!({"kind": "watch"}))), None);
         let runs = |people| ("B".to_owned(), "S".to_owned(), people);
-        assert!(in_the_way(&runs(1), "C") && !in_the_way(&runs(1), "B") && !in_the_way(&runs(0), "C"));
+        assert!(
+            in_the_way(&runs(1), "C") && !in_the_way(&runs(1), "B") && !in_the_way(&runs(0), "C")
+        );
     }
 
     #[test]
@@ -246,10 +380,39 @@ mod tests {
         // 6 icons, cards 2 2 1, lines
         let rows = [6, 2, 2, 1, 1, 1];
         let go = |at, key| step(at, &rows, key, false);
-        assert_eq!([go(0, "down"), go(5, "down"), go(6, "up"), go(7, "up")], [6, 7, 0, 3]);
-        assert_eq!([go(6, "down"), go(7, "down"), go(9, "down"), go(10, "down"), go(12, "down")], [8, 9, 10, 11, 12]);
-        assert_eq!([go(10, "up"), go(0, "up"), go(5, "right"), go(6, "right"), go(6, "left"), go(11, "right")], [8, 0, 5, 7, 6, 11]);
-        assert_eq!([step(0, &rows, "left", true), step(1, &rows, "right", true)], [1, 0], "from the right to the left");
-        assert_eq!([step(0, &[], "down", false), step(3, &[2], "up", false)], [0, 3]);
+        assert_eq!(
+            [go(0, "down"), go(5, "down"), go(6, "up"), go(7, "up")],
+            [6, 7, 0, 3]
+        );
+        assert_eq!(
+            [
+                go(6, "down"),
+                go(7, "down"),
+                go(9, "down"),
+                go(10, "down"),
+                go(12, "down")
+            ],
+            [8, 9, 10, 11, 12]
+        );
+        assert_eq!(
+            [
+                go(10, "up"),
+                go(0, "up"),
+                go(5, "right"),
+                go(6, "right"),
+                go(6, "left"),
+                go(11, "right")
+            ],
+            [8, 0, 5, 7, 6, 11]
+        );
+        assert_eq!(
+            [step(0, &rows, "left", true), step(1, &rows, "right", true)],
+            [1, 0],
+            "from the right to the left"
+        );
+        assert_eq!(
+            [step(0, &[], "down", false), step(3, &[2], "up", false)],
+            [0, 3]
+        );
     }
 }

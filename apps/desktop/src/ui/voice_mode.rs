@@ -68,7 +68,11 @@ pub fn has_settings(target: &crate::state::SettingsTarget) -> bool {
 }
 
 /// Their entries in the settings list, with the pages under each
-pub const SETTINGS: [(&str, &[&str]); 3] = [("voice", &["camera", "screen", "game-keys"]), ("keybinds", &[]), ("native", &[])];
+pub const SETTINGS: [(&str, &[&str]); 3] = [
+    ("voice", &["camera", "screen", "game-keys"]),
+    ("keybinds", &[]),
+    ("native", &[]),
+];
 
 /// The small window on or off; what was open before comes back with "off".
 pub fn set(want: bool, state: &Entity<AppState>, window: &mut Window, cx: &mut App) {
@@ -131,15 +135,21 @@ fn switch(want: bool, window: &mut Window, cx: &mut App) {
     SETTLING.with(|s| s.set(true));
     let main = window.window_handle();
     cx.spawn(async move |cx| {
-        cx.background_executor().timer(std::time::Duration::from_millis(500)).await;
+        cx.background_executor()
+            .timer(std::time::Duration::from_millis(500))
+            .await;
         let _ = cx.update(|cx| {
             SETTLING.with(|s| s.set(false));
             draw_way(false);
             let _ = main.update(cx, |_, window, _| window.refresh());
         });
         // what the old way of drawing held is free by now
-        cx.background_executor().timer(std::time::Duration::from_millis(1500)).await;
-        cx.background_executor().spawn(async { crate::platform::trim::compact() }).await;
+        cx.background_executor()
+            .timer(std::time::Duration::from_millis(1500))
+            .await;
+        cx.background_executor()
+            .spawn(async { crate::platform::trim::compact() })
+            .await;
     })
     .detach();
     let mut config = crate::desktop::load();
@@ -154,7 +164,10 @@ fn switch(want: bool, window: &mut Window, cx: &mut App) {
         }
         window.resize(size(px(SIZE.0), px(SIZE.1)));
     } else {
-        let back = config.voice_mode_back.take().or_else(|| BACK.with(|b| b.take()));
+        let back = config
+            .voice_mode_back
+            .take()
+            .or_else(|| BACK.with(|b| b.take()));
         let (w, h) = back.map_or(FULL, |b| (b.width, b.height));
         window.resize(size(px(w), px(h)));
         if let Some(b) = back {
@@ -178,7 +191,12 @@ thread_local! {
 use gpui_component::WindowExt as _;
 
 /// A named button in the window's header
-fn head_button(id: &'static str, name: impl Into<SharedString>, picture: impl IntoElement, tip: String) -> gpui::Stateful<gpui::Div> {
+fn head_button(
+    id: &'static str,
+    name: impl Into<SharedString>,
+    picture: impl IntoElement,
+    tip: String,
+) -> gpui::Stateful<gpui::Div> {
     super::kit::hrow()
         .id(id)
         .flex_none()
@@ -256,16 +274,27 @@ impl VoiceModeView {
         })
         .detach();
         #[cfg(debug_assertions)]
-        cx.subscribe_in(&state, window, |this: &mut Self, _, ev: &crate::state::StateEvent, window, cx| {
-            if let crate::state::StateEvent::Dev(d) = ev {
-                this.dev(&d.name, &d.arg, window, cx);
-            }
-        })
+        cx.subscribe_in(
+            &state,
+            window,
+            |this: &mut Self, _, ev: &crate::state::StateEvent, window, cx| {
+                if let crate::state::StateEvent::Dev(d) = ev {
+                    this.dev(&d.name, &d.arg, window, cx);
+                }
+            },
+        )
         .detach();
         let route = state.read(cx).route.clone();
         let focus = cx.focus_handle();
         focus.focus(window, cx);
-        Self { state, page: Page::Rooms, opened: HashMap::new(), chat: None, route, focus }
+        Self {
+            state,
+            page: Page::Rooms,
+            opened: HashMap::new(),
+            chat: None,
+            route,
+            focus,
+        }
     }
 
     /// `small off|rooms|chat|call|hide|out|right|left|top|bottom`
@@ -278,7 +307,9 @@ impl VoiceModeView {
             }
             ("small", "hide") => {
                 let st = self.state.clone();
-                window.defer(cx, move |window, cx| super::voice_edge::tuck(&st, window, cx));
+                window.defer(cx, move |window, cx| {
+                    super::voice_edge::tuck(&st, window, cx)
+                });
             }
             ("small", "out") => window.defer(cx, super::voice_edge::pull),
             ("small", side @ ("right" | "left" | "top" | "bottom")) => {
@@ -289,7 +320,9 @@ impl VoiceModeView {
                     "bottom" => Side::Bottom,
                     _ => Side::Right,
                 };
-                window.defer(cx, move |window, cx| super::voice_edge::choose(side, window, cx));
+                window.defer(cx, move |window, cx| {
+                    super::voice_edge::choose(side, window, cx)
+                });
             }
             ("small", "chat") => self.go(Page::Chat, cx),
             ("small", "call") => self.go(Page::Call, cx),
@@ -304,7 +337,11 @@ impl VoiceModeView {
         if page == Page::Call {
             let screen = voice::get(cx).and_then(|v| {
                 let vs = v.read(cx);
-                if vs.focus.is_some() { None } else { vs.first_screen() }
+                if vs.focus.is_some() {
+                    None
+                } else {
+                    vs.first_screen()
+                }
             });
             if screen.is_some() {
                 voice::set_focus(screen, cx);
@@ -313,7 +350,12 @@ impl VoiceModeView {
         cx.notify();
     }
 
-    fn shortcut(&mut self, a: &crate::logic::keys::Shortcut, _: &mut Window, cx: &mut Context<Self>) {
+    fn shortcut(
+        &mut self,
+        a: &crate::logic::keys::Shortcut,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         use zrzur_logic::keybinds::keymap::ShortcutId as K;
         let in_call = voice::current_channel(cx).is_some();
         match a.id() {
@@ -335,9 +377,13 @@ impl VoiceModeView {
             .px(px(8.))
             .gap(px(6.))
             .child(if back {
-                square("voice-mode-back", if rtl { "arrow-right" } else { "arrow-left" }, t("Back").into_owned())
-                    .on_click(cx.listener(|this, _, _, cx| this.go(Page::Rooms, cx)))
-                    .into_any_element()
+                square(
+                    "voice-mode-back",
+                    if rtl { "arrow-right" } else { "arrow-left" },
+                    t("Back").into_owned(),
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.go(Page::Rooms, cx)))
+                .into_any_element()
             } else {
                 div().w(px(4.)).into_any_element()
             })
@@ -352,19 +398,34 @@ impl VoiceModeView {
                     .text_color(tok::fg_primary())
                     .child(crate::ui::dir_text::auto_one(&title)),
             )
-            .when(super::voice_edge::SUPPORTED && super::voice_edge::shown() == super::voice_edge::Shown::Free, |d| {
-                let arrow = icon(super::voice_edge::hide_arrow(), 16., tok::fg_primary());
-                d.child(
-                    head_button("voice-mode-hide", t("Hide"), arrow, super::voice_switch::hint(t("Hide to the side of the screen").into_owned(), super::voice_switch::Action::Show))
+            .when(
+                super::voice_edge::SUPPORTED
+                    && super::voice_edge::shown() == super::voice_edge::Shown::Free,
+                |d| {
+                    let arrow = icon(super::voice_edge::hide_arrow(), 16., tok::fg_primary());
+                    d.child(
+                        head_button(
+                            "voice-mode-hide",
+                            t("Hide"),
+                            arrow,
+                            super::voice_switch::hint(
+                                t("Hide to the side of the screen").into_owned(),
+                                super::voice_switch::Action::Show,
+                            ),
+                        )
                         .on_click(move |_, window, cx| super::voice_edge::tuck(&st, window, cx)),
-                )
-            })
+                    )
+                },
+            )
             .child(
                 head_button(
                     "voice-mode-whole",
                     t("Whole app"),
                     icon("arrows-out", 16., tok::fg_primary()),
-                    super::voice_switch::hint(t("Open the whole Zrzur").into_owned(), super::voice_switch::Action::Switch),
+                    super::voice_switch::hint(
+                        t("Open the whole Zrzur").into_owned(),
+                        super::voice_switch::Action::Switch,
+                    ),
                 )
                 .on_click(move |_, window, cx| set(false, &state, window, cx)),
             )
@@ -400,27 +461,46 @@ impl VoiceModeView {
                             .min_w_0()
                             .when(rtl, |d| d.items_end())
                             .child(line(&name, 15., FontWeight::SEMIBOLD, tok::fg_primary()))
-                            .children(place.map(|p| line(&p, 12., FontWeight::NORMAL, tok::fg_muted()))),
+                            .children(
+                                place.map(|p| line(&p, 12., FontWeight::NORMAL, tok::fg_muted())),
+                            ),
                     )
                     .children(timer),
             )
             .children(people)
             .child(
-                entry("voice-mode-chat", "chat-circle", t("Room chat").into_owned())
-                    .on_click(cx.listener(|this, _, _, cx| this.go(Page::Chat, cx))),
+                entry(
+                    "voice-mode-chat",
+                    "chat-circle",
+                    t("Room chat").into_owned(),
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.go(Page::Chat, cx))),
             )
             .child(
-                entry("voice-mode-call", "video-camera", t("Cameras and shared screens").into_owned())
-                    .on_click(cx.listener(|this, _, _, cx| this.go(Page::Call, cx))),
+                entry(
+                    "voice-mode-call",
+                    "video-camera",
+                    t("Cameras and shared screens").into_owned(),
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.go(Page::Call, cx))),
             )
             .into_any_element()
     }
 
     /// One server and its voice rooms
-    fn server(&self, server: &v0::Server, rooms: &[String], servers: usize, cx: &mut Context<Self>) -> AnyElement {
+    fn server(
+        &self,
+        server: &v0::Server,
+        rooms: &[String],
+        servers: usize,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let rtl = is_rtl();
         let s = self.state.read(cx);
-        let people: usize = rooms.iter().map(|r| s.store.voice.get(r).map_or(0, |l| l.len())).sum();
+        let people: usize = rooms
+            .iter()
+            .map(|r| s.store.voice.get(r).map_or(0, |l| l.len()))
+            .sum();
         let open = shown_open(self.opened.get(&server.id).copied(), people, servers);
         let picture = server.icon.as_ref().and_then(|f| avatar::file_url(s, f));
         let id = server.id.clone();
@@ -440,11 +520,32 @@ impl VoiceModeView {
                     cx.notify();
                 }))
                 .child(super::frame::server_icon(picture, &server.name, 28.))
-                .child(div().flex_1().min_w_0().child(line(&server.name, 14., FontWeight::SEMIBOLD, tok::fg_primary())))
+                .child(div().flex_1().min_w_0().child(line(
+                    &server.name,
+                    14.,
+                    FontWeight::SEMIBOLD,
+                    tok::fg_primary(),
+                )))
                 .when(!open && people > 0, |d| {
-                    d.child(div().flex_none().text_size(px(12.)).text_color(tok::fg_muted()).child(people.to_string()))
+                    d.child(
+                        div()
+                            .flex_none()
+                            .text_size(px(12.))
+                            .text_color(tok::fg_muted())
+                            .child(people.to_string()),
+                    )
                 })
-                .child(icon(if open { "caret-down" } else if rtl { "caret-left" } else { "caret-right" }, 14., tok::fg_muted())),
+                .child(icon(
+                    if open {
+                        "caret-down"
+                    } else if rtl {
+                        "caret-left"
+                    } else {
+                        "caret-right"
+                    },
+                    14.,
+                    tok::fg_muted(),
+                )),
         );
         if open {
             for room in rooms {
@@ -458,14 +559,25 @@ impl VoiceModeView {
     fn room(&self, id: &str, cx: &mut Context<Self>) -> AnyElement {
         let rtl = is_rtl();
         let s = self.state.read(cx);
-        let Some(v0::Channel::TextChannel { name, voice: Some(info), .. }) = s.store.channels.get(id) else {
+        let Some(v0::Channel::TextChannel {
+            name,
+            voice: Some(info),
+            ..
+        }) = s.store.channels.get(id)
+        else {
             return div().into_any_element();
         };
         let closed = !super::menus::perm::channel(s, id, Permission::Connect);
         let maker = voice::is_room_maker(&self.state, id, cx);
         let count = s.store.voice.get(id).map_or(0, |l| l.len());
         let limit = info.max_users.map(|m| m as usize).filter(|m| *m > 0);
-        let glyph = if closed { "lock-simple" } else if maker { "speaker-plus" } else { "speaker-high" };
+        let glyph = if closed {
+            "lock-simple"
+        } else if maker {
+            "speaker-plus"
+        } else {
+            "speaker-high"
+        };
         let (state, room) = (self.state.clone(), id.to_owned());
         let (mst, mid) = (self.state.clone(), id.to_owned());
         v_flex()
@@ -485,7 +597,11 @@ impl VoiceModeView {
                             .active(|d| d.opacity(0.85))
                             .on_click(move |_, _, cx| voice::join(&state, &room, cx))
                     })
-                    .when(closed, |d| d.tooltip(super::kit::tooltip::tooltip(t("You can't join this voice channel").into_owned())))
+                    .when(closed, |d| {
+                        d.tooltip(super::kit::tooltip::tooltip(
+                            t("You can't join this voice channel").into_owned(),
+                        ))
+                    })
                     .on_mouse_down(gpui::MouseButton::Right, move |ev, window, cx| {
                         cx.stop_propagation();
                         super::menus::open_channel_menu(&mst, &mid, ev.position, window, cx)
@@ -495,14 +611,23 @@ impl VoiceModeView {
                         name,
                         14.,
                         FontWeight::MEDIUM,
-                        if closed { tok::fg_muted() } else { tok::fg_secondary() },
+                        if closed {
+                            tok::fg_muted()
+                        } else {
+                            tok::fg_secondary()
+                        },
                     )))
                     .children(super::voice::preview::call_timer(&self.state, id, cx))
                     .children(super::sidebar::occupancy(count, limit, rtl)),
             )
-            .children(super::voice_channel::sidebar_participants(&self.state, id, cx).map(|people| {
-                div().when(!rtl, |d| d.ml(px(26.))).when(rtl, |d| d.mr(px(26.))).child(people)
-            }))
+            .children(
+                super::voice_channel::sidebar_participants(&self.state, id, cx).map(|people| {
+                    div()
+                        .when(!rtl, |d| d.ml(px(26.)))
+                        .when(rtl, |d| d.mr(px(26.)))
+                        .child(people)
+                }),
+            )
             .into_any_element()
     }
 
@@ -518,13 +643,20 @@ impl VoiceModeView {
                         .server_layout(server)
                         .into_iter()
                         .flat_map(|(_, list)| list)
-                        .filter(|id| call != Some(id.as_str()) && super::voice_channel::is_voice(s, id))
+                        .filter(|id| {
+                            call != Some(id.as_str()) && super::voice_channel::is_voice(s, id)
+                        })
                         .collect();
                     (!rooms.is_empty()).then(|| (server.clone(), rooms))
                 })
                 .collect()
         };
-        let mut body = v_flex().id("voice-mode-rooms").flex_1().min_h_0().w_full().overflow_y_scroll();
+        let mut body = v_flex()
+            .id("voice-mode-rooms")
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .overflow_y_scroll();
         if let Some(channel) = call {
             body = body.child(self.call_card(channel, cx));
         }
@@ -538,7 +670,9 @@ impl VoiceModeView {
                         .text_center()
                         .text_size(px(14.))
                         .text_color(tok::fg_muted())
-                        .child(crate::ui::dir_text::says(&t("Your servers have no voice channels you can see."))),
+                        .child(crate::ui::dir_text::says(&t(
+                            "Your servers have no voice channels you can see.",
+                        ))),
                 )
                 .into_any_element();
         }
@@ -553,11 +687,18 @@ impl VoiceModeView {
 /// The call's room and the server it is in (a person or a group: only the name)
 fn names(s: &AppState, channel: &str) -> (String, Option<String>) {
     match s.store.channels.get(channel) {
-        Some(v0::Channel::TextChannel { name, server, .. }) => (name.clone(), s.store.servers.get(server).map(|sv| sv.name.clone())),
+        Some(v0::Channel::TextChannel { name, server, .. }) => (
+            name.clone(),
+            s.store.servers.get(server).map(|sv| sv.name.clone()),
+        ),
         Some(v0::Channel::Group { name, .. }) => (name.clone(), None),
-        Some(ch @ v0::Channel::DirectMessage { .. }) => {
-            (s.store.dm_partner(ch).map(|u| super::people::name_in(&s.store, &u.id, None)).unwrap_or_default(), None)
-        }
+        Some(ch @ v0::Channel::DirectMessage { .. }) => (
+            s.store
+                .dm_partner(ch)
+                .map(|u| super::people::name_in(&s.store, &u.id, None))
+                .unwrap_or_default(),
+            None,
+        ),
         _ => (String::new(), None),
     }
 }
@@ -569,7 +710,9 @@ fn line(text: &str, points: f32, weight: FontWeight, color: gpui::Hsla) -> AnyEl
         .w_full()
         .truncate()
         .when(rtl, |d| d.text_right())
-        .when(crate::ui::dir_text::has_arabic(text), |d| d.flex().when(rtl, |d| d.justify_end()))
+        .when(crate::ui::dir_text::has_arabic(text), |d| {
+            d.flex().when(rtl, |d| d.justify_end())
+        })
         .text_size(px(points))
         .line_height(px(points + 6.))
         .font_weight(weight)
@@ -608,8 +751,21 @@ fn entry(id: &'static str, glyph: &'static str, label: String) -> gpui::Stateful
         .hover(|d| d.bg(tok::nav_hover()))
         .active(|d| d.opacity(0.85))
         .child(icon(glyph, 18., tok::icon_neutral()))
-        .child(div().flex_1().min_w_0().child(line(&label, 14., FontWeight::MEDIUM, tok::fg_primary())))
-        .child(icon(if is_rtl() { "caret-left" } else { "caret-right" }, 14., tok::fg_muted()))
+        .child(div().flex_1().min_w_0().child(line(
+            &label,
+            14.,
+            FontWeight::MEDIUM,
+            tok::fg_primary(),
+        )))
+        .child(icon(
+            if is_rtl() {
+                "caret-left"
+            } else {
+                "caret-right"
+            },
+            14.,
+            tok::fg_muted(),
+        ))
 }
 
 impl Render for VoiceModeView {
@@ -632,17 +788,30 @@ impl Render for VoiceModeView {
         }
         draw_way(self.page == Page::Call);
         let p = colors(cx);
-        let title = call.as_deref().map(|c| names(self.state.read(cx), c).0).unwrap_or_default();
+        let title = call
+            .as_deref()
+            .map(|c| names(self.state.read(cx), c).0)
+            .unwrap_or_default();
         let mut alone = false;
         let (head, body) = match (self.page, call.as_deref()) {
             (Page::Chat, Some(channel)) => {
                 let linked = super::voice_channel::room_chat_of(self.state.read(cx), channel).0;
                 if self.chat.as_ref().is_none_or(|(c, _)| c != &linked) {
                     let (st, ch) = (self.state.clone(), linked.clone());
-                    self.chat = Some((linked, cx.new(|cx| ChatView::room_chat(st, ch, window, cx))));
+                    self.chat =
+                        Some((linked, cx.new(|cx| ChatView::room_chat(st, ch, window, cx))));
                 }
-                let chat = self.chat.as_ref().map(|(_, v)| v.clone().into_any_element());
-                let body = div().flex_1().min_h_0().w_full().bg(p.bg_chat).children(chat).into_any_element();
+                let chat = self
+                    .chat
+                    .as_ref()
+                    .map(|(_, v)| v.clone().into_any_element());
+                let body = div()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .bg(p.bg_chat)
+                    .children(chat)
+                    .into_any_element();
                 (self.header(title, true, cx), body)
             }
             (Page::Call, Some(_)) => {
@@ -652,11 +821,23 @@ impl Render for VoiceModeView {
                 let vs = v.read(cx);
                 alone = vs.fullscreen || vs.screen_full.is_some();
                 let shown = vs.phase != Phase::Idle;
-                let room = shown.then(|| super::voice::room::render(&self.state, vs, &p, window, cx));
-                let body = div().relative().flex().flex_1().min_h_0().w_full().bg(tok::call_bg()).children(room).into_any_element();
+                let room =
+                    shown.then(|| super::voice::room::render(&self.state, vs, &p, window, cx));
+                let body = div()
+                    .relative()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .bg(tok::call_bg())
+                    .children(room)
+                    .into_any_element();
                 (self.header(title, true, cx), body)
             }
-            _ => (self.header(t("Voice channels").into_owned(), false, cx), self.rooms(call.as_deref(), cx)),
+            _ => (
+                self.header(t("Voice channels").into_owned(), false, cx),
+                self.rooms(call.as_deref(), cx),
+            ),
         };
         let ringing = super::voice::ringing::render(&self.state, window, cx);
         v_flex()
@@ -676,7 +857,9 @@ impl Render for VoiceModeView {
                     cx.stop_propagation();
                 } else if super::voice_edge::shown() == super::voice_edge::Shown::Out {
                     let st = this.state.clone();
-                    window.defer(cx, move |window, cx| super::voice_edge::tuck(&st, window, cx));
+                    window.defer(cx, move |window, cx| {
+                        super::voice_edge::tuck(&st, window, cx)
+                    });
                     cx.stop_propagation();
                 }
             }))
@@ -685,7 +868,13 @@ impl Render for VoiceModeView {
             .child(body)
             // the call view has these buttons itself
             .when(!alone && self.page != Page::Call, |d| {
-                d.child(div().flex_none().w_full().p(px(super::dock::GAP)).child(super::dock::render(&self.state, cx)))
+                d.child(
+                    div()
+                        .flex_none()
+                        .w_full()
+                        .p(px(super::dock::GAP))
+                        .child(super::dock::render(&self.state, cx)),
+                )
             })
             .children(ringing)
             .into_any_element()
@@ -701,24 +890,40 @@ mod tests {
         assert!(!shown_open(None, 0, 5));
         assert!(shown_open(None, 2, 5), "someone is there");
         assert!(shown_open(None, 0, 1), "the only server");
-        assert!(!shown_open(Some(false), 2, 1), "closed by hand stays closed");
+        assert!(
+            !shown_open(Some(false), 2, 1),
+            "closed by hand stays closed"
+        );
         assert!(shown_open(Some(true), 0, 5));
     }
 
     #[test]
     fn every_icon_of_the_window_is_drawn() {
         for name in [
-            "arrow-left", "arrow-right", "arrows-out", "caret-down", "caret-left", "caret-right", "chat-circle", "lock-simple",
-            "speaker-high", "speaker-plus", "video-camera",
+            "arrow-left",
+            "arrow-right",
+            "arrows-out",
+            "caret-down",
+            "caret-left",
+            "caret-right",
+            "chat-circle",
+            "lock-simple",
+            "speaker-high",
+            "speaker-plus",
+            "video-camera",
         ] {
-            assert!(super::super::voice::has_icon(name), "{name} would be an empty picture");
+            assert!(
+                super::super::voice::has_icon(name),
+                "{name} would be an empty picture"
+            );
         }
     }
 
     #[test]
     fn it_is_off_until_chosen() {
         assert!(!crate::desktop::DesktopConfig::default().voice_mode);
-        let old: crate::desktop::DesktopConfig = serde_json::from_str("{}").expect("an older file reads");
+        let old: crate::desktop::DesktopConfig =
+            serde_json::from_str("{}").expect("an older file reads");
         assert!(!old.voice_mode && old.voice_mode_back.is_none());
     }
 }

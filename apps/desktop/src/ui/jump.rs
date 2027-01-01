@@ -49,9 +49,20 @@ const PAGE: usize = AppState::PAGE;
 
 fn route_of(s: &AppState, channel: &str) -> Route {
     match s.store.channels.get(channel) {
-        Some(v0::Channel::TextChannel { server, .. }) => Route::Channel { server: server.clone(), channel: channel.to_owned() },
-        _ => match s.store.servers.iter().find(|(_, sv)| sv.channels.iter().any(|c| c == channel)) {
-            Some((server, _)) => Route::Channel { server: server.clone(), channel: channel.to_owned() },
+        Some(v0::Channel::TextChannel { server, .. }) => Route::Channel {
+            server: server.clone(),
+            channel: channel.to_owned(),
+        },
+        _ => match s
+            .store
+            .servers
+            .iter()
+            .find(|(_, sv)| sv.channels.iter().any(|c| c == channel))
+        {
+            Some((server, _)) => Route::Channel {
+                server: server.clone(),
+                channel: channel.to_owned(),
+            },
             None => Route::Conversation(channel.to_owned()),
         },
     }
@@ -92,7 +103,9 @@ pub fn jump_to(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut 
         return;
     }
     // `around`: the history around the message replaces what we hold
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     let (ch, id) = (channel.to_owned(), message.to_owned());
     let state = state.clone();
     cx.spawn(async move |cx| {
@@ -137,13 +150,18 @@ pub fn jump_to(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut 
 fn split(page: v0::BulkMessageResponse) -> (Vec<v0::Message>, Vec<v0::User>, Vec<v0::Member>) {
     match page {
         v0::BulkMessageResponse::JustMessages(m) => (m, vec![], vec![]),
-        v0::BulkMessageResponse::MessagesAndUsers { messages, users, members } => (messages, users, members.unwrap_or_default()),
+        v0::BulkMessageResponse::MessagesAndUsers {
+            messages,
+            users,
+            members,
+        } => (messages, users, members.unwrap_or_default()),
     }
 }
 
 /// Whether the held history of `channel` stops before the present.
 pub fn is_detached(channel: &str, cx: &App) -> bool {
-    cx.try_global::<Jumps>().is_some_and(|j| j.detached.contains(channel))
+    cx.try_global::<Jumps>()
+        .is_some_and(|j| j.detached.contains(channel))
 }
 
 /// `AppState::load_messages`: true when this load is the jump's own
@@ -169,8 +187,19 @@ pub fn load_newer(state: &Entity<AppState>, channel: &str, cx: &mut App) {
     if !is_detached(channel, cx) || jumps(cx).newer.contains(channel) {
         return;
     }
-    let Some(after) = state.read(cx).store.messages.get(channel).and_then(|l| l.newest()).map(str::to_owned) else { return };
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(after) = state
+        .read(cx)
+        .store
+        .messages
+        .get(channel)
+        .and_then(|l| l.newest())
+        .map(str::to_owned)
+    else {
+        return;
+    };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     jumps(cx).newer.insert(channel.to_owned());
     let ch = channel.to_owned();
     let state = state.clone();
@@ -221,31 +250,47 @@ pub fn to_present(state: &Entity<AppState>, channel: &str, cx: &mut App) -> bool
 /// The chat's rows changed: a waiting jump to one of them scrolls there
 /// (with a few rows of context above it) and flashes the row.
 pub fn after_rebuild(channel: &str, keys: &[String], list: &ListState, cx: &mut App) {
-    let Some((ch, id)) = cx.try_global::<Jumps>().filter(|j| j.ready).and_then(|j| j.pending.clone()) else { return };
+    let Some((ch, id)) = cx
+        .try_global::<Jumps>()
+        .filter(|j| j.ready)
+        .and_then(|j| j.pending.clone())
+    else {
+        return;
+    };
     if ch != channel {
         return;
     }
     // an id that is no longer there lands on the first message after it
     let target = keys.iter().position(|k| *k == id).or_else(|| {
-        keys.iter()
-            .position(|k| !k.starts_with("start") && !k.starts_with("day:") && !k.starts_with("pending:") && k.as_str() > id.as_str())
+        keys.iter().position(|k| {
+            !k.starts_with("start")
+                && !k.starts_with("day:")
+                && !k.starts_with("pending:")
+                && k.as_str() > id.as_str()
+        })
     });
     let Some(ix) = target else { return };
     jumps(cx).pending = None;
     list.set_follow_mode(gpui::FollowMode::Normal);
-    list.scroll_to(ListOffset { item_ix: ix.saturating_sub(2), offset_in_item: px(0.) });
+    list.scroll_to(ListOffset {
+        item_ix: ix.saturating_sub(2),
+        offset_in_item: px(0.),
+    });
     crate::ui::kit::presence::flash(&keys[ix]);
 }
 
 /// Dev command `jump <channel> old`: to the 10th message of the channel
 /// from its start, which the open history does not hold (the `nearby` path).
 pub fn dev_jump_old(state: &Entity<AppState>, channel: &str, cx: &mut App) {
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     let ch = channel.to_owned();
     let state = state.clone();
     cx.spawn(async move |cx| {
         let opts: v0::OptionsQueryMessages =
-            serde_json::from_value(serde_json::json!({ "limit": 10, "sort": "Oldest" })).expect("options");
+            serde_json::from_value(serde_json::json!({ "limit": 10, "sort": "Oldest" }))
+                .expect("options");
         let c2 = ch.clone();
         let result = crate::runtime::run(async move { api.messages(&c2, &opts).await }).await;
         let _ = cx.update(|cx| {

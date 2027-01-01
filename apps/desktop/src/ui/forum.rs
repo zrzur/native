@@ -13,14 +13,14 @@
 //! goes below it with `cx.new(|cx| ForumView::new(state, channel, window, cx))`.
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, ExternalPaths, Focusable, FontWeight, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, PathPromptOptions, Render, ScrollHandle, SharedString,
-    StatefulInteractiveElement, Styled, StyledImage, Subscription, Task, WeakEntity, Window, div, img,
-    prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, Context, Entity, ExternalPaths, Focusable, FontWeight,
+    InteractiveElement, IntoElement, MouseButton, ParentElement, PathPromptOptions, Render,
+    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, StyledImage, Subscription,
+    Task, WeakEntity, Window, div, img, prelude::FluentBuilder, px,
 };
 use gpui_component::{
-    h_flex,
-    Sizable, input::{Input, InputEvent, InputState},
+    Sizable, h_flex,
+    input::{Input, InputEvent, InputState},
     v_flex,
 };
 use serde_json::json;
@@ -28,10 +28,10 @@ use zrzur_core::models as v0;
 use zrzur_i18n::{t, t_ctx};
 
 use crate::state::{AppState, Route};
+use crate::ui::composer_files::{self, ComposerFile};
 use crate::ui::modals::frame::{self, Action, ActionVariant, Frame};
 use crate::ui::panels::threads::{Access, fetch_threads, message_count, start_access};
 use crate::ui::panels::{self, icon, row, z};
-use crate::ui::composer_files::{self, ComposerFile};
 use crate::ui::{colors, tf};
 
 // ------------------------------------------------------------------- rules
@@ -140,19 +140,31 @@ fn in_order(mut list: Vec<Post>, filter: &Filter) -> Vec<Post> {
     if let Some(floor) = &filter.floor {
         list.retain(|post| post.pinned || post.place(filter.sort) >= floor.as_str());
     }
-    list.sort_by(|a, b| b.pinned.cmp(&a.pinned).then_with(|| b.place(filter.sort).cmp(a.place(filter.sort))));
+    list.sort_by(|a, b| {
+        b.pinned
+            .cmp(&a.pinned)
+            .then_with(|| b.place(filter.sort).cmp(a.place(filter.sort)))
+    });
     list
 }
 
 /// How many posts of a forum are pinned
 pub fn pinned_in(s: &AppState, forum: &str) -> usize {
-    forum_posts(s, forum, &Filter::default()).iter().take_while(|post| post.pinned).count()
+    forum_posts(s, forum, &Filter::default())
+        .iter()
+        .take_while(|post| post.pinned)
+        .count()
 }
 
 /// Whether a post has something new for the reader (`postUnread`).
 /// `seen`: the forum's own read mark when the page opened.
 pub fn post_unread(s: &AppState, post: &Post, seen: Option<&str>) -> bool {
-    s.store.post_unread(&post.id, post.last.as_deref().unwrap_or(&post.id), post.thread.archived, seen)
+    s.store.post_unread(
+        &post.id,
+        post.last.as_deref().unwrap_or(&post.id),
+        post.thread.archived,
+        seen,
+    )
 }
 
 /// A tag's emoji, a character or one of a server's own.
@@ -164,13 +176,28 @@ fn tag_emoji(s: &AppState, e: &Option<String>) -> Option<AnyElement> {
 /// Who started the post `channel` is, and the tags it carries; `None` for
 /// anything else than a post of a forum.
 fn post_of<'a>(s: &'a AppState, channel: &str) -> Option<(&'a str, Vec<&'a v0::ForumTag>)> {
-    let Some(v0::Channel::TextChannel { thread: Some(thread), parent: Some(parent), .. }) = s.store.channels.get(channel) else {
+    let Some(v0::Channel::TextChannel {
+        thread: Some(thread),
+        parent: Some(parent),
+        ..
+    }) = s.store.channels.get(channel)
+    else {
         return None;
     };
-    let Some(v0::Channel::TextChannel { forum: Some(forum), .. }) = s.store.channels.get(parent) else {
+    let Some(v0::Channel::TextChannel {
+        forum: Some(forum), ..
+    }) = s.store.channels.get(parent)
+    else {
         return None;
     };
-    Some((&thread.owner, thread.tags.iter().filter_map(|id| forum.tags.iter().find(|t| &t.id == id)).collect()))
+    Some((
+        &thread.owner,
+        thread
+            .tags
+            .iter()
+            .filter_map(|id| forum.tags.iter().find(|t| &t.id == id))
+            .collect(),
+    ))
 }
 
 /// Whether `user` started the post `channel` is.
@@ -293,7 +320,9 @@ struct Page {
 
 /// What can be read of a list; a kind this build does not know is left out.
 fn read<T: serde::de::DeserializeOwned>(list: Vec<serde_json::Value>) -> Vec<T> {
-    list.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect()
+    list.into_iter()
+        .filter_map(|v| serde_json::from_value(v).ok())
+        .collect()
 }
 
 /// `ForumChannel.tsx`: the forum's page under its header.
@@ -324,7 +353,8 @@ impl ForumView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t("Search posts").into_owned()));
+        let search =
+            cx.new(|cx| InputState::new(window, cx).placeholder(t("Search posts").into_owned()));
         let subs = vec![
             cx.observe(&state, |this: &mut Self, _, cx| {
                 this.take_seen(cx);
@@ -441,44 +471,57 @@ impl ForumView {
         let Some(api) = panels::api(&self.state, cx) else {
             return;
         };
-        let (st, channel, archived) = (self.state.clone(), self.channel.clone(), self.filter.archived);
-        let task = cx.spawn(async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            if wait > 0 {
-                cx.background_executor().timer(std::time::Duration::from_millis(wait)).await;
-            }
-            let Ok(query) = this.update(cx, |this, _| this.query(ask)) else { return };
-            let of = channel.clone();
-            let answer = panels::call(async move { api.forum_posts_as::<Page>(&of, &query).await }).await;
-            match answer {
-                Ok(page) => {
-                    PAGES.store(true, std::sync::atomic::Ordering::Relaxed);
-                    let _ = this.update(cx, |this, cx| this.take(ask, page, cx));
+        let (st, channel, archived) = (
+            self.state.clone(),
+            self.channel.clone(),
+            self.filter.archived,
+        );
+        let task = cx.spawn(
+            async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+                if wait > 0 {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(wait))
+                        .await;
                 }
-                // a server before 27.1: the last hundred, without first messages
-                Err(e) if e.status == Some(404) && ask == Ask::First => {
-                    PAGES.store(false, std::sync::atomic::Ordering::Relaxed);
-                    let task = cx.update(|cx| fetch_threads(&st, &channel, archived, Some(100), cx));
-                    let ok = match task {
-                        Some(task) => task.await.is_ok(),
-                        None => false,
-                    };
-                    let _ = this.update(cx, |this, cx| {
-                        this.load = if ok { Load::Ready } else { Load::Failed };
-                        cx.notify();
-                    });
+                let Ok(query) = this.update(cx, |this, _| this.query(ask)) else {
+                    return;
+                };
+                let of = channel.clone();
+                let answer =
+                    panels::call(async move { api.forum_posts_as::<Page>(&of, &query).await })
+                        .await;
+                match answer {
+                    Ok(page) => {
+                        PAGES.store(true, std::sync::atomic::Ordering::Relaxed);
+                        let _ = this.update(cx, |this, cx| this.take(ask, page, cx));
+                    }
+                    // a server before 27.1: the last hundred, without first messages
+                    Err(e) if e.status == Some(404) && ask == Ask::First => {
+                        PAGES.store(false, std::sync::atomic::Ordering::Relaxed);
+                        let task =
+                            cx.update(|cx| fetch_threads(&st, &channel, archived, Some(100), cx));
+                        let ok = match task {
+                            Some(task) => task.await.is_ok(),
+                            None => false,
+                        };
+                        let _ = this.update(cx, |this, cx| {
+                            this.load = if ok { Load::Ready } else { Load::Failed };
+                            cx.notify();
+                        });
+                    }
+                    Err(_) => {
+                        let _ = this.update(cx, |this, cx| {
+                            match ask {
+                                Ask::First => this.load = Load::Failed,
+                                Ask::Older => this.older = false,
+                                Ask::New => {}
+                            }
+                            cx.notify();
+                        });
+                    }
                 }
-                Err(_) => {
-                    let _ = this.update(cx, |this, cx| {
-                        match ask {
-                            Ask::First => this.load = Load::Failed,
-                            Ask::Older => this.older = false,
-                            Ask::New => {}
-                        }
-                        cx.notify();
-                    });
-                }
-            }
-        });
+            },
+        );
         if ask == Ask::New {
             self._new = Some(task);
         } else {
@@ -489,7 +532,8 @@ impl ForumView {
 
     fn take(&mut self, ask: Ask, page: Page, cx: &mut Context<Self>) {
         let posts: Vec<v0::Channel> = read(page.posts);
-        self.asked.extend(posts.iter().map(|post| post.id().to_owned()));
+        self.asked
+            .extend(posts.iter().map(|post| post.id().to_owned()));
         for message in read::<v0::Message>(page.first_messages) {
             self.first.insert(message.channel.clone(), message);
         }
@@ -517,7 +561,12 @@ impl ForumView {
     }
 
     /// Never inside an update of the view: the menu reads it as it is built.
-    fn sort_menu(weak: WeakEntity<Self>, at: gpui::Point<gpui::Pixels>, window: &mut Window, cx: &mut App) {
+    fn sort_menu(
+        weak: WeakEntity<Self>,
+        at: gpui::Point<gpui::Pixels>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
         use crate::ui::menus::{Entry, Item, Menu, open_at};
         let build: crate::ui::menus::Build = std::rc::Rc::new(move |_, cx: &mut App| {
             let Some(now) = weak.upgrade().map(|v| v.read(cx).filter.clone()) else {
@@ -538,8 +587,16 @@ impl ForumView {
                     .into()
             };
             Menu::new(vec![
-                choose("forum-sort-activity", t("Recent activity").into_owned(), Sort::Activity),
-                choose("forum-sort-created", t("Date posted").into_owned(), Sort::Created),
+                choose(
+                    "forum-sort-activity",
+                    t("Recent activity").into_owned(),
+                    Sort::Activity,
+                ),
+                choose(
+                    "forum-sort-created",
+                    t("Date posted").into_owned(),
+                    Sort::Created,
+                ),
             ])
         });
         open_at(at, None, build, window, cx);
@@ -555,12 +612,17 @@ impl Render for ForumView {
             _ => vec![],
         };
         // a tag deleted meanwhile filters nothing any more
-        self.filter.tags.retain(|id| tags.iter().any(|tag| &tag.id == id));
+        self.filter
+            .tags
+            .retain(|id| tags.iter().any(|tag| &tag.id == id));
         let posts = forum_posts(s, &self.channel, &self.filter);
         // posts that came in while the page is open: their first messages
         if pages_known() && matches!(self.load, Load::Ready) {
-            let new: Vec<String> =
-                posts.iter().map(|post| post.id.clone()).filter(|id| !self.asked.contains(id)).collect();
+            let new: Vec<String> = posts
+                .iter()
+                .map(|post| post.id.clone())
+                .filter(|id| !self.asked.contains(id))
+                .collect();
             if !new.is_empty() {
                 self.asked.extend(new);
                 self.ask(Ask::New, 900, cx);
@@ -650,7 +712,8 @@ impl Render for ForumView {
         }
         {
             use crate::ui::kit::search_grow;
-            let active = !self.filter.title.is_empty() || self.search.read(cx).focus_handle(cx).is_focused(window);
+            let active = !self.filter.title.is_empty()
+                || self.search.read(cx).focus_handle(cx).is_focused(window);
             let grow_t = search_grow::progress("forum-search-t", active, window, cx);
             let grow_w = search_grow::width("forum-search-w", active, window, cx);
             let w = weak.clone();
@@ -660,12 +723,17 @@ impl Render for ForumView {
             };
             toolbar = toolbar
                 .child(
-                    search_grow::field("forum-search", grow_t).w(px(grow_w)).h(px(36.)).child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(Input::new(&self.search).appearance(false).small().cleanable(true)),
-                    ),
+                    search_grow::field("forum-search", grow_t)
+                        .w(px(grow_w))
+                        .h(px(36.))
+                        .child(
+                            div().flex_1().min_w_0().child(
+                                Input::new(&self.search)
+                                    .appearance(false)
+                                    .small()
+                                    .cleanable(true),
+                            ),
+                        ),
                 )
                 .child(panels::button(
                     "forum-sort",
@@ -769,11 +837,21 @@ impl Render for ForumView {
                     .map(|post| {
                         let first = self.first.get(&post.id).map(|first| {
                             // an open post knows its newer reactions and edits
-                            s.store.messages.get(&post.id).and_then(|list| list.by_id.get(&first.id)).unwrap_or(first)
+                            s.store
+                                .messages
+                                .get(&post.id)
+                                .and_then(|list| list.by_id.get(&first.id))
+                                .unwrap_or(first)
                         });
                         let card = Card {
-                            new: seen.as_ref().is_some_and(|m| post_unread(s, post, m.as_deref())),
-                            mentions: if seen.is_some() { s.store.mention_count(&post.id) } else { 0 },
+                            new: seen
+                                .as_ref()
+                                .is_some_and(|m| post_unread(s, post, m.as_deref())),
+                            mentions: if seen.is_some() {
+                                s.store.mention_count(&post.id)
+                            } else {
+                                0
+                            },
                             first,
                         };
                         post_card(&self.state, s, &p, post, &tags, card)
@@ -786,13 +864,19 @@ impl Render for ForumView {
                         panels::Variant::Text,
                         panels::Size::Md,
                         self.older,
-                        if self.older { t("Loading…") } else { t("Load more") }.into_owned(),
+                        if self.older {
+                            t("Loading…")
+                        } else {
+                            t("Load more")
+                        }
+                        .into_owned(),
                         move |_, _, cx| {
                             w.update(cx, |this, cx| this.ask(Ask::Older, 0, cx)).ok();
                         },
                     ))
                 });
-                page.child(v_flex().gap(px(8.)).children(rows)).children(more)
+                page.child(v_flex().gap(px(8.)).children(rows))
+                    .children(more)
             }
         }
     }
@@ -806,47 +890,86 @@ struct Card<'a> {
 }
 
 /// Who started a post and its first words.
-fn first_line(s: &AppState, p: &crate::theme::Palette, post: &Post, first: Option<&v0::Message>) -> AnyElement {
+fn first_line(
+    s: &AppState,
+    p: &crate::theme::Palette,
+    post: &Post,
+    first: Option<&v0::Message>,
+) -> AnyElement {
     let server = Some(post.server.as_str());
     let author = first.map_or(&post.thread.owner, |m| &m.author);
-    let blocked =
-        s.store.users.get(author).is_some_and(|u| u.relationship == v0::RelationshipStatus::Blocked);
-    let line = row().items_center().gap(px(6.)).max_w_full().min_w_0().text_size(px(14.)).text_color(z::fg_secondary());
+    let blocked = s
+        .store
+        .users
+        .get(author)
+        .is_some_and(|u| u.relationship == v0::RelationshipStatus::Blocked);
+    let line = row()
+        .items_center()
+        .gap(px(6.))
+        .max_w_full()
+        .min_w_0()
+        .text_size(px(14.))
+        .text_color(z::fg_secondary());
     if blocked {
-        return line.child(t("Blocked user").into_owned()).into_any_element();
+        return line
+            .child(t("Blocked user").into_owned())
+            .into_any_element();
     }
     let (name, picture) = match first {
         Some(m) => (
             crate::ui::people::message_name(&s.store, m, server),
             crate::ui::avatar::message_avatar(s, m, server),
         ),
-        None => (crate::ui::people::name(s, author, server), crate::ui::avatar::user_avatar(s, author, server)),
+        None => (
+            crate::ui::people::name(s, author, server),
+            crate::ui::avatar::user_avatar(s, author, server),
+        ),
     };
     let words = first.and_then(|m| {
         let text = m.content.as_deref().unwrap_or_default();
         if !text.trim().is_empty() {
             let key = format!("forum-first-{}", post.id);
-            let ctx = crate::ui::markdown::Ctx { store: &s.store, server, p, key: &key };
+            let ctx = crate::ui::markdown::Ctx {
+                store: &s.store,
+                server,
+                p,
+                key: &key,
+            };
             return Some(crate::ui::markdown::simple_line(&ctx, text, 160, "…"));
         }
         let files = m.attachments.as_ref().map_or(0, Vec::len);
         (files > 0).then(|| {
-            let words = if files > 1 { t("Sent multiple attachments") } else { t("Sent an attachment") };
+            let words = if files > 1 {
+                t("Sent multiple attachments")
+            } else {
+                t("Sent an attachment")
+            };
             div().italic().child(words.into_owned()).into_any_element()
         })
     });
     line.child(crate::ui::avatar::avatar(picture, 18., p, None))
-        .child(
-            div()
-                .flex_none()
-                .max_w(px(200.))
-                .truncate()
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(panels::role_colour(s, &post.server, author).unwrap_or_else(z::fg_primary))
-                .child(name),
-        )
+        .child(div().flex_none().max_w(px(200.)).child(
+            crate::ui::profile::name_style::name_in_look(
+                name,
+                first.map_or_else(
+                    || crate::ui::profile::name_style::member_look(s, server, author),
+                    |m| crate::ui::profile::name_style::author_look(s, server, m),
+                ),
+                14.,
+                20.,
+                FontWeight::MEDIUM,
+                panels::role_colour(s, &post.server, author).unwrap_or_else(z::fg_primary),
+            ),
+        ))
         .when_some(words, |d, words| {
-            d.child(div().min_w_0().h(px(20.)).line_height(px(20.)).overflow_hidden().child(words))
+            d.child(
+                div()
+                    .min_w_0()
+                    .h(px(20.))
+                    .line_height(px(20.))
+                    .overflow_hidden()
+                    .child(words),
+            )
         })
         .into_any_element()
 }
@@ -854,15 +977,20 @@ fn first_line(s: &AppState, p: &crate::theme::Palette, post: &Post, first: Optio
 /// The first picture of a post's first message (never one that is covered).
 fn picture(s: &AppState, first: Option<&v0::Message>) -> Option<String> {
     let first = first?;
-    if s.store.users.get(&first.author).is_some_and(|u| u.relationship == v0::RelationshipStatus::Blocked) {
+    if s.store
+        .users
+        .get(&first.author)
+        .is_some_and(|u| u.relationship == v0::RelationshipStatus::Blocked)
+    {
         return None;
     }
-    let file = first
-        .attachments
-        .as_ref()?
-        .iter()
-        .find(|f| matches!(f.metadata, v0::Metadata::Image { .. }) && !f.filename.starts_with("SPOILER_"))?;
-    Some(crate::ui::avatar::at_display_size(&crate::ui::avatar::file_url(s, file)?, 72.))
+    let file = first.attachments.as_ref()?.iter().find(|f| {
+        matches!(f.metadata, v0::Metadata::Image { .. }) && !f.filename.starts_with("SPOILER_")
+    })?;
+    Some(crate::ui::avatar::at_display_size(
+        &crate::ui::avatar::file_url(s, file)?,
+        72.,
+    ))
 }
 
 fn post_card(
@@ -898,7 +1026,12 @@ fn post_card(
     // the reaction most people chose
     let reaction = card
         .first
-        .and_then(|m| m.reactions.iter().filter(|(_, by)| !by.is_empty()).max_by_key(|(_, by)| by.len()))
+        .and_then(|m| {
+            m.reactions
+                .iter()
+                .filter(|(_, by)| !by.is_empty())
+                .max_by_key(|(_, by)| by.len())
+        })
         .map(|(emoji, by)| {
             row()
                 .items_center()
@@ -919,7 +1052,9 @@ fn post_card(
                 .max_w_full()
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_size(px(16.))
-                .when(post.pinned, |d| d.child(icon("push-pin", 14., z::fg_secondary())))
+                .when(post.pinned, |d| {
+                    d.child(icon("push-pin", 14., z::fg_secondary()))
+                })
                 .when(post.thread.locked, |d| {
                     d.child(icon("lock-simple", 14., z::fg_primary()))
                 })
@@ -1013,19 +1148,36 @@ mod list_tests {
     }
 
     fn ids(filter: &Filter) -> String {
-        let list = vec![post("A", "9", false), post("B", "3", false), post("C", "5", false), post("D", "1", true)];
+        let list = vec![
+            post("A", "9", false),
+            post("B", "3", false),
+            post("C", "5", false),
+            post("D", "1", true),
+        ];
         in_order(list, filter).into_iter().map(|p| p.id).collect()
     }
 
     #[test]
     fn pinned_first_then_the_order_asked_for() {
         assert_eq!(ids(&Filter::default()), "DACB");
-        assert_eq!(ids(&Filter { sort: Sort::Created, ..Default::default() }), "DCBA");
+        assert_eq!(
+            ids(&Filter {
+                sort: Sort::Created,
+                ..Default::default()
+            }),
+            "DCBA"
+        );
     }
 
     #[test]
     fn what_lies_behind_the_loaded_pages_waits() {
-        assert_eq!(ids(&Filter { floor: Some("5".into()), ..Default::default() }), "DAC");
+        assert_eq!(
+            ids(&Filter {
+                floor: Some("5".into()),
+                ..Default::default()
+            }),
+            "DAC"
+        );
     }
 }
 
@@ -1087,7 +1239,8 @@ impl CreateThread {
         cx: &mut Context<Self>,
     ) -> Self {
         let name = cx.new(|cx| InputState::new(window, cx).default_value(name.unwrap_or_default()));
-        let content = cx.new(|cx| InputState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()));
+        let content = cx
+            .new(|cx| InputState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()));
         let subs = vec![
             cx.subscribe_in(
                 &name,
@@ -1172,7 +1325,9 @@ impl CreateThread {
         });
         cx.spawn_in(window, async move |this: WeakEntity<Self>, cx| {
             if let Ok(Ok(Some(paths))) = rx.await {
-                let _ = this.update(cx, |this, cx| this.add_files(composer_files::from_paths(&paths), cx));
+                let _ = this.update(cx, |this, cx| {
+                    this.add_files(composer_files::from_paths(&paths), cx)
+                });
             }
         })
         .detach();
@@ -1208,7 +1363,12 @@ impl CreateThread {
         let into = parent.clone();
         let handle = window.window_handle();
         let files: Vec<_> = self.files.iter().map(|f| f.file.clone()).collect();
-        let base = self.state.read(cx).config.as_ref().and_then(|c| c.files_url());
+        let base = self
+            .state
+            .read(cx)
+            .config
+            .as_ref()
+            .and_then(|c| c.files_url());
         cx.spawn(
             async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
                 if !files.is_empty() {
@@ -1225,7 +1385,10 @@ impl CreateThread {
                     }
                 }
                 let result =
-                    panels::call(async move { api.create_thread_as::<v0::Channel>(&into, &body).await }).await;
+                    panels::call(
+                        async move { api.create_thread_as::<v0::Channel>(&into, &body).await },
+                    )
+                    .await;
                 let _ = this.update(cx, |this, cx| {
                     this.busy = false;
                     match result {
@@ -1255,7 +1418,9 @@ impl CreateThread {
                                     crate::ui::panels::threads::show_thread(&st, &id, window, cx);
                                     // nobody else sees it yet: whom to add
                                     if private {
-                                        crate::ui::modals::thread_follow::open_thread_people(window, cx, &st, &id);
+                                        crate::ui::modals::thread_follow::open_thread_people(
+                                            window, cx, &st, &id,
+                                        );
                                     }
                                 }
                             });
@@ -1298,10 +1463,15 @@ impl Render for CreateThread {
         let mut fields = v_flex()
             .id("create-thread-fields")
             .on_drop(move |paths: &ExternalPaths, _, cx| {
-                let _ = dropped.update(cx, |this, cx| this.add_files(composer_files::from_paths(paths.paths()), cx));
+                let _ = dropped.update(cx, |this, cx| {
+                    this.add_files(composer_files::from_paths(paths.paths()), cx)
+                });
             })
             .capture_action(move |_: &gpui_component::input::Paste, _, cx| {
-                let files = cx.read_from_clipboard().map(|item| composer_files::from_clipboard(&item)).unwrap_or_default();
+                let files = cx
+                    .read_from_clipboard()
+                    .map(|item| composer_files::from_clipboard(&item))
+                    .unwrap_or_default();
                 let took = !files.is_empty()
                     && pasted
                         .update(cx, |this, cx| {
@@ -1314,20 +1484,21 @@ impl Render for CreateThread {
                     cx.stop_propagation();
                 }
             })
-            .gap(px(16.)).child(
-            crate::ui::modals::kit::field("thread-name", &self.name)
-                .label(
-                    if is_forum {
-                        t("Title")
-                    } else {
-                        t("Thread name")
-                    }
-                    .into_owned(),
-                )
-                .card()
-                .counter(100)
-                .render(window, cx),
-        );
+            .gap(px(16.))
+            .child(
+                crate::ui::modals::kit::field("thread-name", &self.name)
+                    .label(
+                        if is_forum {
+                            t("Title")
+                        } else {
+                            t("Thread name")
+                        }
+                        .into_owned(),
+                    )
+                    .card()
+                    .counter(100)
+                    .render(window, cx),
+            );
         if self.message.is_none() {
             fields = fields.child(
                 crate::ui::modals::kit::field("thread-content", &self.content)
@@ -1354,9 +1525,11 @@ impl Render for CreateThread {
             fields = fields.child(
                 v_flex()
                     .gap(px(8.))
-                    .child(
-                        crate::ui::modals::event_parts::label(&colors(cx), legend.into_owned(), false),
-                    )
+                    .child(crate::ui::modals::event_parts::label(
+                        &colors(cx),
+                        legend.into_owned(),
+                        false,
+                    ))
                     // a forum may have many tags: they scroll by themselves
                     .child(crate::ui::modals::event_parts::own_list(
                         "thread-tags",
@@ -1414,24 +1587,29 @@ impl Render for CreateThread {
                 fields = fields.child(composer_files::carousel(tiles, &p));
             }
             let w = weak.clone();
-            fields = fields.child(row().child(panels::button(
-                "post-add-file",
-                panels::Variant::Tonal,
-                panels::Size::Sm,
-                self.busy || self.files.len() >= self.state.read(cx).attachment_limits().1,
-                row()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(icon("plus", 14., z::fg_primary()))
-                    .child(t("Upload file").into_owned()),
-                move |_, window, cx| {
-                    let _ = w.update(cx, |this, cx| this.pick_files(window, cx));
-                },
-            )));
+            fields = fields.child(
+                row().child(panels::button(
+                    "post-add-file",
+                    panels::Variant::Tonal,
+                    panels::Size::Sm,
+                    self.busy || self.files.len() >= self.state.read(cx).attachment_limits().1,
+                    row()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(icon("plus", 14., z::fg_primary()))
+                        .child(t("Upload file").into_owned()),
+                    move |_, window, cx| {
+                        let _ = w.update(cx, |this, cx| this.pick_files(window, cx));
+                    },
+                )),
+            );
         }
         if crate::ui::modals::thread_follow::known(self.state.read(cx)) {
             use zrzur_core::thread_extra::{self, DEFAULT_QUIET, QUIET};
-            let now = self.quiet.or(thread_extra::of(&self.channel).default_quiet).unwrap_or(DEFAULT_QUIET);
+            let now = self
+                .quiet
+                .or(thread_extra::of(&self.channel).default_quiet)
+                .unwrap_or(DEFAULT_QUIET);
             let w = weak.clone();
             fields = fields.child(crate::ui::modals::frame::select_field(
                 &colors(cx),
@@ -1443,14 +1621,16 @@ impl Render for CreateThread {
                     for minutes in QUIET {
                         let w = w.clone();
                         menu = menu.item(
-                            crate::ui::kit::select::SelectItem::new(crate::ui::modals::thread_follow::quiet_label(minutes))
-                                .checked(minutes == now)
-                                .on_click(move |_, _, cx| {
-                                    let _ = w.update(cx, |this, cx| {
-                                        this.quiet = Some(minutes);
-                                        cx.notify();
-                                    });
-                                }),
+                            crate::ui::kit::select::SelectItem::new(
+                                crate::ui::modals::thread_follow::quiet_label(minutes),
+                            )
+                            .checked(minutes == now)
+                            .on_click(move |_, _, cx| {
+                                let _ = w.update(cx, |this, cx| {
+                                    this.quiet = Some(minutes);
+                                    cx.notify();
+                                });
+                            }),
                         );
                     }
                     menu
@@ -1528,16 +1708,22 @@ async fn upload(
 ) -> Result<Vec<String>, String> {
     use crate::state::FileSource;
     let too_large = || t("The file could not be uploaded. It may be too large.").into_owned();
-    let Some(base) = base else { return Err(too_large()) };
+    let Some(base) = base else {
+        return Err(too_large());
+    };
     let mut ids = vec![];
     for file in files {
         let (api, base) = (api.clone(), base.clone());
         let done = crate::runtime::run(async move {
             let bytes = match &file.source {
-                FileSource::Path(path) => std::sync::Arc::new(tokio::fs::read(path).await.map_err(|_| None)?),
+                FileSource::Path(path) => {
+                    std::sync::Arc::new(tokio::fs::read(path).await.map_err(|_| None)?)
+                }
                 FileSource::Bytes(bytes) => bytes.clone(),
             };
-            api.upload(&base, "attachments", &file.name, &bytes, &file.content_type).await.map_err(Some)
+            api.upload(&base, "attachments", &file.name, &bytes, &file.content_type)
+                .await
+                .map_err(Some)
         })
         .await;
         match done {
@@ -1557,7 +1743,10 @@ pub fn open_rename(state: &Entity<AppState>, thread: &str, window: &mut Window, 
         return;
     };
     let post = parent.as_ref().is_some_and(|p| {
-        matches!(s.store.channels.get(p), Some(v0::Channel::TextChannel { forum: Some(_), .. }))
+        matches!(
+            s.store.channels.get(p),
+            Some(v0::Channel::TextChannel { forum: Some(_), .. })
+        )
     });
     let (name, state, thread) = (name.clone(), state.clone(), thread.to_owned());
     let view = cx.new(|cx| Rename::new(state, thread, name, post, window, cx));
@@ -1587,12 +1776,25 @@ impl Rename {
     ) -> Self {
         let name = cx.new(|cx| InputState::new(window, cx).default_value(was.clone()));
         name.update(cx, |i, cx| i.focus(window, cx));
-        let subs = vec![cx.subscribe_in(&name, window, |this: &mut Self, _, ev: &InputEvent, window, cx| match ev {
-            InputEvent::Change => cx.notify(),
-            InputEvent::PressEnter { .. } => this.save(window, cx),
-            _ => {}
-        })];
-        Self { state, thread, was, post, name, busy: false, error: None, _subs: subs }
+        let subs = vec![cx.subscribe_in(
+            &name,
+            window,
+            |this: &mut Self, _, ev: &InputEvent, window, cx| match ev {
+                InputEvent::Change => cx.notify(),
+                InputEvent::PressEnter { .. } => this.save(window, cx),
+                _ => {}
+            },
+        )];
+        Self {
+            state,
+            thread,
+            was,
+            post,
+            name,
+            busy: false,
+            error: None,
+            _subs: subs,
+        }
     }
 
     fn new_name(&self, cx: &App) -> Option<String> {
@@ -1601,27 +1803,41 @@ impl Rename {
     }
 
     fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (Some(name), false) = (self.new_name(cx), self.busy) else { return };
-        let Some(api) = panels::api(&self.state, cx) else { return };
+        let (Some(name), false) = (self.new_name(cx), self.busy) else {
+            return;
+        };
+        let Some(api) = panels::api(&self.state, cx) else {
+            return;
+        };
         self.busy = true;
         self.error = None;
         cx.notify();
-        let (st, thread, handle) = (self.state.clone(), self.thread.clone(), window.window_handle());
-        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            let body = json!({ "name": name });
-            let result = panels::call(async move { api.edit_thread_as::<v0::Channel>(&thread, &body).await }).await;
-            let _ = this.update(cx, |this, cx| {
-                this.busy = false;
-                match result {
-                    Ok(channel) => {
-                        st.update(cx, |s, cx| s.upsert_channel(channel, cx));
-                        let _ = handle.update(cx, |_, window, cx| frame::close(window, cx));
+        let (st, thread, handle) = (
+            self.state.clone(),
+            self.thread.clone(),
+            window.window_handle(),
+        );
+        cx.spawn(
+            async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+                let body = json!({ "name": name });
+                let result =
+                    panels::call(
+                        async move { api.edit_thread_as::<v0::Channel>(&thread, &body).await },
+                    )
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    this.busy = false;
+                    match result {
+                        Ok(channel) => {
+                            st.update(cx, |s, cx| s.upsert_channel(channel, cx));
+                            let _ = handle.update(cx, |_, window, cx| frame::close(window, cx));
+                        }
+                        Err(e) => this.error = Some(e.text),
                     }
-                    Err(e) => this.error = Some(e.text),
-                }
-                cx.notify();
-            });
-        })
+                    cx.notify();
+                });
+            },
+        )
         .detach();
     }
 }
@@ -1630,7 +1846,14 @@ impl Render for Rename {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let w = cx.weak_entity();
         Frame::new("rename-thread")
-            .title(if self.post { t("Rename post") } else { t("Rename thread") }.into_owned())
+            .title(
+                if self.post {
+                    t("Rename post")
+                } else {
+                    t("Rename thread")
+                }
+                .into_owned(),
+            )
             .disabled(self.busy)
             .error(self.error.clone())
             .action(Action::cancel())
@@ -1645,7 +1868,14 @@ impl Render for Rename {
             )
             .child(
                 crate::ui::modals::kit::field("rename-thread-name", &self.name)
-                    .label(if self.post { t("Title") } else { t("Thread name") }.into_owned())
+                    .label(
+                        if self.post {
+                            t("Title")
+                        } else {
+                            t("Thread name")
+                        }
+                        .into_owned(),
+                    )
                     .card()
                     .counter(100)
                     .render(window, cx),

@@ -79,7 +79,13 @@ pub fn ringed(badge: gpui::Div, ring: f32, surface: Hsla) -> gpui::Div {
 
 /// A count pill (mentions, requests): `h` px high, at least `h` wide,
 /// `pad` px at the sides, white `size` px bold text on `fill`.
-pub fn count_pill(text: impl Into<SharedString>, fill: Hsla, h: f32, pad: f32, size: f32) -> gpui::Div {
+pub fn count_pill(
+    text: impl Into<SharedString>,
+    fill: Hsla,
+    h: f32,
+    pad: f32,
+    size: f32,
+) -> gpui::Div {
     div()
         .flex_none()
         .min_w(px(h))
@@ -110,7 +116,13 @@ impl Unreads {
     /// (lane pagesx) With an id the count rolls when it changes (`<RollingCount>`
     /// inside `UnreadCounter`, under 100 only); the id names the counter
     /// (one per server or channel).
-    pub fn with_id(id: Option<&str>, count: u32, unread: bool, size: f32, cx: &App) -> Option<gpui::Div> {
+    pub fn with_id(
+        id: Option<&str>,
+        count: u32,
+        unread: bool,
+        size: f32,
+        cx: &App,
+    ) -> Option<gpui::Div> {
         let t = tokens(cx);
         let dot = div()
             .flex_none()

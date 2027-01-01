@@ -68,7 +68,9 @@ impl Keys {
     }
 
     fn all(&self) -> impl Iterator<Item = (Action, &Presses)> {
-        [Action::Switch, Action::Show, Action::Hide].into_iter().filter_map(|a| self.get(a).map(|p| (a, p)))
+        [Action::Switch, Action::Show, Action::Hide]
+            .into_iter()
+            .filter_map(|a| self.get(a).map(|p| (a, p)))
     }
 
     /// Another action has this very key and number of presses
@@ -78,8 +80,19 @@ impl Keys {
 
     /// A number of presses `key` can still take for `action`
     pub fn free_times(&self, action: Action, key: &str, wish: u8) -> u8 {
-        let free = |n: &u8| !self.clash(action, &Presses { key: key.into(), times: *n });
-        Some(wish).filter(free).or_else(|| (1..=MOST).find(free)).unwrap_or(1)
+        let free = |n: &u8| {
+            !self.clash(
+                action,
+                &Presses {
+                    key: key.into(),
+                    times: *n,
+                },
+            )
+        };
+        Some(wish)
+            .filter(free)
+            .or_else(|| (1..=MOST).find(free))
+            .unwrap_or(1)
     }
 }
 
@@ -90,7 +103,10 @@ pub fn allowed(code: &str, ctrl: bool, alt: bool, shift: bool) -> bool {
     if zrzur_voice::keys::vk_of(code).is_none() || (alt && matches!(code, "Tab" | "F4" | "Space")) {
         return false;
     }
-    let alone = code == "Insert" || code.strip_prefix('F').is_some_and(|n| n.parse::<u8>().is_ok());
+    let alone = code == "Insert"
+        || code
+            .strip_prefix('F')
+            .is_some_and(|n| n.parse::<u8>().is_ok());
     alone || (alt && !matches!(code, "Enter" | "ArrowLeft" | "ArrowRight")) || (ctrl && shift)
 }
 
@@ -99,7 +115,12 @@ fn bind(text: &str) -> Option<KeyBind> {
     if b.meta || !allowed(&b.code, b.ctrl, b.alt, b.shift) {
         return None;
     }
-    Some(KeyBind { vk: zrzur_voice::keys::vk_of(&b.code)?, ctrl: b.ctrl, shift: b.shift, alt: b.alt })
+    Some(KeyBind {
+        vk: zrzur_voice::keys::vk_of(&b.code)?,
+        ctrl: b.ctrl,
+        shift: b.shift,
+        alt: b.alt,
+    })
 }
 
 /// Counts the presses of one key after another
@@ -114,17 +135,31 @@ impl Counter {
     /// another one
     fn press(&mut self, key: &str, keys: &Keys) -> Option<Action> {
         if self.key != key {
-            *self = Counter { key: key.into(), count: 0 };
+            *self = Counter {
+                key: key.into(),
+                count: 0,
+            };
         }
         self.count += 1;
-        let most = keys.all().filter(|(_, p)| p.key == key).map(|(_, p)| p.times).max().unwrap_or(0);
-        if self.count >= most { self.end(keys) } else { None }
+        let most = keys
+            .all()
+            .filter(|(_, p)| p.key == key)
+            .map(|(_, p)| p.times)
+            .max()
+            .unwrap_or(0);
+        if self.count >= most {
+            self.end(keys)
+        } else {
+            None
+        }
     }
 
     /// No further press came
     fn end(&mut self, keys: &Keys) -> Option<Action> {
         let Counter { key, count } = std::mem::take(self);
-        keys.all().find(|(_, p)| p.key == key && p.times == count).map(|(a, _)| a)
+        keys.all()
+            .find(|(_, p)| p.key == key && p.times == count)
+            .map(|(a, _)| a)
     }
 
     fn waits(&self) -> bool {
@@ -146,7 +181,11 @@ pub fn hint(text: String, action: Action) -> String {
     match keys().get(action) {
         Some(p) => {
             let key = super::settings::key_name(&p.key);
-            let times = if p.times > 1 { format!(" ×{}", p.times) } else { String::new() };
+            let times = if p.times > 1 {
+                format!(" ×{}", p.times)
+            } else {
+                String::new()
+            };
             format!("{text} · \u{2066}{key}{times}\u{2069}")
         }
         None => text,
@@ -174,13 +213,28 @@ pub fn start(window: AnyWindowHandle, state: Entity<AppState>, cx: &mut App) {
     // `keypress F8`, `keyset switch F8 2` (for this run only)
     #[cfg(debug_assertions)]
     cx.subscribe(&state, |_, ev: &crate::state::StateEvent, _| {
-        let crate::state::StateEvent::Dev(d) = ev else { return };
-        match (d.name.as_str(), d.arg.split_whitespace().collect::<Vec<_>>().as_slice()) {
+        let crate::state::StateEvent::Dev(d) = ev else {
+            return;
+        };
+        match (
+            d.name.as_str(),
+            d.arg.split_whitespace().collect::<Vec<_>>().as_slice(),
+        ) {
             ("keypress", [key]) => dev_press(key),
             ("keyset", [action, key, times]) => {
                 let mut c = crate::desktop::current();
-                let to = Presses { key: key.to_string(), times: times.parse().unwrap_or(1) };
-                c.voice_keys.set(if *action == "show" { Action::Show } else { Action::Switch }, Some(to));
+                let to = Presses {
+                    key: key.to_string(),
+                    times: times.parse().unwrap_or(1),
+                };
+                c.voice_keys.set(
+                    if *action == "show" {
+                        Action::Show
+                    } else {
+                        Action::Switch
+                    },
+                    Some(to),
+                );
                 crate::desktop::keep(&c);
                 log::info!("[voice switch] refused: {:?}", listen());
             }
@@ -232,7 +286,9 @@ pub fn listen() -> Vec<String> {
                 continue;
             }
             let (tx, name) = (r.tx.clone(), p.key.clone());
-            match bind(&p.key).and_then(|b| HotKey::start(b, move || drop(tx.unbounded_send(name.clone())))) {
+            match bind(&p.key)
+                .and_then(|b| HotKey::start(b, move || drop(tx.unbounded_send(name.clone()))))
+            {
                 Some(hot) => r.hot.push((p.key.clone(), hot)),
                 None => refused.push(p.key.clone()),
             }
@@ -267,7 +323,10 @@ fn run(action: Action, window: AnyWindowHandle, state: &Entity<AppState>, cx: &m
     let started = std::time::Instant::now();
     if action == Action::Hide {
         super::stream_privacy::toggle_by_key(cx);
-        log::debug!("[voice switch] {action:?} in {} ms", started.elapsed().as_millis());
+        log::debug!(
+            "[voice switch] {action:?} in {} ms",
+            started.elapsed().as_millis()
+        );
         return;
     }
     // the sign-in page has neither
@@ -280,7 +339,11 @@ fn run(action: Action, window: AnyWindowHandle, state: &Entity<AppState>, cx: &m
             voice_mode::set(false, state, window, cx);
             front = true;
         }
-        (Action::Show, true) if voice_edge::shown() == voice_edge::Shown::Out || (voice_edge::shown() == voice_edge::Shown::Free && window.is_window_active()) => {
+        (Action::Show, true)
+            if voice_edge::shown() == voice_edge::Shown::Out
+                || (voice_edge::shown() == voice_edge::Shown::Free
+                    && window.is_window_active()) =>
+        {
             voice_edge::tuck(state, window, cx)
         }
         (Action::Show, true) => voice_edge::pull(window, cx),
@@ -299,7 +362,10 @@ fn run(action: Action, window: AnyWindowHandle, state: &Entity<AppState>, cx: &m
     if front {
         crate::desktop::tray::show(window, cx);
     }
-    log::info!("[voice switch] {action:?} in {} ms", started.elapsed().as_millis());
+    log::info!(
+        "[voice switch] {action:?} in {} ms",
+        started.elapsed().as_millis()
+    );
 }
 
 #[cfg(test)]
@@ -307,12 +373,19 @@ mod tests {
     use super::*;
 
     fn p(key: &str, times: u8) -> Option<Presses> {
-        Some(Presses { key: key.into(), times })
+        Some(Presses {
+            key: key.into(),
+            times,
+        })
     }
 
     #[test]
     fn one_press_acts_at_once() {
-        let keys = Keys { switch: p("F8", 1), show: p("F9", 1), ..Default::default() };
+        let keys = Keys {
+            switch: p("F8", 1),
+            show: p("F9", 1),
+            ..Default::default()
+        };
         let mut c = Counter::default();
         assert_eq!(c.press("F8", &keys), Some(Action::Switch));
         assert_eq!(c.press("F9", &keys), Some(Action::Show));
@@ -321,7 +394,11 @@ mod tests {
 
     #[test]
     fn two_and_three_presses() {
-        let keys = Keys { switch: p("F8", 3), show: p("F9", 2), ..Default::default() };
+        let keys = Keys {
+            switch: p("F8", 3),
+            show: p("F9", 2),
+            ..Default::default()
+        };
         let mut c = Counter::default();
         assert_eq!(c.press("F8", &keys), None);
         assert_eq!(c.press("F8", &keys), None);
@@ -335,19 +412,33 @@ mod tests {
 
     #[test]
     fn one_key_for_both() {
-        let keys = Keys { switch: p("F8", 2), show: p("F8", 1), ..Default::default() };
+        let keys = Keys {
+            switch: p("F8", 2),
+            show: p("F8", 1),
+            ..Default::default()
+        };
         let mut c = Counter::default();
         assert_eq!(c.press("F8", &keys), None);
         assert_eq!(c.end(&keys), Some(Action::Show));
         assert_eq!(c.press("F8", &keys), None);
         assert_eq!(c.press("F8", &keys), Some(Action::Switch));
-        assert!(keys.clash(Action::Show, &Presses { key: "F8".into(), times: 2 }));
+        assert!(keys.clash(
+            Action::Show,
+            &Presses {
+                key: "F8".into(),
+                times: 2
+            }
+        ));
         assert_eq!(keys.free_times(Action::Show, "F8", 2), 1);
     }
 
     #[test]
     fn hiding_shares_a_key_by_its_presses() {
-        let keys = Keys { switch: p("F8", 1), show: p("F8", 2), hide: p("F8", 3) };
+        let keys = Keys {
+            switch: p("F8", 1),
+            show: p("F8", 2),
+            hide: p("F8", 3),
+        };
         let mut c = Counter::default();
         assert_eq!(c.press("F8", &keys), None);
         assert_eq!(c.end(&keys), Some(Action::Switch));
@@ -355,15 +446,26 @@ mod tests {
         c.press("F8", &keys);
         assert_eq!(c.press("F8", &keys), Some(Action::Hide));
         // nothing free: it says one, and the clash is seen
-        assert!(keys.clash(Action::Hide, &Presses { key: "F8".into(), times: 1 }));
+        assert!(keys.clash(
+            Action::Hide,
+            &Presses {
+                key: "F8".into(),
+                times: 1
+            }
+        ));
         // keys kept before there was a third action still load
-        let old: Keys = serde_json::from_str(r#"{"switch":{"key":"F8","times":2},"show":null}"#).unwrap();
+        let old: Keys =
+            serde_json::from_str(r#"{"switch":{"key":"F8","times":2},"show":null}"#).unwrap();
         assert_eq!((old.switch, old.hide), (p("F8", 2), None));
     }
 
     #[test]
     fn another_key_between_starts_again() {
-        let keys = Keys { switch: p("F8", 2), show: p("F9", 2), ..Default::default() };
+        let keys = Keys {
+            switch: p("F8", 2),
+            show: p("F9", 2),
+            ..Default::default()
+        };
         let mut c = Counter::default();
         c.press("F8", &keys);
         assert_eq!(c.press("F9", &keys), None);
@@ -372,10 +474,23 @@ mod tests {
 
     #[test]
     fn keys_everyone_needs_stay_free() {
-        for (code, ctrl, alt, shift) in [("KeyV", true, false, false), ("KeyV", false, false, true), ("Space", false, false, false), ("Tab", false, true, false), ("F4", false, true, false), ("Enter", false, false, false), ("Delete", false, false, false)] {
+        for (code, ctrl, alt, shift) in [
+            ("KeyV", true, false, false),
+            ("KeyV", false, false, true),
+            ("Space", false, false, false),
+            ("Tab", false, true, false),
+            ("F4", false, true, false),
+            ("Enter", false, false, false),
+            ("Delete", false, false, false),
+        ] {
             assert!(!allowed(code, ctrl, alt, shift), "{code}");
         }
-        for (code, ctrl, alt, shift) in [("F8", false, false, false), ("Insert", false, false, false), ("KeyV", false, true, false), ("KeyV", true, false, true)] {
+        for (code, ctrl, alt, shift) in [
+            ("F8", false, false, false),
+            ("Insert", false, false, false),
+            ("KeyV", false, true, false),
+            ("KeyV", true, false, true),
+        ] {
             assert!(allowed(code, ctrl, alt, shift), "{code}");
         }
         assert!(bind("Meta+F8").is_none());

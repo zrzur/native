@@ -16,8 +16,9 @@
 use std::cell::{Cell, RefCell};
 
 use gpui::{
-    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, StyledImage, Window, div, img, prelude::FluentBuilder, px,
+    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, SharedString, StatefulInteractiveElement, Styled, StyledImage, Window, div, img,
+    prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 use zrzur_core::models as v0;
@@ -60,15 +61,32 @@ fn route_key(s: &AppState) -> String {
 /// The tall frame: the server strip (on top, at the bottom or hidden, as
 /// the person chose), `body`, the account card (or not), and the server
 /// and channel lists over them while the ☰ button is on.
-pub fn frame(state: &Entity<AppState>, body: AnyElement, window: &mut Window, cx: &mut App) -> AnyElement {
+pub fn frame(
+    state: &Entity<AppState>,
+    body: AnyElement,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
     let arranging = super::arrange::on();
-    let note = if arranging { None } else { note(state, window, cx) };
+    let note = if arranging {
+        None
+    } else {
+        note(state, window, cx)
+    };
     let list = list_over(state, cx);
     let l = crate::ui::settings::screen_layout::get();
     let strip_at = l.strip.clone();
     // while arranging its bar stands in the strip's place
-    let strip_el = if arranging { Some(super::arrange::bar(state, window)) } else { (strip_at != "off").then(|| strip(state, cx)) };
-    let (top, bottom) = if strip_at == "bottom" && !arranging { (None, strip_el) } else { (strip_el, None) };
+    let strip_el = if arranging {
+        Some(super::arrange::bar(state, window))
+    } else {
+        (strip_at != "off").then(|| strip(state, cx))
+    };
+    let (top, bottom) = if strip_at == "bottom" && !arranging {
+        (None, strip_el)
+    } else {
+        (strip_el, None)
+    };
     v_flex()
         .id("tall-frame")
         .size_full()
@@ -88,7 +106,14 @@ pub fn frame(state: &Entity<AppState>, body: AnyElement, window: &mut Window, cx
                 .children(list),
         )
         .children(bottom)
-        .when(l.account, |d| d.child(div().flex_none().p(px(8.)).child(crate::ui::dock::render(state, cx))))
+        .when(l.account, |d| {
+            d.child(
+                div()
+                    .flex_none()
+                    .p(px(8.))
+                    .child(crate::ui::dock::render(state, cx)),
+            )
+        })
         .when(!l.account, |d| d.child(div().flex_none().h(px(8.))))
         .into_any_element()
 }
@@ -123,9 +148,16 @@ fn note(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> Option<A
     // it says what is tall: the monitor, or only the window on a wide one
     let monitor_tall = window.display(cx).is_some_and(|d| {
         let b = d.bounds();
-        crate::ui::settings::screen_layout::is_tall(f32::from(b.size.width), f32::from(b.size.height))
+        crate::ui::settings::screen_layout::is_tall(
+            f32::from(b.size.width),
+            f32::from(b.size.height),
+        )
     });
-    let said = if monitor_tall { t("Tall layout on: this screen is tall") } else { t("Tall layout on: the window is tall") };
+    let said = if monitor_tall {
+        t("Tall layout on: this screen is tall")
+    } else {
+        t("Tall layout on: the window is tall")
+    };
     Some(
         div()
             .absolute()
@@ -146,16 +178,32 @@ fn note(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> Option<A
                     .bg(tok::bg_raised())
                     .text_size(px(13.))
                     .text_color(tok::fg_primary())
-                    .child(div().size(px(8.)).rounded_full().bg(crate::ui::colors(cx).live))
+                    .child(
+                        div()
+                            .size(px(8.))
+                            .rounded_full()
+                            .bg(crate::ui::colors(cx).live),
+                    )
                     .child(said.into_owned())
-                    .child(link("tall-note-wide", t("Use wide").into_owned()).on_click(|_, _, cx| {
-                        NOTE_AT.with(|n| n.set(None));
-                        super::toggle(cx);
-                    }))
-                    .child(link("tall-note-settings", t("Settings").into_owned()).on_click(move |_, _, cx| {
-                        NOTE_AT.with(|n| n.set(None));
-                        st.update(cx, |s, cx| s.open_settings(crate::state::SettingsTarget::User("screen-layout".into()), cx));
-                    })),
+                    .child(link("tall-note-wide", t("Use wide").into_owned()).on_click(
+                        |_, _, cx| {
+                            NOTE_AT.with(|n| n.set(None));
+                            super::toggle(cx);
+                        },
+                    ))
+                    .child(
+                        link("tall-note-settings", t("Settings").into_owned()).on_click(
+                            move |_, _, cx| {
+                                NOTE_AT.with(|n| n.set(None));
+                                st.update(cx, |s, cx| {
+                                    s.open_settings(
+                                        crate::state::SettingsTarget::User("screen-layout".into()),
+                                        cx,
+                                    )
+                                });
+                            },
+                        ),
+                    ),
             )
             .into_any_element(),
     )
@@ -164,7 +212,13 @@ fn note(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> Option<A
 /// A bar under a picture of the strip: long under the open server, a dot
 /// under one with news (the rail's state bar, turned on its side).
 fn under(selected: bool, unread: bool) -> AnyElement {
-    let w = if selected { 20. } else if unread { 6. } else { 0. };
+    let w = if selected {
+        20.
+    } else if unread {
+        6.
+    } else {
+        0.
+    };
     div()
         .absolute()
         .bottom(px(-9.))
@@ -172,7 +226,11 @@ fn under(selected: bool, unread: bool) -> AnyElement {
         .right_0()
         .flex()
         .justify_center()
-        .child(div().w(px(w)).h(px(4.)).rounded(px(2.)).bg(if selected { tok::fg_primary() } else { tok::fg_secondary() }))
+        .child(div().w(px(w)).h(px(4.)).rounded(px(2.)).bg(if selected {
+            tok::fg_primary()
+        } else {
+            tok::fg_secondary()
+        }))
         .into_any_element()
 }
 
@@ -183,7 +241,15 @@ fn strip(state: &Entity<AppState>, cx: &App) -> AnyElement {
     let rtl = crate::ui::is_rtl();
     let current = s.current_server().map(str::to_owned);
     let home_selected = current.is_none() && !matches!(s.route, Route::Discover);
-    let mut row = hrow().id("tall-strip").flex_1().min_w_0().h_full().items_center().gap(px(10.)).px(px(12.)).overflow_x_scroll();
+    let mut row = hrow()
+        .id("tall-strip")
+        .flex_1()
+        .min_w_0()
+        .h_full()
+        .items_center()
+        .gap(px(10.))
+        .px(px(12.))
+        .overflow_x_scroll();
 
     let st = state.clone();
     let requests = s.store.incoming_requests().len();
@@ -199,7 +265,11 @@ fn strip(state: &Entity<AppState>, cx: &App) -> AnyElement {
                 div()
                     .size(px(48.))
                     .rounded(crate::ui::frame::server_radius(48.))
-                    .bg(if home_selected { tok::bg_raised() } else { tok::bg_sidebar() })
+                    .bg(if home_selected {
+                        tok::bg_raised()
+                    } else {
+                        tok::bg_sidebar()
+                    })
                     .flex()
                     .items_center()
                     .justify_center()
@@ -214,25 +284,48 @@ fn strip(state: &Entity<AppState>, cx: &App) -> AnyElement {
             .child(under(home_selected, false)),
     );
     // conversations with news (at most 6)
-    for channel in s.store.conversations().into_iter().filter(|c| s.store.is_unread(channel_id(c))).take(6) {
+    for channel in s
+        .store
+        .conversations()
+        .into_iter()
+        .filter(|c| s.store.is_unread(channel_id(c)))
+        .take(6)
+    {
         let id = channel_id(channel).to_owned();
         let (name, url, person) = match channel {
             v0::Channel::DirectMessage { .. } => {
                 let partner = s.store.dm_partner(channel);
                 (
-                    partner.map(|u| crate::ui::people::name_in(&s.store, &u.id, None)).unwrap_or_default(),
+                    partner
+                        .map(|u| crate::ui::people::name_in(&s.store, &u.id, None))
+                        .unwrap_or_default(),
                     partner.and_then(|u| crate::ui::avatar::user_avatar(s, &u.id, None)),
                     true,
                 )
             }
-            v0::Channel::Group { name, icon, .. } => (name.clone(), icon.as_ref().and_then(|f| crate::ui::avatar::file_url(s, f)), false),
+            v0::Channel::Group { name, icon, .. } => (
+                name.clone(),
+                icon.as_ref()
+                    .and_then(|f| crate::ui::avatar::file_url(s, f)),
+                false,
+            ),
             _ => continue,
         };
         let masked = crate::ui::stream_privacy::masked();
-        let name = if masked { t("Private conversation").into_owned() } else { name };
+        let name = if masked {
+            t("Private conversation").into_owned()
+        } else {
+            name
+        };
         let mentions = s.store.mention_count(&id);
         let st = state.clone();
-        let pic = if masked { crate::ui::rail::private_picture() } else if person { crate::ui::frame::round_icon(url, &name, 48.) } else { crate::ui::frame::server_icon(url, &name, 48.) };
+        let pic = if masked {
+            crate::ui::rail::private_picture()
+        } else if person {
+            crate::ui::frame::round_icon(url, &name, 48.)
+        } else {
+            crate::ui::frame::server_icon(url, &name, 48.)
+        };
         row = row.child(
             div()
                 .id(SharedString::from(format!("tall-dm:{id}")))
@@ -242,14 +335,34 @@ fn strip(state: &Entity<AppState>, cx: &App) -> AnyElement {
                 .tooltip(crate::ui::kit::tooltip::tooltip(name.clone()))
                 .on_click({
                     let id = id.clone();
-                    move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Conversation(id.clone()), cx))
+                    move |_, _, cx| {
+                        st.update(cx, |s, cx| s.navigate(Route::Conversation(id.clone()), cx))
+                    }
                 })
-                .child(crate::ui::rail::with_badge(pic, &format!("tall-dm:{id}"), mentions, true, rtl, cx)),
+                .child(crate::ui::rail::with_badge(
+                    pic,
+                    &format!("tall-dm:{id}"),
+                    mentions,
+                    true,
+                    rtl,
+                    cx,
+                )),
         );
     }
-    row = row.child(div().flex_none().w(px(1.)).h(px(28.)).bg(tok::border_strong()));
+    row = row.child(
+        div()
+            .flex_none()
+            .w(px(1.))
+            .h(px(28.))
+            .bg(tok::border_strong()),
+    );
     // in the person's own order, as in the rail (a folder's servers in a row)
-    let known: Vec<String> = s.store.ordered_servers().iter().map(|sv| sv.id.clone()).collect();
+    let known: Vec<String> = s
+        .store
+        .ordered_servers()
+        .iter()
+        .map(|sv| sv.id.clone())
+        .collect();
     let order: Vec<String> = {
         use zrzur_logic::state::ordering::ResolvedEntry;
         let st = crate::logic::stores().lock();
@@ -266,7 +379,10 @@ fn strip(state: &Entity<AppState>, cx: &App) -> AnyElement {
         let id = server.id.clone();
         let selected = current.as_deref() == Some(id.as_str());
         let (unread, mentions) = s.store.server_unread(&id);
-        let url = server.icon.as_ref().and_then(|f| crate::ui::avatar::file_url(s, f));
+        let url = server
+            .icon
+            .as_ref()
+            .and_then(|f| crate::ui::avatar::file_url(s, f));
         let (st, mst, open_id, mid) = (state.clone(), state.clone(), id.clone(), id.clone());
         row = row.child(
             div()
@@ -280,7 +396,14 @@ fn strip(state: &Entity<AppState>, cx: &App) -> AnyElement {
                     cx.stop_propagation();
                     crate::ui::menus::open_server_menu(&mst, &mid, None, ev.position, window, cx)
                 })
-                .child(crate::ui::rail::with_badge(crate::ui::frame::server_icon(url, &server.name, 48.), &format!("tall:{id}"), mentions, false, rtl, cx))
+                .child(crate::ui::rail::with_badge(
+                    crate::ui::frame::server_icon(url, &server.name, 48.),
+                    &format!("tall:{id}"),
+                    mentions,
+                    false,
+                    rtl,
+                    cx,
+                ))
                 .child(under(selected, unread)),
         );
     }
@@ -297,7 +420,9 @@ fn strip(state: &Entity<AppState>, cx: &App) -> AnyElement {
             .cursor_pointer()
             .hover(|d| d.bg(tok::bg_raised()))
             .active(|d| d.bg(tok::nav_selected()))
-            .tooltip(crate::ui::kit::tooltip::tooltip(t("Create or join a server").into_owned()))
+            .tooltip(crate::ui::kit::tooltip::tooltip(
+                t("Create or join a server").into_owned(),
+            ))
             .on_click(move |_, window, cx| {
                 crate::ui::modals::add_server(window, cx, &st);
             })
@@ -319,7 +444,9 @@ fn strip(state: &Entity<AppState>, cx: &App) -> AnyElement {
                 .rounded(px(8.))
                 .cursor_pointer()
                 .hover(|d| d.bg(tok::nav_hover()))
-                .tooltip(crate::ui::kit::tooltip::tooltip(t("Arrange Zrzur").into_owned()))
+                .tooltip(crate::ui::kit::tooltip::tooltip(
+                    t("Arrange Zrzur").into_owned(),
+                ))
                 .on_click(|_, _, cx| super::arrange::start(cx))
                 .child(icon("squares-four", 22., tok::fg_muted())),
         )
@@ -333,18 +460,38 @@ fn strip(state: &Entity<AppState>, cx: &App) -> AnyElement {
                 .rounded(px(8.))
                 .cursor_pointer()
                 .hover(|d| d.bg(tok::nav_hover()))
-                .tooltip(crate::ui::kit::tooltip::tooltip(t("Find new servers to join").into_owned()))
+                .tooltip(crate::ui::kit::tooltip::tooltip(
+                    t("Find new servers to join").into_owned(),
+                ))
                 .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Discover, cx)))
-                .child(icon("compass", 22., if discover { tok::fg_primary() } else { tok::fg_muted() })),
+                .child(icon(
+                    "compass",
+                    22.,
+                    if discover {
+                        tok::fg_primary()
+                    } else {
+                        tok::fg_muted()
+                    },
+                )),
         );
-    hrow().flex_none().h(px(70.)).w_full().pb(px(6.)).child(row).child(end).into_any_element()
+    hrow()
+        .flex_none()
+        .h(px(70.))
+        .w_full()
+        .pb(px(6.))
+        .child(row)
+        .child(end)
+        .into_any_element()
 }
 
 // ---------------------------------------------------------------- the tower
 
 /// The chips row's own scrolling: the wheel scrolls it sideways (a
 /// mouse has no sideways wheel), and it drags like a strip
-fn sideways(row: gpui::Stateful<gpui::Div>, handle: gpui::ScrollHandle) -> gpui::Stateful<gpui::Div> {
+fn sideways(
+    row: gpui::Stateful<gpui::Div>,
+    handle: gpui::ScrollHandle,
+) -> gpui::Stateful<gpui::Div> {
     let (wheel, down, drag) = (handle.clone(), handle.clone(), handle);
     row.on_scroll_wheel(move |ev, window, cx| {
         let d = ev.delta.pixel_delta(px(40.));
@@ -361,10 +508,18 @@ fn sideways(row: gpui::Stateful<gpui::Div>, handle: gpui::ScrollHandle) -> gpui:
         window.refresh();
     })
     .on_mouse_down(MouseButton::Left, move |ev, _, _| {
-        DRAG.with(|d| d.set(Some((f32::from(ev.position.x), f32::from(down.offset().x), false))));
+        DRAG.with(|d| {
+            d.set(Some((
+                f32::from(ev.position.x),
+                f32::from(down.offset().x),
+                false,
+            )))
+        });
     })
     .on_mouse_move(move |ev, window, _| {
-        let Some((x0, o0, moved)) = DRAG.with(Cell::get) else { return };
+        let Some((x0, o0, moved)) = DRAG.with(Cell::get) else {
+            return;
+        };
         if !ev.dragging() {
             DRAG.with(|d| d.set(None));
             return;
@@ -390,7 +545,15 @@ fn dragged() -> bool {
 /// One chip: the channel list's own row (`menu_button`: the same shape,
 /// font, hover and selected look, the accent bar on the open one), on one
 /// line, with the mention count.
-fn chip(id: SharedString, glyph: AnyElement, name: String, open: bool, unread: bool, mentions: usize, in_call: bool) -> gpui::Stateful<gpui::Div> {
+fn chip(
+    id: SharedString,
+    glyph: AnyElement,
+    name: String,
+    open: bool,
+    unread: bool,
+    mentions: usize,
+    in_call: bool,
+) -> gpui::Stateful<gpui::Div> {
     use crate::ui::sidebar::Attention;
     let attention = if open {
         Attention::Selected
@@ -399,14 +562,43 @@ fn chip(id: SharedString, glyph: AnyElement, name: String, open: bool, unread: b
     } else {
         Attention::Normal
     };
-    crate::ui::sidebar::menu_button(id, attention, div().when(in_call, |d| d.text_color(tok::presence_online())).child(glyph), true)
-        .mx_0()
-        .whitespace_nowrap()
-        .child(div().flex_none().child(crate::ui::dir_text::auto_one(&name)))
-        .when(mentions > 0, |d| {
-            d.child(crate::ui::kit::badge::count_pill(if mentions > 99 { "99+".into() } else { mentions.to_string() }, tok::mention_badge(), 18., 5., 10.5))
-        })
-        .when(unread && mentions == 0 && !open, |d| d.child(div().flex_none().size(px(6.)).rounded_full().bg(tok::fg_primary())))
+    crate::ui::sidebar::menu_button(
+        id,
+        attention,
+        div()
+            .when(in_call, |d| d.text_color(tok::presence_online()))
+            .child(glyph),
+        true,
+    )
+    .mx_0()
+    .whitespace_nowrap()
+    .child(
+        div()
+            .flex_none()
+            .child(crate::ui::dir_text::auto_one(&name)),
+    )
+    .when(mentions > 0, |d| {
+        d.child(crate::ui::kit::badge::count_pill(
+            if mentions > 99 {
+                "99+".into()
+            } else {
+                mentions.to_string()
+            },
+            tok::mention_badge(),
+            18.,
+            5.,
+            10.5,
+        ))
+    })
+    .when(unread && mentions == 0 && !open, |d| {
+        d.child(
+            div()
+                .flex_none()
+                .size(px(6.))
+                .rounded_full()
+                .bg(tok::fg_primary()),
+        )
+    })
 }
 
 /// The tower's chips: the open server's channels (the conversations off a
@@ -416,13 +608,20 @@ pub fn chips(state: &Entity<AppState>, line_under: bool, cx: &App) -> AnyElement
     let here = s.current_channel();
     let list_open = LIST.with(|l| l.borrow().is_some());
     let in_call = crate::voice::current_channel(cx);
-    let mut row = hrow().id("tall-chips").flex_1().min_w_0().gap(px(4.)).overflow_x_scroll();
+    let mut row = hrow()
+        .id("tall-chips")
+        .flex_1()
+        .min_w_0()
+        .gap(px(4.))
+        .overflow_x_scroll();
     let mut open_at = None;
     let mut n = 0usize;
     match s.current_server().map(str::to_owned) {
         Some(server) => {
             for id in crate::ui::sidebar::visible_channels(s, &server) {
-                let Some(v0::Channel::TextChannel { name, .. }) = s.store.channels.get(&id) else { continue };
+                let Some(v0::Channel::TextChannel { name, .. }) = s.store.channels.get(&id) else {
+                    continue;
+                };
                 let voice = crate::ui::voice_channel::is_voice(s, &id);
                 let glyph = crate::ui::channel_glyph::channel_glyph(s, &id);
                 let open = here.as_deref() == Some(id.as_str());
@@ -433,17 +632,35 @@ pub fn chips(state: &Entity<AppState>, line_under: bool, cx: &App) -> AnyElement
                 let (st, sv, ch) = (state.clone(), server.clone(), id.clone());
                 let calling = in_call.as_deref() == Some(id.as_str());
                 row = row.child(
-                    chip(SharedString::from(format!("tall-chip:{id}")), icon(glyph, 18., tok::fg_muted()).into_any_element(), name.clone(), open, s.store.is_unread(&id), s.store.mention_count(&id), calling)
-                        .on_click(move |_, _, cx| {
-                            if dragged() {
-                                return;
-                            }
-                            st.update(cx, |s, cx| s.navigate(Route::Channel { server: sv.clone(), channel: ch.clone() }, cx));
-                            // a voice room joins as in the channel list
-                            if voice && crate::voice::current_channel(cx).as_deref() != Some(ch.as_str()) {
-                                crate::voice::join(&st, &ch, cx);
-                            }
-                        }),
+                    chip(
+                        SharedString::from(format!("tall-chip:{id}")),
+                        icon(glyph, 18., tok::fg_muted()).into_any_element(),
+                        name.clone(),
+                        open,
+                        s.store.is_unread(&id),
+                        s.store.mention_count(&id),
+                        calling,
+                    )
+                    .on_click(move |_, _, cx| {
+                        if dragged() {
+                            return;
+                        }
+                        st.update(cx, |s, cx| {
+                            s.navigate(
+                                Route::Channel {
+                                    server: sv.clone(),
+                                    channel: ch.clone(),
+                                },
+                                cx,
+                            )
+                        });
+                        // a voice room joins as in the channel list
+                        if voice
+                            && crate::voice::current_channel(cx).as_deref() != Some(ch.as_str())
+                        {
+                            crate::voice::join(&st, &ch, cx);
+                        }
+                    }),
                 );
             }
         }
@@ -454,8 +671,15 @@ pub fn chips(state: &Entity<AppState>, line_under: bool, cx: &App) -> AnyElement
                 let name = label.name;
                 // whose conversation it is: two of one name are told apart
                 let glyph = match c {
-                    v0::Channel::DirectMessage { .. } => crate::ui::avatar::avatar(label.image.flatten(), 20., &crate::ui::colors(cx), None),
-                    v0::Channel::Group { .. } => crate::ui::avatar::chat_picture(s, &id, label.image.flatten(), &name, 20.),
+                    v0::Channel::DirectMessage { .. } => crate::ui::avatar::avatar(
+                        label.image.flatten(),
+                        20.,
+                        &crate::ui::colors(cx),
+                        None,
+                    ),
+                    v0::Channel::Group { .. } => {
+                        crate::ui::avatar::chat_picture(s, &id, label.image.flatten(), &name, 20.)
+                    }
                     _ => icon("note-pencil", 18., tok::fg_muted()).into_any_element(),
                 };
                 let open = here.as_deref() == Some(id.as_str());
@@ -466,13 +690,20 @@ pub fn chips(state: &Entity<AppState>, line_under: bool, cx: &App) -> AnyElement
                 let st = state.clone();
                 let ch = id.clone();
                 row = row.child(
-                    chip(SharedString::from(format!("tall-chip:{id}")), glyph, name, open, s.store.is_unread(&id), s.store.mention_count(&id), false).on_click(
-                        move |_, _, cx| {
-                            if !dragged() {
-                                st.update(cx, |s, cx| s.navigate(Route::Conversation(ch.clone()), cx));
-                            }
-                        },
-                    ),
+                    chip(
+                        SharedString::from(format!("tall-chip:{id}")),
+                        glyph,
+                        name,
+                        open,
+                        s.store.is_unread(&id),
+                        s.store.mention_count(&id),
+                        false,
+                    )
+                    .on_click(move |_, _, cx| {
+                        if !dragged() {
+                            st.update(cx, |s, cx| s.navigate(Route::Conversation(ch.clone()), cx));
+                        }
+                    }),
                 );
             }
         }
@@ -499,12 +730,18 @@ pub fn chips(state: &Entity<AppState>, line_under: bool, cx: &App) -> AnyElement
         .child(
             crate::ui::sidebar::menu_button(
                 "tall-list-button",
-                if list_open { crate::ui::sidebar::Attention::Selected } else { crate::ui::sidebar::Attention::Normal },
+                if list_open {
+                    crate::ui::sidebar::Attention::Selected
+                } else {
+                    crate::ui::sidebar::Attention::Normal
+                },
                 icon("list", 20., tok::fg_secondary()),
                 true,
             )
             .mx_0()
-            .tooltip(crate::ui::kit::tooltip::tooltip(t("Servers and channels").into_owned()))
+            .tooltip(crate::ui::kit::tooltip::tooltip(
+                t("Servers and channels").into_owned(),
+            ))
             .on_click(|_, _, cx| toggle_list(cx)),
         )
         .child(row)
@@ -516,7 +753,11 @@ pub fn chips(state: &Entity<AppState>, line_under: bool, cx: &App) -> AnyElement
 pub fn toggle_list(cx: &mut App) {
     LIST.with(|l| {
         let mut l = l.borrow_mut();
-        *l = if l.is_some() { None } else { Some(String::new()) };
+        *l = if l.is_some() {
+            None
+        } else {
+            Some(String::new())
+        };
     });
     cx.refresh_windows();
 }
@@ -556,10 +797,15 @@ fn list_over(state: &Entity<AppState>, cx: &mut App) -> Option<AnyElement> {
             .absolute()
             .inset_0()
             .child(
-                div().id("tall-list-scrim").absolute().inset_0().bg(gpui::black().opacity(0.35)).on_mouse_down(MouseButton::Left, |_, _, cx| {
-                    LIST.with(|l| l.borrow_mut().take());
-                    cx.refresh_windows();
-                }),
+                div()
+                    .id("tall-list-scrim")
+                    .absolute()
+                    .inset_0()
+                    .bg(gpui::black().opacity(0.35))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| {
+                        LIST.with(|l| l.borrow_mut().take());
+                        cx.refresh_windows();
+                    }),
             )
             .child(
                 crate::ui::kit::hrow()
@@ -576,8 +822,28 @@ fn list_over(state: &Entity<AppState>, cx: &mut App) -> Option<AnyElement> {
                     .bg(tok::bg_frame())
                     .border_color(tok::border_subtle())
                     .occlude()
-                    .when(rail, |d| d.child(div().h_full().flex().child(crate::ui::rail::render(state, cx))))
-                    .child(div().h_full().flex_1().min_w_0().flex().flex_col().bg(tok::bg_sidebar()).child(crate::ui::sidebar::channel_list(state, server.as_deref(), cx))),
+                    .when(rail, |d| {
+                        d.child(
+                            div()
+                                .h_full()
+                                .flex()
+                                .child(crate::ui::rail::render(state, cx)),
+                        )
+                    })
+                    .child(
+                        div()
+                            .h_full()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .bg(tok::bg_sidebar())
+                            .child(crate::ui::sidebar::channel_list(
+                                state,
+                                server.as_deref(),
+                                cx,
+                            )),
+                    ),
             )
             .into_any_element(),
     )
@@ -604,6 +870,9 @@ pub fn body(state: &Entity<AppState>, page: AnyElement, cx: &mut App) -> AnyElem
 
 fn channel_id(c: &v0::Channel) -> &str {
     match c {
-        v0::Channel::SavedMessages { id, .. } | v0::Channel::DirectMessage { id, .. } | v0::Channel::Group { id, .. } | v0::Channel::TextChannel { id, .. } => id,
+        v0::Channel::SavedMessages { id, .. }
+        | v0::Channel::DirectMessage { id, .. }
+        | v0::Channel::Group { id, .. }
+        | v0::Channel::TextChannel { id, .. } => id,
     }
 }

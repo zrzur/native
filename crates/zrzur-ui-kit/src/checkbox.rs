@@ -27,7 +27,11 @@ pub fn track_at(v: f32, t: &crate::theme::Tokens) -> gpui::Div {
     use super::presence::{lerp, lerp_color};
     let v = v.clamp(0., 1.);
     // LTR: 2 → 18 from the left; RTL: 18 → 2 (`translateX(-16px)`)
-    let left = if super::rtl() { lerp(18., 2., v) } else { lerp(2., 18., v) };
+    let left = if super::rtl() {
+        lerp(18., 2., v)
+    } else {
+        lerp(2., 18., v)
+    };
     // off on a light page: a white knob in a grey track. The dark knob in a
     // pale one read as on
     let (ground, edge, knob) = if t.dark {
@@ -126,13 +130,19 @@ impl RenderOnce for Checkbox {
             .id(self.id)
             // (lane infra) a switch to screen readers, on or off, named by its label
             .role(gpui::Role::Switch)
-            .aria_toggled(if checked { gpui::Toggled::True } else { gpui::Toggled::False })
+            .aria_toggled(if checked {
+                gpui::Toggled::True
+            } else {
+                gpui::Toggled::False
+            })
             .when_some(a11y_label, |d, l| d.aria_label(l))
             .items_center()
             .gap(px(10.))
             .when(enabled, |d| {
                 d.cursor_pointer()
-                    .tab_index(0).on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default()).focus_visible(move |s| s.shadow(focus_ring(focus)))
+                    .tab_index(0)
+                    .on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
+                    .focus_visible(move |s| s.shadow(focus_ring(focus)))
             })
             .when(!enabled, |d| {
                 d.opacity(t.disabled_opacity).cursor_not_allowed()

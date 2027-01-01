@@ -33,7 +33,10 @@ use gpui::{AnyWindowHandle, App, Entity, KeyBinding};
 
 use crate::state::AppState;
 
-gpui::actions!(zrzur_parity, [ZoomIn, ZoomOut, ZoomReset, GoBack, GoForward]);
+gpui::actions!(
+    zrzur_parity,
+    [ZoomIn, ZoomOut, ZoomReset, GoBack, GoForward]
+);
 
 /// The keys (before the first window): zoom, back and forward. They are
 /// not in the changeable keymap (as in Discord and the browser).
@@ -58,7 +61,10 @@ pub fn init(cx: &mut App) {
             KeyBinding::new("cmd-]", GoForward, None),
         ]);
     } else {
-        cx.bind_keys([KeyBinding::new("alt-left", GoBack, None), KeyBinding::new("alt-right", GoForward, None)]);
+        cx.bind_keys([
+            KeyBinding::new("alt-left", GoBack, None),
+            KeyBinding::new("alt-right", GoForward, None),
+        ]);
     }
 }
 

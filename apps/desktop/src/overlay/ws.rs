@@ -410,7 +410,6 @@ pub fn base64(data: &[u8]) -> String {
     out
 }
 
-
 /* The server (was `mod.rs` start_extension_server / serve_extension /
 extension_message): 127.0.0.1 only, one thread per connection */
 
@@ -448,7 +447,10 @@ pub struct Pairing {
 impl Pairing {
     /// The code shown now, if it has not run out
     pub fn code(&self) -> Option<String> {
-        self.code.as_ref().filter(|(_, until)| Instant::now() < *until).map(|(c, _)| c.clone())
+        self.code
+            .as_ref()
+            .filter(|(_, until)| Instant::now() < *until)
+            .map(|(c, _)| c.clone())
     }
 }
 
@@ -468,14 +470,19 @@ impl Drop for ExtServer {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
         // wake the waiting accept so it sees the flag
-        let _ = TcpStream::connect_timeout(&([127, 0, 0, 1], self.port).into(), Duration::from_millis(200));
+        let _ = TcpStream::connect_timeout(
+            &([127, 0, 0, 1], self.port).into(),
+            Duration::from_millis(200),
+        );
     }
 }
 
 impl ExtServer {
     pub fn start(pairing: Shared, tx: UnboundedSender<Event>) -> Option<ExtServer> {
         // loopback only: nothing on the network can reach it
-        let (listener, port) = EXTENSION_PORTS.iter().find_map(|p| TcpListener::bind(("127.0.0.1", *p)).ok().map(|l| (l, *p)))?;
+        let (listener, port) = EXTENSION_PORTS
+            .iter()
+            .find_map(|p| TcpListener::bind(("127.0.0.1", *p)).ok().map(|l| (l, *p)))?;
         log::info!("activity: the browser extension can connect on 127.0.0.1:{port}");
         let stop = Arc::new(AtomicBool::new(false));
         let stop2 = stop.clone();
@@ -494,13 +501,16 @@ impl ExtServer {
                         continue;
                     }
                     open.fetch_add(1, Ordering::Relaxed);
-                    let (tx, pairing, open2, stop3) = (tx.clone(), pairing.clone(), open.clone(), stop2.clone());
+                    let (tx, pairing, open2, stop3) =
+                        (tx.clone(), pairing.clone(), open.clone(), stop2.clone());
                     let conn = NEXT.fetch_add(1, Ordering::Relaxed);
-                    let _ = std::thread::Builder::new().name("activity-ext-conn".into()).spawn(move || {
-                        serve(stream, conn, &pairing, &tx, &stop3);
-                        let _ = tx.unbounded_send(Event::Closed { conn });
-                        open2.fetch_sub(1, Ordering::Relaxed);
-                    });
+                    let _ = std::thread::Builder::new()
+                        .name("activity-ext-conn".into())
+                        .spawn(move || {
+                            serve(stream, conn, &pairing, &tx, &stop3);
+                            let _ = tx.unbounded_send(Event::Closed { conn });
+                            open2.fetch_sub(1, Ordering::Relaxed);
+                        });
                 }
             })
             .ok()?;
@@ -508,7 +518,13 @@ impl ExtServer {
     }
 }
 
-fn serve(mut stream: TcpStream, conn: u64, pairing: &Shared, tx: &UnboundedSender<Event>, stop: &AtomicBool) {
+fn serve(
+    mut stream: TcpStream,
+    conn: u64,
+    pairing: &Shared,
+    tx: &UnboundedSender<Event>,
+    stop: &AtomicBool,
+) {
     let mut buf = vec![0u8; 8192];
     // the opening request, within 30 seconds
     let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
@@ -546,7 +562,10 @@ fn serve(mut stream: TcpStream, conn: u64, pairing: &Shared, tx: &UnboundedSende
         }
     };
     let paired = lock(pairing).paired.contains(&origin);
-    if stream.write_all(&text_frame(&json!({ "type": "ready", "paired": paired }))).is_err() {
+    if stream
+        .write_all(&text_frame(&json!({ "type": "ready", "paired": paired })))
+        .is_err()
+    {
         return;
     }
     // wake now and then to see whether the server stopped
@@ -558,7 +577,14 @@ fn serve(mut stream: TcpStream, conn: u64, pairing: &Shared, tx: &UnboundedSende
             match stream.read(&mut buf) {
                 Ok(0) => return,
                 Ok(n) => buf[..n].to_vec(),
-                Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => continue,
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                    ) =>
+                {
+                    continue;
+                }
                 Err(_) => return,
             }
         } else {
@@ -584,7 +610,9 @@ fn serve(mut stream: TcpStream, conn: u64, pairing: &Shared, tx: &UnboundedSende
                     continue;
                 }
                 Message::Text(text) => {
-                    let Ok(Value::Object(data)) = serde_json::from_str::<Value>(&text) else { continue };
+                    let Ok(Value::Object(data)) = serde_json::from_str::<Value>(&text) else {
+                        continue;
+                    };
                     message_in(conn, &origin, &data, pairing, tx)
                 }
             };
@@ -599,7 +627,13 @@ fn serve(mut stream: TcpStream, conn: u64, pairing: &Shared, tx: &UnboundedSende
 }
 
 /// One message from the extension: pairing, then the site it reports
-fn message_in(conn: u64, origin: &str, data: &Map<String, Value>, pairing: &Shared, tx: &UnboundedSender<Event>) -> Option<Value> {
+fn message_in(
+    conn: u64,
+    origin: &str,
+    data: &Map<String, Value>,
+    pairing: &Shared,
+    tx: &UnboundedSender<Event>,
+) -> Option<Value> {
     let kind = data.get("type").and_then(Value::as_str);
     let mut p = lock(pairing);
     if kind == Some("pair") {
@@ -612,7 +646,9 @@ fn message_in(conn: u64, origin: &str, data: &Map<String, Value>, pairing: &Shar
             p.paired.drain(..skip);
             p.code = None;
             // paired on purpose with a code: shown without asking again
-            let _ = tx.unbounded_send(Event::Paired { origins: p.paired.clone() });
+            let _ = tx.unbounded_send(Event::Paired {
+                origins: p.paired.clone(),
+            });
             return Some(json!({ "type": "paired" }));
         }
         // a code cannot be guessed: a few wrong tries and it is gone
@@ -629,7 +665,12 @@ fn message_in(conn: u64, origin: &str, data: &Map<String, Value>, pairing: &Shar
     if kind == Some("site") {
         let s = |k: &str| data.get(k).and_then(Value::as_str);
         let activity = site_activity(s("site"), s("name"), s("kind")).map(Box::new);
-        let _ = tx.unbounded_send(Event::Activity { conn, client_id: EXTENSION_ID.into(), pid: None, activity });
+        let _ = tx.unbounded_send(Event::Activity {
+            conn,
+            client_id: EXTENSION_ID.into(),
+            pid: None,
+            activity,
+        });
     }
     None
 }

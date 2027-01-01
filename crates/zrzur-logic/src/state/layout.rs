@@ -28,7 +28,11 @@ pub fn rel_path(path: &str) -> String {
             (end > 0).then(|| &r[end..])
         })
         .unwrap_or(path);
-    if rest.is_empty() { "/".into() } else { rest.into() }
+    if rest.is_empty() {
+        "/".into()
+    } else {
+        rest.into()
+    }
 }
 
 /// `paramsFromPathname(pathname).serverId`: the first `/server/<26 x [A-Z0-9]>`.
@@ -37,7 +41,10 @@ pub fn server_id_from_path(pathname: &str) -> Option<&str> {
     while let Some(i) = pathname[from..].find("/server/") {
         let start = from + i + "/server/".len();
         let id = pathname.get(start..start + 26);
-        if let Some(id) = id.filter(|id| id.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())) {
+        if let Some(id) = id.filter(|id| {
+            id.bytes()
+                .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+        }) {
             return Some(id);
         }
         from = from + i + 1;

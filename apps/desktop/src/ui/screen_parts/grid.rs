@@ -8,7 +8,9 @@
 //! height and `wide` its share of the row's width. A file from before has
 //! neither field, so it reads as it was: one part a row.
 
-use crate::ui::settings::screen_layout::{MAX_CELLS, MAX_PARTS, MAX_ROWS, MIN_PARTS, MIN_SHARE, Part, make};
+use crate::ui::settings::screen_layout::{
+    MAX_CELLS, MAX_PARTS, MAX_ROWS, MIN_PARTS, MIN_SHARE, Part, make,
+};
 
 /// Between two rows and between two parts of a row
 pub const GAP: f32 = 8.;
@@ -34,7 +36,12 @@ impl Rect {
     /// Between `self` (t = 0) and `to` (t = 1)
     pub fn toward(&self, to: &Rect, t: f32) -> Rect {
         let m = |a: f32, b: f32| a + (b - a) * t;
-        Rect { x: m(self.x, to.x), y: m(self.y, to.y), w: m(self.w, to.w), h: m(self.h, to.h) }
+        Rect {
+            x: m(self.x, to.x),
+            y: m(self.y, to.y),
+            w: m(self.w, to.w),
+            h: m(self.h, to.h),
+        }
     }
 }
 
@@ -61,13 +68,19 @@ impl Row {
     }
 
     fn least(&self) -> f32 {
-        self.cells.iter().map(|p| least_height(&p.kind)).fold(0., f32::max)
+        self.cells
+            .iter()
+            .map(|p| least_height(&p.kind))
+            .fold(0., f32::max)
     }
 }
 
 /// The small parts of a phone's home screen, drawn without a bar
 pub fn is_widget(kind: &str) -> bool {
-    matches!(kind, "clock" | "picture" | "shortcuts" | "voice" | "friends" | "events" | "chats")
+    matches!(
+        kind,
+        "clock" | "picture" | "shortcuts" | "voice" | "friends" | "events" | "chats"
+    )
 }
 
 pub fn least_height(kind: &str) -> f32 {
@@ -106,7 +119,10 @@ pub fn rows(parts: &[Part]) -> Vec<Row> {
     for p in parts {
         match out.last_mut() {
             Some(row) if p.beside => row.cells.push(p.clone()),
-            _ => out.push(Row { size: p.size, cells: vec![p.clone()] }),
+            _ => out.push(Row {
+                size: p.size,
+                cells: vec![p.clone()],
+            }),
         }
     }
     out
@@ -118,17 +134,30 @@ pub fn flat(rows: Vec<Row>) -> Vec<Part> {
     let mut out = vec![];
     for row in rows {
         let folded = row.folded();
-        let total: f64 = row.cells.iter().map(|p| p.wide).sum::<f64>().max(f64::MIN_POSITIVE);
+        let total: f64 = row
+            .cells
+            .iter()
+            .map(|p| p.wide)
+            .sum::<f64>()
+            .max(f64::MIN_POSITIVE);
         for (i, p) in row.cells.into_iter().enumerate() {
             let wide = p.wide / total * 100.;
-            out.push(Part { beside: i > 0, size: row.size, wide, folded, ..p });
+            out.push(Part {
+                beside: i > 0,
+                size: row.size,
+                wide,
+                folded,
+                ..p
+            });
         }
     }
     out
 }
 
 fn at(rows: &[Row], id: &str) -> Option<(usize, usize)> {
-    rows.iter().enumerate().find_map(|(r, row)| row.cells.iter().position(|p| p.id == id).map(|c| (r, c)))
+    rows.iter()
+        .enumerate()
+        .find_map(|(r, row)| row.cells.iter().position(|p| p.id == id).map(|c| (r, c)))
 }
 
 /// Takes a part out; its row goes when it was alone in it
@@ -146,7 +175,10 @@ fn take(rows: &mut Vec<Row>, id: &str) -> Option<Part> {
 pub enum Spot {
     /// a row of its own, before row `n`
     Row(usize),
-    Beside { row: usize, cell: usize },
+    Beside {
+        row: usize,
+        cell: usize,
+    },
 }
 
 /// Whether one more part may stand in the row
@@ -155,7 +187,10 @@ fn has_room(row: &Row, kind: &str, width: f32) -> bool {
     n <= MAX_CELLS
         && kind != "chips"
         && row.cells.iter().all(|p| p.kind != "chips")
-        && row.cells.iter().map(|p| least_width(&p.kind)).sum::<f32>() + least_width(kind) + GAP * (n - 1) as f32 <= width
+        && row.cells.iter().map(|p| least_width(&p.kind)).sum::<f32>()
+            + least_width(kind)
+            + GAP * (n - 1) as f32
+            <= width
 }
 
 fn insert(rows: &mut Vec<Row>, mut part: Part, spot: Spot) {
@@ -169,7 +204,13 @@ fn insert(rows: &mut Vec<Row>, mut part: Part, spot: Spot) {
         }
         Spot::Beside { row, .. } | Spot::Row(row) => {
             part.wide = 100.;
-            rows.insert(row.min(rows.len()), Row { size: part.size, cells: vec![part] });
+            rows.insert(
+                row.min(rows.len()),
+                Row {
+                    size: part.size,
+                    cells: vec![part],
+                },
+            );
         }
     }
 }
@@ -177,7 +218,9 @@ fn insert(rows: &mut Vec<Row>, mut part: Part, spot: Spot) {
 /// The part with `id` at `spot`
 pub fn put(parts: &[Part], id: &str, spot: Spot) -> Vec<Part> {
     let mut r = rows(parts);
-    let Some(part) = take(&mut r, id) else { return parts.to_vec() };
+    let Some(part) = take(&mut r, id) else {
+        return parts.to_vec();
+    };
     if matches!(spot, Spot::Row(_)) && r.len() >= MAX_ROWS {
         return parts.to_vec();
     }
@@ -187,7 +230,12 @@ pub fn put(parts: &[Part], id: &str, spot: Spot) -> Vec<Part> {
 
 /// A new part under the others (beside the last ones when the rows are all
 /// taken); `None` when there is no place left
-pub fn add(parts: &[Part], kind: &str, path: Option<String>, width: f32) -> Option<(Vec<Part>, String)> {
+pub fn add(
+    parts: &[Part],
+    kind: &str,
+    path: Option<String>,
+    width: f32,
+) -> Option<(Vec<Part>, String)> {
     if parts.len() >= MAX_PARTS {
         return None;
     }
@@ -198,20 +246,35 @@ pub fn add(parts: &[Part], kind: &str, path: Option<String>, width: f32) -> Opti
     // room for two and they are about as high
     let pair = r.last().is_some_and(|row| {
         let p = &row.cells[0];
-        is_widget(kind) && row.cells.len() == 1 && is_widget(&p.kind) && !p.folded && first_size(&p.kind) == part.size && width >= 720.
+        is_widget(kind)
+            && row.cells.len() == 1
+            && is_widget(&p.kind)
+            && !p.folded
+            && first_size(&p.kind) == part.size
+            && width >= 720.
     });
     let spot = if pair {
-        Spot::Beside { row: r.len() - 1, cell: 1 }
+        Spot::Beside {
+            row: r.len() - 1,
+            cell: 1,
+        }
     } else if r.len() < MAX_ROWS {
         // the channels in one line belong over everything
         Spot::Row(if kind == "chips" { 0 } else { r.len() })
     } else {
         let row = r.iter().rposition(|row| has_room(row, kind, width))?;
-        Spot::Beside { row, cell: r[row].cells.len() }
+        Spot::Beside {
+            row,
+            cell: r[row].cells.len(),
+        }
     };
     // its share comes from all the others alike
     if matches!(spot, Spot::Row(_)) {
-        let total: f64 = r.iter().filter(|x| x.fixed().is_none()).map(|x| x.size).sum();
+        let total: f64 = r
+            .iter()
+            .filter(|x| x.fixed().is_none())
+            .map(|x| x.size)
+            .sum();
         if total > 0. {
             for row in r.iter_mut().filter(|x| x.fixed().is_none()) {
                 row.size = row.size / total * (100. - part.size);
@@ -225,7 +288,9 @@ pub fn add(parts: &[Part], kind: &str, path: Option<String>, width: f32) -> Opti
 /// The part's row in two: a new part under it with half its height
 pub fn split(parts: &[Part], id: &str, kind: &str, path: Option<String>) -> Vec<Part> {
     let mut r = rows(parts);
-    let Some((row, _)) = at(&r, id) else { return parts.to_vec() };
+    let Some((row, _)) = at(&r, id) else {
+        return parts.to_vec();
+    };
     if parts.len() >= MAX_PARTS || r.len() >= MAX_ROWS {
         return parts.to_vec();
     }
@@ -234,7 +299,11 @@ pub fn split(parts: &[Part], id: &str, kind: &str, path: Option<String>) -> Vec<
     for p in r[row].cells.iter_mut() {
         p.folded = false;
     }
-    insert(&mut r, make(if kind == "here" { "members" } else { kind }, half, path), Spot::Row(row + 1));
+    insert(
+        &mut r,
+        make(if kind == "here" { "members" } else { kind }, half, path),
+        Spot::Row(row + 1),
+    );
     flat(r)
 }
 
@@ -249,12 +318,20 @@ pub fn remove(parts: &[Part], id: &str) -> Vec<Part> {
         return parts.to_vec();
     }
     let mut r = rows(parts);
-    let Some((row, _)) = at(&r, id) else { return parts.to_vec() };
-    let (alone, size) = (r[row].cells.len() == 1 && r[row].fixed().is_none(), r[row].size);
+    let Some((row, _)) = at(&r, id) else {
+        return parts.to_vec();
+    };
+    let (alone, size) = (
+        r[row].cells.len() == 1 && r[row].fixed().is_none(),
+        r[row].size,
+    );
     take(&mut r, id);
     // the height of a row that goes is given to the one before it
     if alone && !r.is_empty() {
-        let heir = (0..row).rev().chain(row..r.len()).find(|i| r[*i].fixed().is_none());
+        let heir = (0..row)
+            .rev()
+            .chain(row..r.len())
+            .find(|i| r[*i].fixed().is_none());
         if let Some(i) = heir {
             r[i].size += size;
         }
@@ -288,7 +365,9 @@ pub enum Dir {
 /// into the row above (start) or below (end) when it stands alone.
 pub fn step(parts: &[Part], id: &str, dir: Dir, width: f32) -> Vec<Part> {
     let r = rows(parts);
-    let Some((row, cell)) = at(&r, id) else { return parts.to_vec() };
+    let Some((row, cell)) = at(&r, id) else {
+        return parts.to_vec();
+    };
     let n = r[row].cells.len();
     let kind = r[row].cells[cell].kind.clone();
     let alone = n == 1;
@@ -297,11 +376,22 @@ pub fn step(parts: &[Part], id: &str, dir: Dir, width: f32) -> Vec<Part> {
         Dir::Down if !alone => Spot::Row(row + 1),
         Dir::Up if row > 0 => Spot::Row(row - 1),
         Dir::Down if row + 1 < r.len() => Spot::Row(row + 1),
-        Dir::Start if cell > 0 => Spot::Beside { row, cell: cell - 1 },
-        Dir::End if cell + 1 < n => Spot::Beside { row, cell: cell + 1 },
-        Dir::Start if alone && row > 0 && has_room(&r[row - 1], &kind, width) => Spot::Beside { row: row - 1, cell: r[row - 1].cells.len() },
+        Dir::Start if cell > 0 => Spot::Beside {
+            row,
+            cell: cell - 1,
+        },
+        Dir::End if cell + 1 < n => Spot::Beside {
+            row,
+            cell: cell + 1,
+        },
+        Dir::Start if alone && row > 0 && has_room(&r[row - 1], &kind, width) => Spot::Beside {
+            row: row - 1,
+            cell: r[row - 1].cells.len(),
+        },
         // the row below is the one at `row` once this part is out
-        Dir::End if alone && row + 1 < r.len() && has_room(&r[row + 1], &kind, width) => Spot::Beside { row, cell: 0 },
+        Dir::End if alone && row + 1 < r.len() && has_room(&r[row + 1], &kind, width) => {
+            Spot::Beside { row, cell: 0 }
+        }
         _ => return parts.to_vec(),
     };
     put(parts, id, spot)
@@ -316,12 +406,22 @@ pub fn resize_row(parts: &[Part], index: usize, dy: f32, height: f32) -> Vec<Par
     }
     let a = (0..=index).rev().find(|i| r[*i].fixed().is_none());
     let b = (index + 1..r.len()).find(|i| r[*i].fixed().is_none());
-    let (Some(a), Some(b)) = (a, b) else { return parts.to_vec() };
+    let (Some(a), Some(b)) = (a, b) else {
+        return parts.to_vec();
+    };
     let room = flexible(&r, height).max(1.);
-    let total: f64 = r.iter().filter(|x| x.fixed().is_none()).map(|x| x.size).sum::<f64>().max(f64::MIN_POSITIVE);
+    let total: f64 = r
+        .iter()
+        .filter(|x| x.fixed().is_none())
+        .map(|x| x.size)
+        .sum::<f64>()
+        .max(f64::MIN_POSITIVE);
     let share = |px: f32| (px / room) as f64 * total;
     let both = r[a].size + r[b].size;
-    let (la, lb) = (share(r[a].least()).min(both / 2.), share(r[b].least()).min(both / 2.));
+    let (la, lb) = (
+        share(r[a].least()).min(both / 2.),
+        share(r[b].least()).min(both / 2.),
+    );
     let next = (r[a].size + share(dy)).clamp(la, both - lb);
     r[a].size = next;
     r[b].size = both - next;
@@ -331,13 +431,20 @@ pub fn resize_row(parts: &[Part], index: usize, dy: f32, height: f32) -> Vec<Par
 /// The line after part `cell` of row `row` moved by `dx` towards the end
 pub fn resize_cell(parts: &[Part], row: usize, cell: usize, dx: f32, width: f32) -> Vec<Part> {
     let mut r = rows(parts);
-    let Some(line) = r.get_mut(row) else { return parts.to_vec() };
+    let Some(line) = r.get_mut(row) else {
+        return parts.to_vec();
+    };
     let n = line.cells.len();
     if cell + 1 >= n {
         return parts.to_vec();
     }
     let room = (width - GAP * (n - 1) as f32).max(1.);
-    let total: f64 = line.cells.iter().map(|p| p.wide).sum::<f64>().max(f64::MIN_POSITIVE);
+    let total: f64 = line
+        .cells
+        .iter()
+        .map(|p| p.wide)
+        .sum::<f64>()
+        .max(f64::MIN_POSITIVE);
     let share = |px: f32| (px / room) as f64 * total;
     let both = line.cells[cell].wide + line.cells[cell + 1].wide;
     let least = |p: &Part| share(least_width(&p.kind)).min(both / 2.);
@@ -352,14 +459,28 @@ pub fn resize_cell(parts: &[Part], row: usize, cell: usize, dx: f32, width: f32)
 /// last row), its end line (the start one for the last of a row)
 pub fn grow(parts: &[Part], id: &str, dx: f32, dy: f32, width: f32, height: f32) -> Vec<Part> {
     let r = rows(parts);
-    let Some((row, cell)) = at(&r, id) else { return parts.to_vec() };
+    let Some((row, cell)) = at(&r, id) else {
+        return parts.to_vec();
+    };
     let mut next = parts.to_vec();
     if dy != 0. {
-        next = if row + 1 < r.len() { resize_row(&next, row, dy, height) } else if row > 0 { resize_row(&next, row - 1, -dy, height) } else { next };
+        next = if row + 1 < r.len() {
+            resize_row(&next, row, dy, height)
+        } else if row > 0 {
+            resize_row(&next, row - 1, -dy, height)
+        } else {
+            next
+        };
     }
     if dx != 0. {
         let n = r[row].cells.len();
-        next = if cell + 1 < n { resize_cell(&next, row, cell, dx, width) } else if cell > 0 { resize_cell(&next, row, cell - 1, -dx, width) } else { next };
+        next = if cell + 1 < n {
+            resize_cell(&next, row, cell, dx, width)
+        } else if cell > 0 {
+            resize_cell(&next, row, cell - 1, -dx, width)
+        } else {
+            next
+        };
     }
     next
 }
@@ -380,12 +501,30 @@ fn share_out(room: f32, wants: &[(f64, f32)]) -> Vec<f32> {
     }
     let mut held = vec![false; wants.len()];
     loop {
-        let left = room - wants.iter().zip(&held).filter(|(_, h)| **h).map(|(w, _)| w.1).sum::<f32>();
-        let total: f64 = wants.iter().zip(&held).filter(|(_, h)| !**h).map(|(w, _)| w.0).sum::<f64>().max(f64::MIN_POSITIVE);
+        let left = room
+            - wants
+                .iter()
+                .zip(&held)
+                .filter(|(_, h)| **h)
+                .map(|(w, _)| w.1)
+                .sum::<f32>();
+        let total: f64 = wants
+            .iter()
+            .zip(&held)
+            .filter(|(_, h)| !**h)
+            .map(|(w, _)| w.0)
+            .sum::<f64>()
+            .max(f64::MIN_POSITIVE);
         let size = |w: &(f64, f32)| (w.0 / total) as f32 * left;
-        let short: Vec<usize> = (0..wants.len()).filter(|i| !held[*i] && size(&wants[*i]) < wants[*i].1).collect();
+        let short: Vec<usize> = (0..wants.len())
+            .filter(|i| !held[*i] && size(&wants[*i]) < wants[*i].1)
+            .collect();
         if short.is_empty() {
-            return wants.iter().zip(&held).map(|(w, h)| if *h { w.1 } else { size(w) }).collect();
+            return wants
+                .iter()
+                .zip(&held)
+                .map(|(w, h)| if *h { w.1 } else { size(w) })
+                .collect();
         }
         for i in short {
             held[i] = true;
@@ -412,7 +551,11 @@ impl Places {
 pub fn places(parts: &[Part], w: f32, h: f32, rtl: bool) -> Places {
     let r = rows(parts);
     let mut out = Places::default();
-    let wants: Vec<(f64, f32)> = r.iter().filter(|x| x.fixed().is_none()).map(|x| (x.size.max(0.), x.least())).collect();
+    let wants: Vec<(f64, f32)> = r
+        .iter()
+        .filter(|x| x.fixed().is_none())
+        .map(|x| (x.size.max(0.), x.least()))
+        .collect();
     let mut heights = share_out(flexible(&r, h), &wants).into_iter();
     let turn = |x: f32, width: f32| if rtl { w - x - width } else { x };
     let mut y = 0.;
@@ -420,20 +563,49 @@ pub fn places(parts: &[Part], w: f32, h: f32, rtl: bool) -> Places {
     for (ri, row) in r.iter().enumerate() {
         let height = row.fixed().unwrap_or_else(|| heights.next().unwrap_or(0.));
         let n = row.cells.len();
-        let wants: Vec<(f64, f32)> = row.cells.iter().map(|p| (p.wide.max(0.), least_width(&p.kind))).collect();
+        let wants: Vec<(f64, f32)> = row
+            .cells
+            .iter()
+            .map(|p| (p.wide.max(0.), least_width(&p.kind)))
+            .collect();
         let widths = share_out(w - GAP * (n - 1) as f32, &wants);
         let mut x = 0.;
         for (ci, (p, width)) in row.cells.iter().zip(widths).enumerate() {
-            out.parts.push((p.id.clone(), Rect { x: turn(x, width), y, w: width, h: height }));
+            out.parts.push((
+                p.id.clone(),
+                Rect {
+                    x: turn(x, width),
+                    y,
+                    w: width,
+                    h: height,
+                },
+            ));
             x += width;
             if ci + 1 < n {
-                out.cells.push((ri, ci, Rect { x: turn(x, GAP), y, w: GAP, h: height }));
+                out.cells.push((
+                    ri,
+                    ci,
+                    Rect {
+                        x: turn(x, GAP),
+                        y,
+                        w: GAP,
+                        h: height,
+                    },
+                ));
                 x += GAP;
             }
         }
         y += height;
         if ri + 1 < count {
-            out.rows.push((ri, Rect { x: 0., y, w, h: GAP }));
+            out.rows.push((
+                ri,
+                Rect {
+                    x: 0.,
+                    y,
+                    w,
+                    h: GAP,
+                },
+            ));
             y += GAP;
         }
     }
@@ -443,7 +615,15 @@ pub fn places(parts: &[Part], w: f32, h: f32, rtl: bool) -> Places {
 /// Where the carried part would go with the pointer at `x`, `y`: near the
 /// upper or lower edge of a row, a row of its own there; in its middle,
 /// beside what stands in it. `None`: over its own place, nothing changes.
-pub fn spot_at(parts: &[Part], id: &str, x: f32, y: f32, w: f32, h: f32, rtl: bool) -> Option<Spot> {
+pub fn spot_at(
+    parts: &[Part],
+    id: &str,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    rtl: bool,
+) -> Option<Spot> {
     let all = rows(parts);
     let now = places(parts, w, h, rtl);
     if now.of(id)?.has(x, y) {
@@ -456,11 +636,19 @@ pub fn spot_at(parts: &[Part], id: &str, x: f32, y: f32, w: f32, h: f32, rtl: bo
         let r = row.cells.first().and_then(|p| now.of(&p.id))?;
         let cells: Vec<Part> = row.cells.iter().filter(|p| p.id != id).cloned().collect();
         if !cells.is_empty() {
-            rest.push((Row { size: row.size, cells }, r));
+            rest.push((
+                Row {
+                    size: row.size,
+                    cells,
+                },
+                r,
+            ));
         }
     }
     let under = rest.iter().position(|(_, r)| y < r.y + r.h + GAP / 2.);
-    let Some(i) = under else { return Some(Spot::Row(rest.len())) };
+    let Some(i) = under else {
+        return Some(Spot::Row(rest.len()));
+    };
     let (row, r) = &rest[i];
     let edge = (r.h * 0.3).min(90.);
     let room = has_room(row, &kind, w);
@@ -506,7 +694,12 @@ pub fn tidy(parts: Vec<Part>) -> Vec<Part> {
     }
     let mut r = rows(&parts);
     while r.len() > MAX_ROWS {
-        let Some(i) = r.iter().rposition(|row| row.cells.iter().all(|p| p.kind != "here")) else { break };
+        let Some(i) = r
+            .iter()
+            .rposition(|row| row.cells.iter().all(|p| p.kind != "here"))
+        else {
+            break;
+        };
         r.remove(i);
     }
     for _ in 0..2 {
@@ -532,7 +725,17 @@ mod tests {
 
     /// "here,clock|members": rows by |, parts by ,
     fn drawn(p: &[Part]) -> String {
-        rows(p).iter().map(|r| r.cells.iter().map(|c| c.kind.as_str()).collect::<Vec<_>>().join(",")).collect::<Vec<_>>().join("|")
+        rows(p)
+            .iter()
+            .map(|r| {
+                r.cells
+                    .iter()
+                    .map(|c| c.kind.as_str())
+                    .collect::<Vec<_>>()
+                    .join(",")
+            })
+            .collect::<Vec<_>>()
+            .join("|")
     }
 
     #[test]
@@ -552,11 +755,20 @@ mod tests {
         let p = parts(&["here", "clock", "members"]);
         let id = p[1].id.clone();
         assert_eq!(drawn(&step(&p, &id, Dir::Up, 1000.)), "clock|here|members");
-        assert_eq!(drawn(&step(&p, &id, Dir::Down, 1000.)), "here|members|clock");
+        assert_eq!(
+            drawn(&step(&p, &id, Dir::Down, 1000.)),
+            "here|members|clock"
+        );
         let r = step(&p, &id, Dir::Start, 1000.);
         assert_eq!(drawn(&r), "here,clock|members");
-        assert_eq!(drawn(&step(&r, &id, Dir::Start, 1000.)), "clock,here|members");
-        assert_eq!(drawn(&step(&r, &id, Dir::Down, 1000.)), "here|clock|members");
+        assert_eq!(
+            drawn(&step(&r, &id, Dir::Start, 1000.)),
+            "clock,here|members"
+        );
+        assert_eq!(
+            drawn(&step(&r, &id, Dir::Down, 1000.)),
+            "here|clock|members"
+        );
         assert_eq!(drawn(&step(&p, &id, Dir::End, 1000.)), "here|clock,members");
         // no room beside in a narrow window; nothing over the first row
         assert_eq!(step(&p, &id, Dir::Start, 300.), p);
@@ -573,11 +785,23 @@ mod tests {
         assert_eq!(drawn(&p), "here");
         // where I am never goes
         assert_eq!(remove(&r, &r[0].id), r);
-        assert_eq!(drawn(&add(&r, "chips", None, 1000.).unwrap().0), "chips|here|clock");
+        assert_eq!(
+            drawn(&add(&r, "chips", None, 1000.).unwrap().0),
+            "chips|here|clock"
+        );
         // widgets about as high pair up where there is room for two
-        assert_eq!(drawn(&add(&r, "shortcuts", None, 1000.).unwrap().0), "here|clock,shortcuts");
-        assert_eq!(drawn(&add(&r, "shortcuts", None, 500.).unwrap().0), "here|clock|shortcuts");
-        assert_eq!(drawn(&add(&r, "chats", None, 1000.).unwrap().0), "here|clock|chats");
+        assert_eq!(
+            drawn(&add(&r, "shortcuts", None, 1000.).unwrap().0),
+            "here|clock,shortcuts"
+        );
+        assert_eq!(
+            drawn(&add(&r, "shortcuts", None, 500.).unwrap().0),
+            "here|clock|shortcuts"
+        );
+        assert_eq!(
+            drawn(&add(&r, "chats", None, 1000.).unwrap().0),
+            "here|clock|chats"
+        );
         // rows first, then beside, then full
         let mut p = parts(&["here"]);
         while let Some((next, _)) = add(&p, "clock", None, 1000.) {
@@ -599,7 +823,10 @@ mod tests {
         assert_eq!(resize_row(&p, 2, 10., 1000.), p);
         // 100 px are 100 px
         let before = places(&p, 800., 1016., false).of(&p[0].id).unwrap().h;
-        let after = places(&resize_row(&p, 0, 100., 1016.), 800., 1016., false).of(&p[0].id).unwrap().h;
+        let after = places(&resize_row(&p, 0, 100., 1016.), 800., 1016., false)
+            .of(&p[0].id)
+            .unwrap()
+            .h;
         assert!((after - before - 100.).abs() < 0.01);
     }
 
@@ -624,7 +851,10 @@ mod tests {
         assert!((rl.of(&p[0].id).unwrap().x - 408.).abs() < 0.01);
         assert_eq!(rl.of(&p[1].id).unwrap().x, 0.);
         let r = resize_cell(&p, 0, 0, 9000., 1008.);
-        assert!((places(&r, 1008., 500., false).of(&p[1].id).unwrap().w - least_width("clock")).abs() < 0.01);
+        assert!(
+            (places(&r, 1008., 500., false).of(&p[1].id).unwrap().w - least_width("clock")).abs()
+                < 0.01
+        );
     }
 
     #[test]
@@ -650,14 +880,26 @@ mod tests {
         let at = |x: f32, y: f32, rtl: bool| spot_at(&p, &id, x, y, 1000., 1000., rtl);
         assert_eq!(at(500., here.y + 5., false), Some(Spot::Row(0)));
         assert_eq!(at(500., here.y + here.h - 5., false), Some(Spot::Row(1)));
-        assert_eq!(at(100., here.y + here.h / 2., false), Some(Spot::Beside { row: 0, cell: 0 }));
-        assert_eq!(at(900., here.y + here.h / 2., false), Some(Spot::Beside { row: 0, cell: 1 }));
-        assert_eq!(at(900., here.y + here.h / 2., true), Some(Spot::Beside { row: 0, cell: 0 }));
+        assert_eq!(
+            at(100., here.y + here.h / 2., false),
+            Some(Spot::Beside { row: 0, cell: 0 })
+        );
+        assert_eq!(
+            at(900., here.y + here.h / 2., false),
+            Some(Spot::Beside { row: 0, cell: 1 })
+        );
+        assert_eq!(
+            at(900., here.y + here.h / 2., true),
+            Some(Spot::Beside { row: 0, cell: 0 })
+        );
         // over itself: nothing; below everything: the end
         assert_eq!(at(500., 990., false), None);
         assert_eq!(at(500., 1200., false), Some(Spot::Row(2)));
         // a narrow window has no beside
-        assert_eq!(spot_at(&p, &id, 100., here.y + here.h * 0.4, 300., 1000., false), Some(Spot::Row(0)));
+        assert_eq!(
+            spot_at(&p, &id, 100., here.y + here.h * 0.4, 300., 1000., false),
+            Some(Spot::Row(0))
+        );
     }
 
     #[test]

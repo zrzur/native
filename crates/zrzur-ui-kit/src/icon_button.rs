@@ -230,7 +230,9 @@ impl RenderOnce for IconButton {
         let focus = t.focus;
         // (lane buttons) the same top light and fill glow as the kit Button
         let lift = match self.variant {
-            IconButtonVariant::Filled => super::button::lift(super::ButtonVariant::Filled, None, &t),
+            IconButtonVariant::Filled => {
+                super::button::lift(super::ButtonVariant::Filled, None, &t)
+            }
             IconButtonVariant::Tonal => super::button::lift(super::ButtonVariant::Tonal, None, &t),
             _ => vec![],
         };
@@ -277,11 +279,16 @@ impl RenderOnce for IconButton {
             .when(enabled, |d| {
                 d.cursor_pointer()
                     .active(move |s| s.bg(active))
-                    .tab_index(0).on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default()).focus_visible(move |s| s.shadow(lift_focus))
+                    .tab_index(0)
+                    .on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
+                    .focus_visible(move |s| s.shadow(lift_focus))
             })
             .when(shaped && enabled, |d| {
                 // .z-control-feedback: 4% of the colour, eased in 120 ms
-                d.child(ripple(group.clone(), fg, false).group_hover(group.clone(), move |s| s.opacity(0.04 * ht)))
+                d.child(
+                    ripple(group.clone(), fg, false)
+                        .group_hover(group.clone(), move |s| s.opacity(0.04 * ht)),
+                )
             })
             // (lane fixJ) a vector icon that gives in on a press; its hover
             // colour eases in with the fill

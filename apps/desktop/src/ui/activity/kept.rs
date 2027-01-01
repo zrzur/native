@@ -27,7 +27,8 @@ use windows::Win32::System::Com::IStream;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::SHCreateMemStream;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, HWND_MESSAGE, KillTimer, PostMessageW, RegisterClassExW, SetTimer, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_TIMER, WNDCLASSEXW,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, HWND_MESSAGE, KillTimer, PostMessageW,
+    RegisterClassExW, SetTimer, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_TIMER, WNDCLASSEXW,
 };
 use windows_core::{BOOL, HSTRING, Interface as _, PCWSTR, w};
 
@@ -115,7 +116,11 @@ impl Pace {
     }
 
     fn is_still(&self) -> bool {
-        self.moved.lock().unwrap_or_else(|e| e.into_inner()).elapsed() > STILL
+        self.moved
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .elapsed()
+            > STILL
     }
 
     fn is_tired(&self) -> bool {
@@ -154,7 +159,8 @@ thread_local! {
 }
 
 fn desk(window: HWND) -> Option<Rc<Desk>> {
-    NOW.with(|n| n.try_borrow().ok()?.clone()).filter(|d| d.window == window)
+    NOW.with(|n| n.try_borrow().ok()?.clone())
+        .filter(|d| d.window == window)
 }
 
 /// Rings at the app's own thread
@@ -174,20 +180,48 @@ unsafe extern "system" fn procedure(window: HWND, msg: u32, w: WPARAM, l: LPARAM
     if (msg == WM_APP || msg == WM_TIMER)
         && let Some(d) = desk(window)
     {
-        if msg == WM_APP { d.hear() } else { d.late() }
+        if msg == WM_APP {
+            d.hear()
+        } else {
+            d.late()
+        }
         return LRESULT(0);
     }
     unsafe { DefWindowProcW(window, msg, w, l) }
 }
 
 /// For the page that starts now. A fault here means only that nothing is kept.
-pub fn start(core: &ICoreWebView2, env: &ICoreWebView2Environment, origin: &str, owner: Owner) -> windows_core::Result<()> {
+pub fn start(
+    core: &ICoreWebView2,
+    env: &ICoreWebView2Environment,
+    origin: &str,
+    owner: Owner,
+) -> windows_core::Result<()> {
     over();
     let window = unsafe {
         let module = GetModuleHandleW(None)?.into();
         // the second time it is there already
-        RegisterClassExW(&WNDCLASSEXW { cbSize: size_of::<WNDCLASSEXW>() as u32, lpfnWndProc: Some(procedure), hInstance: module, lpszClassName: CLASS, ..Default::default() });
-        CreateWindowExW(WINDOW_EX_STYLE(0), CLASS, PCWSTR::null(), WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, Some(module), None)?
+        RegisterClassExW(&WNDCLASSEXW {
+            cbSize: size_of::<WNDCLASSEXW>() as u32,
+            lpfnWndProc: Some(procedure),
+            hInstance: module,
+            lpszClassName: CLASS,
+            ..Default::default()
+        });
+        CreateWindowExW(
+            WINDOW_EX_STYLE(0),
+            CLASS,
+            PCWSTR::null(),
+            WINDOW_STYLE(0),
+            0,
+            0,
+            0,
+            0,
+            Some(HWND_MESSAGE),
+            None,
+            Some(module),
+            None,
+        )?
     };
     let (tell, news) = channel();
     let bell = Bell(window.0 as isize, tell);
@@ -200,7 +234,10 @@ pub fn start(core: &ICoreWebView2, env: &ICoreWebView2Environment, origin: &str,
         }
     });
     let wanted = Arc::new(Mutex::new(wanted));
-    let pace = Arc::new(Pace { moved: Mutex::new(Instant::now()), slow: AtomicU32::new(0) });
+    let pace = Arc::new(Pace {
+        moved: Mutex::new(Instant::now()),
+        slow: AtomicU32::new(0),
+    });
     for _ in 0..2 {
         let (s, b, wanted, pace) = (shelf.clone(), bell.clone(), wanted.clone(), pace.clone());
         std::thread::spawn(move || {
@@ -220,7 +257,10 @@ pub fn start(core: &ICoreWebView2, env: &ICoreWebView2Environment, origin: &str,
                     })
                 });
                 b.say(match got {
-                    Ok(got) => News::Read(id, got.and_then(|(says, body)| Some((says, memory(&body)?)))),
+                    Ok(got) => News::Read(
+                        id,
+                        got.and_then(|(says, body)| Some((says, memory(&body)?))),
+                    ),
                     Err(cache::Slow) => {
                         pace.slow.fetch_add(1, Ordering::Relaxed);
                         News::Slow(id)
@@ -253,29 +293,37 @@ pub fn start(core: &ICoreWebView2, env: &ICoreWebView2Environment, origin: &str,
     let at = window.0 as isize;
     let r = (|| unsafe {
         let mut token = 0i64;
-        core.AddWebResourceRequestedFilter(&HSTRING::from(format!("{origin}/*")), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)?;
+        core.AddWebResourceRequestedFilter(
+            &HSTRING::from(format!("{origin}/*")),
+            COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
+        )?;
         core.add_WebResourceRequested(
-            &WebResourceRequestedEventHandler::create(Box::new(move |_, a: Option<ICoreWebView2WebResourceRequestedEventArgs>| {
-                if let (Some(a), Some(d)) = (a, desk(HWND(at as _)))
-                    && let Err(e) = d.asked(a)
-                {
-                    log::warn!("activity: a kept file was not looked for: {e}");
-                }
-                Ok(())
-            })),
+            &WebResourceRequestedEventHandler::create(Box::new(
+                move |_, a: Option<ICoreWebView2WebResourceRequestedEventArgs>| {
+                    if let (Some(a), Some(d)) = (a, desk(HWND(at as _)))
+                        && let Err(e) = d.asked(a)
+                    {
+                        log::warn!("activity: a kept file was not looked for: {e}");
+                    }
+                    Ok(())
+                },
+            )),
             &mut token,
         )?;
-        core.cast::<ICoreWebView2_2>()?.add_WebResourceResponseReceived(
-            &WebResourceResponseReceivedEventHandler::create(Box::new(move |_, a: Option<ICoreWebView2WebResourceResponseReceivedEventArgs>| {
-                if let (Some(a), Some(d)) = (a, desk(HWND(at as _)))
-                    && let Err(e) = d.came(&a)
-                {
-                    log::warn!("activity: a file is not kept: {e}");
-                }
-                Ok(())
-            })),
-            &mut token,
-        )
+        core.cast::<ICoreWebView2_2>()?
+            .add_WebResourceResponseReceived(
+                &WebResourceResponseReceivedEventHandler::create(Box::new(
+                    move |_, a: Option<ICoreWebView2WebResourceResponseReceivedEventArgs>| {
+                        if let (Some(a), Some(d)) = (a, desk(HWND(at as _)))
+                            && let Err(e) = d.came(&a)
+                        {
+                            log::warn!("activity: a file is not kept: {e}");
+                        }
+                        Ok(())
+                    },
+                )),
+                &mut token,
+            )
     })();
     if r.is_err() {
         over();
@@ -316,11 +364,19 @@ fn write(shelf: &Shelf, jobs: Receiver<Write>, bell: &Bell) {
             }
             Write::Begin(f) => {
                 now = shelf.begin(&f.path, f.seconds, f.says, f.length);
-                if now.is_some() { News::More } else { News::Next }
+                if now.is_some() {
+                    News::More
+                } else {
+                    News::Next
+                }
             }
             Write::Part(b) => {
                 now = now.take().and_then(|mut w| w.push(&b).map(|()| w));
-                if now.is_some() { News::More } else { News::Next }
+                if now.is_some() {
+                    News::More
+                } else {
+                    News::Next
+                }
             }
             Write::End(whole) => {
                 if let Some(w) = now.take().filter(|_| whole) {
@@ -335,7 +391,9 @@ fn write(shelf: &Shelf, jobs: Receiver<Write>, bell: &Bell) {
 /// All headers as the server sent them. The engine's `GetHeader` gives only
 /// what stands before the first comma: of `private, max-age=60` the `private`,
 /// of the closed browser features the first one.
-fn headers_of(headers: &ICoreWebView2HttpResponseHeaders) -> windows_core::Result<Vec<(String, String)>> {
+fn headers_of(
+    headers: &ICoreWebView2HttpResponseHeaders,
+) -> windows_core::Result<Vec<(String, String)>> {
     let mut all = vec![];
     unsafe {
         let at = headers.GetIterator()?;
@@ -361,25 +419,41 @@ fn headers_of(headers: &ICoreWebView2HttpResponseHeaders) -> windows_core::Resul
 
 /// A header with all its values; empty if it is not there
 fn whole(all: &[(String, String)], name: &str) -> String {
-    all.iter().filter(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str()).collect::<Vec<_>>().join(", ")
+    all.iter()
+        .filter(|(n, _)| n.eq_ignore_ascii_case(name))
+        .map(|(_, v)| v.as_str())
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn fits(coming: &HashMap<String, u64>, path: &str, weight: u64) -> bool {
-    coming.len() < LINE && !coming.contains_key(path) && coming.values().sum::<u64>().saturating_add(weight) <= HELD
+    coming.len() < LINE
+        && !coming.contains_key(path)
+        && coming.values().sum::<u64>().saturating_add(weight) <= HELD
 }
 
 /// The rules for the page out of an answer of the server; `None`: it had none,
 /// so it is not the activity's page
 fn rules_of(says: impl Fn(&str) -> String) -> Option<String> {
     let plain = |v: &String| !v.is_empty() && !v.contains(['\r', '\n', '\0']);
-    let all: Vec<_> = RULES.iter().map(|n| (n, says(n))).filter(|(_, v)| plain(v)).map(|(n, v)| format!("{n}: {v}")).collect();
-    all.first().is_some_and(|f| f.starts_with(RULES[0])).then(|| all.join("\r\n"))
+    let all: Vec<_> = RULES
+        .iter()
+        .map(|n| (n, says(n)))
+        .filter(|(_, v)| plain(v))
+        .map(|(n, v)| format!("{n}: {v}"))
+        .collect();
+    all.first()
+        .is_some_and(|f| f.starts_with(RULES[0]))
+        .then(|| all.join("\r\n"))
 }
 
 /// The headers of a kept file: today's rules, and what the file is
 fn head(rules: &str, says: &[(String, String)]) -> String {
     let mut out = rules.to_owned();
-    for (n, v) in says.iter().filter(|(n, v)| cache::OF_FILE.contains(&n.as_str()) && !v.contains(['\r', '\n', '\0'])) {
+    for (n, v) in says
+        .iter()
+        .filter(|(n, v)| cache::OF_FILE.contains(&n.as_str()) && !v.contains(['\r', '\n', '\0']))
+    {
         out += &format!("\r\n{n}: {v}");
     }
     // the engine asks again if it needs it again, it does not keep it twice
@@ -400,19 +474,37 @@ fn weight(length: &str, encoding: &str) -> Option<(u64, Option<u64>)> {
 
 impl Desk {
     fn asked(&self, a: ICoreWebView2WebResourceRequestedEventArgs) -> windows_core::Result<()> {
-        let Some(shelf) = self.shelf.get().filter(|_| self.rules.borrow().is_some() && !self.pace.is_tired()) else { return Ok(()) };
+        let Some(shelf) = self
+            .shelf
+            .get()
+            .filter(|_| self.rules.borrow().is_some() && !self.pace.is_tired())
+        else {
+            return Ok(());
+        };
         unsafe {
             let request = a.Request()?;
             let address = read(|p| request.Uri(p));
-            let Some(path) = cache::path_of(&self.origin, &address).filter(|p| shelf.has(p)) else { return Ok(()) };
+            let Some(path) = cache::path_of(&self.origin, &address).filter(|p| shelf.has(p)) else {
+                return Ok(());
+            };
             let mut kind = COREWEBVIEW2_WEB_RESOURCE_CONTEXT::default();
             a.ResourceContext(&mut kind)?;
-            if kind == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT || !crate::runtime::only_reads(&read(|p| request.Method(p))) {
+            if kind == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT
+                || !crate::runtime::only_reads(&read(|p| request.Method(p)))
+            {
                 return Ok(());
             }
             // a part, or the page wants to hear the server
             let headers = request.Headers()?;
-            for name in ["range", "if-range", "if-none-match", "if-modified-since", "authorization", "cache-control", "pragma"] {
+            for name in [
+                "range",
+                "if-range",
+                "if-none-match",
+                "if-modified-since",
+                "authorization",
+                "cache-control",
+                "pragma",
+            ] {
                 let mut there = BOOL::default();
                 headers.Contains(&HSTRING::from(name), &mut there)?;
                 if there.as_bool() {
@@ -424,7 +516,9 @@ impl Desk {
             if self.waiting.borrow().is_empty() {
                 self.pace.moved();
             }
-            self.waiting.borrow_mut().insert(id, Waits { args: a, later });
+            self.waiting
+                .borrow_mut()
+                .insert(id, Waits { args: a, later });
             if self.reads.send((id, path.to_owned())).is_err() {
                 self.give(id, None);
             } else {
@@ -436,11 +530,21 @@ impl Desk {
 
     fn give(&self, id: u64, got: Option<(Vec<(String, String)>, Memory)>) {
         // too late: the page has it from the server
-        let Some(w) = self.waiting.borrow_mut().remove(&id) else { return };
+        let Some(w) = self.waiting.borrow_mut().remove(&id) else {
+            return;
+        };
         let rules = self.rules.borrow().clone();
         unsafe {
             if let (Some((says, body)), Some(rules)) = (got, rules) {
-                let r = self.env.CreateWebResourceResponse(&body.0, 200, &HSTRING::from("OK"), &HSTRING::from(head(&rules, &says))).and_then(|r| w.args.SetResponse(&r));
+                let r = self
+                    .env
+                    .CreateWebResourceResponse(
+                        &body.0,
+                        200,
+                        &HSTRING::from("OK"),
+                        &HSTRING::from(head(&rules, &says)),
+                    )
+                    .and_then(|r| w.args.SetResponse(&r));
                 if let Err(e) = r {
                     log::warn!("activity: a kept file was not taken: {e}");
                 }
@@ -464,10 +568,15 @@ impl Desk {
         }
     }
 
-    fn came(self: &Rc<Self>, a: &ICoreWebView2WebResourceResponseReceivedEventArgs) -> windows_core::Result<()> {
+    fn came(
+        self: &Rc<Self>,
+        a: &ICoreWebView2WebResourceResponseReceivedEventArgs,
+    ) -> windows_core::Result<()> {
         let (request, answer) = unsafe { (a.Request()?, a.Response()?) };
         let address = read(|p| unsafe { request.Uri(p) });
-        let Some(rest) = address.strip_prefix(&self.origin) else { return Ok(()) };
+        let Some(rest) = address.strip_prefix(&self.origin) else {
+            return Ok(());
+        };
         let all = headers_of(&unsafe { answer.Headers()? })?;
         let says = |name: &str| whole(&all, name);
         let mut status = 0;
@@ -490,36 +599,62 @@ impl Desk {
             }
             return Ok(());
         }
-        let Some(path) = cache::path_of(&self.origin, &address) else { return Ok(()) };
+        let Some(path) = cache::path_of(&self.origin, &address) else {
+            return Ok(());
+        };
         let (cache_control, vary) = (says("cache-control"), says("vary"));
-        let answered = Answer { status, cache_control: &cache_control, vary: &vary, content_type: &kind, sets_cookie: !says("set-cookie").is_empty() };
-        let Some(seconds) = cache::lasts(&answered) else { return Ok(()) };
-        if self.shelf.get().is_some_and(|s| s.has(path)) || !crate::runtime::only_reads(&read(|p| unsafe { request.Method(p) })) {
+        let answered = Answer {
+            status,
+            cache_control: &cache_control,
+            vary: &vary,
+            content_type: &kind,
+            sets_cookie: !says("set-cookie").is_empty(),
+        };
+        let Some(seconds) = cache::lasts(&answered) else {
+            return Ok(());
+        };
+        if self.shelf.get().is_some_and(|s| s.has(path))
+            || !crate::runtime::only_reads(&read(|p| unsafe { request.Method(p) }))
+        {
             return Ok(());
         }
-        let Some((weight, length)) = weight(&says("content-length"), &says("content-encoding")) else { return Ok(()) };
+        let Some((weight, length)) = weight(&says("content-length"), &says("content-encoding"))
+        else {
+            return Ok(());
+        };
         if !fits(&self.coming.borrow(), path, weight) {
             return Ok(());
         }
-        let file = File { path: path.to_owned(), seconds, says: cache::OF_FILE.iter().map(|n| ((*n).to_owned(), says(n))).filter(|(_, v)| !v.is_empty()).collect(), length };
+        let file = File {
+            path: path.to_owned(),
+            seconds,
+            says: cache::OF_FILE
+                .iter()
+                .map(|n| ((*n).to_owned(), says(n)))
+                .filter(|(_, v)| !v.is_empty())
+                .collect(),
+            length,
+        };
         self.coming.borrow_mut().insert(path.to_owned(), weight);
         // now or never: asked for its content later, when the page has it
         // already, the engine refuses (E_FAIL)
         let (me, mut file) = (Rc::downgrade(self), Some(file));
-        let done = WebResourceResponseViewGetContentCompletedHandler::create(Box::new(move |r, body: Option<IStream>| {
-            if let (Some(me), Some(file)) = (me.upgrade(), file.take()) {
-                match body.filter(|_| r.is_ok()) {
-                    Some(body) => {
-                        me.line.borrow_mut().push_back((body, file));
-                        me.next();
-                    }
-                    None => {
-                        me.coming.borrow_mut().remove(&file.path);
+        let done = WebResourceResponseViewGetContentCompletedHandler::create(Box::new(
+            move |r, body: Option<IStream>| {
+                if let (Some(me), Some(file)) = (me.upgrade(), file.take()) {
+                    match body.filter(|_| r.is_ok()) {
+                        Some(body) => {
+                            me.line.borrow_mut().push_back((body, file));
+                            me.next();
+                        }
+                        None => {
+                            me.coming.borrow_mut().remove(&file.path);
+                        }
                     }
                 }
-            }
-            Ok(())
-        }));
+                Ok(())
+            },
+        ));
         let asked = unsafe { answer.GetContent(&done) };
         if asked.is_err() {
             self.coming.borrow_mut().remove(path);
@@ -532,7 +667,9 @@ impl Desk {
         if self.busy.borrow().is_some() {
             return;
         }
-        let Some((body, file)) = self.line.borrow_mut().pop_front() else { return };
+        let Some((body, file)) = self.line.borrow_mut().pop_front() else {
+            return;
+        };
         *self.busy.borrow_mut() = Some(file.path.clone());
         *self.from.borrow_mut() = Some(body);
         self.tell(Write::Begin(file));
@@ -555,7 +692,9 @@ impl Desk {
     }
 
     fn part(&self) {
-        let Some(from) = self.from.borrow().clone() else { return };
+        let Some(from) = self.from.borrow().clone() else {
+            return;
+        };
         let mut part = vec![0u8; PART];
         let mut n = 0u32;
         let r = unsafe { from.Read(part.as_mut_ptr().cast(), PART as u32, Some(&mut n)) };
@@ -584,28 +723,67 @@ mod tests {
     use super::*;
 
     fn says(all: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> String {
-        move |n| all.iter().find(|(k, _)| *k == n).map(|(_, v)| (*v).to_owned()).unwrap_or_default()
+        move |n| {
+            all.iter()
+                .find(|(k, _)| *k == n)
+                .map(|(_, v)| (*v).to_owned())
+                .unwrap_or_default()
+        }
     }
 
     /// A program of the activity (a worker) has only the rules that come with
     /// its own file: without them it could reach further than the page
     #[test]
     fn a_kept_file_has_the_rules_of_today() {
-        let rules = rules_of(says(&[("content-security-policy", "default-src 'self'; sandbox allow-scripts"), ("permissions-policy", "camera=()"), ("set-cookie", "a=1"), ("x-zrzur-files", "m")])).unwrap();
-        assert_eq!(rules, "content-security-policy: default-src 'self'; sandbox allow-scripts\r\npermissions-policy: camera=()");
-        let kept = [("content-type", "text/javascript"), ("content-security-policy", "old"), ("set-cookie", "a=1"), ("content-language", "x\r\nset-cookie: a=1")].map(|(n, v)| (n.to_owned(), v.to_owned()));
-        assert_eq!(head(&rules, &kept), format!("{rules}\r\ncontent-type: text/javascript\r\ncache-control: no-store"));
+        let rules = rules_of(says(&[
+            (
+                "content-security-policy",
+                "default-src 'self'; sandbox allow-scripts",
+            ),
+            ("permissions-policy", "camera=()"),
+            ("set-cookie", "a=1"),
+            ("x-zrzur-files", "m"),
+        ]))
+        .unwrap();
+        assert_eq!(
+            rules,
+            "content-security-policy: default-src 'self'; sandbox allow-scripts\r\npermissions-policy: camera=()"
+        );
+        let kept = [
+            ("content-type", "text/javascript"),
+            ("content-security-policy", "old"),
+            ("set-cookie", "a=1"),
+            ("content-language", "x\r\nset-cookie: a=1"),
+        ]
+        .map(|(n, v)| (n.to_owned(), v.to_owned()));
+        assert_eq!(
+            head(&rules, &kept),
+            format!("{rules}\r\ncontent-type: text/javascript\r\ncache-control: no-store")
+        );
     }
 
     /// The words behind the first comma count too, and so does a second line
     #[test]
     fn headers_are_whole() {
-        let all = [("Cache-Control", "private, max-age=31536000, immutable"), ("vary", "accept-encoding"), ("Vary", "cookie"), ("permissions-policy", "camera=(), microphone=()"), ("content-security-policy", "default-src 'self'")];
+        let all = [
+            ("Cache-Control", "private, max-age=31536000, immutable"),
+            ("vary", "accept-encoding"),
+            ("Vary", "cookie"),
+            ("permissions-policy", "camera=(), microphone=()"),
+            ("content-security-policy", "default-src 'self'"),
+        ];
         let all = all.map(|(n, v)| (n.to_owned(), v.to_owned()));
-        assert_eq!(whole(&all, "cache-control"), "private, max-age=31536000, immutable");
+        assert_eq!(
+            whole(&all, "cache-control"),
+            "private, max-age=31536000, immutable"
+        );
         assert_eq!(whole(&all, "vary"), "accept-encoding, cookie");
         assert_eq!(whole(&all, "set-cookie"), "");
-        assert!(rules_of(|n| whole(&all, n)).unwrap().contains("camera=(), microphone=()"));
+        assert!(
+            rules_of(|n| whole(&all, n))
+                .unwrap()
+                .contains("camera=(), microphone=()")
+        );
     }
 
     #[test]
@@ -613,8 +791,18 @@ mod tests {
         let (most, more) = (&*(75 << 20).to_string(), &*((75 << 20) + 1).to_string());
         assert_eq!(weight("5000", ""), Some((5000, Some(5000))));
         assert_eq!(weight(most, ""), Some((75 << 20, Some(75 << 20))));
-        for (length, encoding) in [("5000", "br"), ("5000", "gzip"), ("", ""), ("-1", ""), ("", "zstd")] {
-            assert_eq!(weight(length, encoding), Some((90 << 20, None)), "{length} {encoding}");
+        for (length, encoding) in [
+            ("5000", "br"),
+            ("5000", "gzip"),
+            ("", ""),
+            ("-1", ""),
+            ("", "zstd"),
+        ] {
+            assert_eq!(
+                weight(length, encoding),
+                Some((90 << 20, None)),
+                "{length} {encoding}"
+            );
         }
         assert_eq!((weight(more, ""), weight(more, "gzip")), (None, None));
     }
@@ -625,7 +813,10 @@ mod tests {
         assert!(is_quick(ms(249), 0), "it may begin slowly");
         assert!(!is_quick(ms(250), 0) && !is_quick(ms(250), PACE / 5));
         assert!(is_quick(ms(1000), PACE) && !is_quick(ms(1000), PACE - 1));
-        let pace = Pace { moved: Mutex::new(Instant::now()), slow: AtomicU32::new(TIRED - 1) };
+        let pace = Pace {
+            moved: Mutex::new(Instant::now()),
+            slow: AtomicU32::new(TIRED - 1),
+        };
         assert!(!pace.is_still() && !pace.is_tired());
         *pace.moved.lock().unwrap() -= STILL + ms(1);
         pace.slow.fetch_add(1, Ordering::Relaxed);
@@ -654,7 +845,13 @@ mod tests {
 
     #[test]
     fn a_page_without_rules_is_not_the_activity() {
-        assert!(rules_of(says(&[("permissions-policy", "camera=()"), ("x-content-type-options", "nosniff")])).is_none());
+        assert!(
+            rules_of(says(&[
+                ("permissions-policy", "camera=()"),
+                ("x-content-type-options", "nosniff")
+            ]))
+            .is_none()
+        );
         assert!(rules_of(says(&[("content-security-policy", "a\r\nb")])).is_none());
         assert!(rules_of(says(&[])).is_none());
     }

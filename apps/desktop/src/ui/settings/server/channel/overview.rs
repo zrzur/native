@@ -58,7 +58,9 @@ struct Stored {
 }
 
 fn quiet_of(channel: &str) -> u32 {
-    zrzur_core::thread_extra::of(channel).default_quiet.unwrap_or(zrzur_core::thread_extra::DEFAULT_QUIET)
+    zrzur_core::thread_extra::of(channel)
+        .default_quiet
+        .unwrap_or(zrzur_core::thread_extra::DEFAULT_QUIET)
 }
 
 fn stored_of(s: &AppState, channel: &str) -> (Stored, Pic) {
@@ -141,7 +143,8 @@ impl ChannelOverviewPage {
         let (st, icon) = stored_of(state.read(cx), &channel);
         let name = cx.new(|cx| InputState::new(window, cx).default_value(st.name.clone()));
         let description = cx.new(|cx| {
-            TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker())
+            TextareaState::new(window, cx)
+                .spell_checker(crate::ui::spellcheck::checker())
                 .auto_grow(2, 12)
                 .default_value(st.description.clone())
                 .placeholder(t("This channel is about...").into_owned())
@@ -406,7 +409,8 @@ impl ChannelOverviewPage {
             &self.state,
             cx,
             move |api| async move {
-                api.edit_channel_json(&channel, &json!({ "voice": { "maker": !maker } })).await
+                api.edit_channel_json(&channel, &json!({ "voice": { "maker": !maker } }))
+                    .await
             },
             |this: &mut Self, r, cx| {
                 if let Err(e) = r {
@@ -602,10 +606,17 @@ impl ChannelOverviewPage {
                     ))
                     .child(pill),
             )
-            .child(div().from_start().w_full().relative().child(slider).when(disabled, |d| {
-                d.opacity(0.5)
-                    .child(div().absolute().size_full().top_0().left_0().occlude())
-            }))
+            .child(
+                div()
+                    .from_start()
+                    .w_full()
+                    .relative()
+                    .child(slider)
+                    .when(disabled, |d| {
+                        d.opacity(0.5)
+                            .child(div().absolute().size_full().top_0().left_0().occlude())
+                    }),
+            )
             .child(
                 hrow()
                     .w(px(520.))
@@ -815,23 +826,27 @@ impl Render for ChannelOverviewPage {
                 let w = weak.clone();
                 form = form.child(
                     parts::section(t("Threads").into_owned())
-                        .child(form_panel().child(choose(
-                            &p,
-                            "channel-quiet",
-                            Some(t("Archive when quiet for").into_owned()),
-                            &self.quiet,
-                            zrzur_core::thread_extra::QUIET
-                                .iter()
-                                .map(|m| (*m, crate::ui::modals::thread_follow::quiet_label(*m)))
-                                .collect(),
-                            360.,
-                            move |v, _, cx| {
-                                let _ = w.update(cx, |this, cx| {
-                                    this.quiet = v;
-                                    cx.notify();
-                                });
-                            },
-                        )))
+                        .child(
+                            form_panel().child(choose(
+                                &p,
+                                "channel-quiet",
+                                Some(t("Archive when quiet for").into_owned()),
+                                &self.quiet,
+                                zrzur_core::thread_extra::QUIET
+                                    .iter()
+                                    .map(|m| {
+                                        (*m, crate::ui::modals::thread_follow::quiet_label(*m))
+                                    })
+                                    .collect(),
+                                360.,
+                                move |v, _, cx| {
+                                    let _ = w.update(cx, |this, cx| {
+                                        this.quiet = v;
+                                        cx.notify();
+                                    });
+                                },
+                            )),
+                        )
                         .render(&p),
                 );
             }

@@ -6,8 +6,9 @@
 //! `InlineArea`). They save via `edit_me`.
 
 use gpui::{
-    AppContext, ClickEvent, Context, Entity, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, Render,
-    SharedString, StatefulInteractiveElement, Styled, StyledImage, Subscription, Window, div, img, linear_color_stop, linear_gradient,
+    AppContext, ClickEvent, Context, Entity, FontWeight, InteractiveElement, IntoElement,
+    ObjectFit, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
+    StyledImage, Subscription, Window, div, img, linear_color_stop, linear_gradient,
     prelude::FluentBuilder, px,
 };
 use gpui_component::{
@@ -105,14 +106,19 @@ impl ProfilePage {
                 me.map(|u| u.username.clone()).unwrap_or_default(),
             )
         };
-        let display_name = cx.new(|cx| InputState::new(window, cx).default_value(name.clone()).placeholder(username));
+        let display_name = cx.new(|cx| {
+            InputState::new(window, cx)
+                .default_value(name.clone())
+                .placeholder(username)
+        });
         let pronouns = cx.new(|cx| {
             InputState::new(window, cx)
                 .default_value(said_pronouns.clone())
                 .placeholder(t("e.g. she/her, they/them").into_owned())
         });
         let bio = cx.new(|cx| {
-            TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker())
+            TextareaState::new(window, cx)
+                .spell_checker(crate::ui::spellcheck::checker())
                 // as tall as its words: opening it moves nothing
                 .auto_grow(1, 12)
                 .placeholder(t("Something cool about me...").into_owned())
@@ -120,15 +126,25 @@ impl ProfilePage {
         let blur = |this: &mut Self, ev: &InputEvent, cx: &mut Context<Self>| {
             match ev {
                 InputEvent::Blur => this.editing = None,
-                InputEvent::PressEnter { .. } if this.editing != Some(Editing::Bio) => this.editing = None,
+                InputEvent::PressEnter { .. } if this.editing != Some(Editing::Bio) => {
+                    this.editing = None
+                }
                 _ => {}
             }
             cx.notify();
         };
         let subs = vec![
-            cx.subscribe_in(&display_name, window, move |this, _, ev: &InputEvent, _, cx| blur(this, ev, cx)),
-            cx.subscribe_in(&pronouns, window, move |this, _, ev: &InputEvent, _, cx| blur(this, ev, cx)),
-            cx.subscribe_in(&bio, window, move |this, _, ev: &InputEvent, _, cx| blur(this, ev, cx)),
+            cx.subscribe_in(
+                &display_name,
+                window,
+                move |this, _, ev: &InputEvent, _, cx| blur(this, ev, cx),
+            ),
+            cx.subscribe_in(&pronouns, window, move |this, _, ev: &InputEvent, _, cx| {
+                blur(this, ev, cx)
+            }),
+            cx.subscribe_in(&bio, window, move |this, _, ev: &InputEvent, _, cx| {
+                blur(this, ev, cx)
+            }),
         ];
         let extras = cx.new(|cx| super::profile_extras::ProfileExtras::new(state.clone(), cx));
         let server_tag = cx.new(|cx| super::server_tag_wear::ServerTagWear::new(state.clone(), cx));
@@ -162,7 +178,9 @@ impl ProfilePage {
         #[cfg(debug_assertions)]
         if std::env::var("ZRZUR_DEV_SAVE").is_ok_and(|v| v == "1") {
             cx.spawn_in(window, async move |this, cx| {
-                cx.background_executor().timer(std::time::Duration::from_secs(2)).await;
+                cx.background_executor()
+                    .timer(std::time::Duration::from_secs(2))
+                    .await;
                 let _ = this.update_in(cx, |this, window, cx| {
                     log::info!("dev save: dirty={}", this.dirty(cx));
                     this.save(&ClickEvent::default(), window, cx)
@@ -195,7 +213,13 @@ impl ProfilePage {
             move |this: &mut Self, r, cx| {
                 match r {
                     Ok(profile) => {
-                        crate::ui::profile::warm::keep(&this.state, asked_by.as_deref(), &me, &profile, cx);
+                        crate::ui::profile::warm::keep(
+                            &this.state,
+                            asked_by.as_deref(),
+                            &me,
+                            &profile,
+                            cx,
+                        );
                         this.take_profile(&profile, cx);
                     }
                     Err(_) => this.failed = !this.ready,
@@ -207,9 +231,13 @@ impl ProfilePage {
 
     /// The saved banner and bio; a bio being written now stays.
     fn take_profile(&mut self, profile: &v0::UserProfile, cx: &mut Context<Self>) {
-        self.banner_url = profile.background.as_ref().and_then(|f| crate::ui::avatar::file_url(self.state.read(cx), f));
+        self.banner_url = profile
+            .background
+            .as_ref()
+            .and_then(|f| crate::ui::avatar::file_url(self.state.read(cx), f));
         let content = profile.content.clone().unwrap_or_default();
-        let written = self.pending_bio.is_none() && self.bio.read(cx).value().trim() != self.saved.2.trim();
+        let written =
+            self.pending_bio.is_none() && self.bio.read(cx).value().trim() != self.saved.2.trim();
         if !self.ready || !written {
             self.pending_bio = Some(content.clone());
         }
@@ -218,7 +246,12 @@ impl ProfilePage {
     }
 
     fn username(&self, cx: &Context<Self>) -> String {
-        self.state.read(cx).store.me().map(|u| u.username.clone()).unwrap_or_default()
+        self.state
+            .read(cx)
+            .store
+            .me()
+            .map(|u| u.username.clone())
+            .unwrap_or_default()
     }
 
     fn values(&self, cx: &Context<Self>) -> (String, String, String) {
@@ -249,9 +282,16 @@ impl ProfilePage {
             files: true,
             directories: false,
             multiple: false,
-            prompt: Some(if banner { t("Banner") } else { t("Avatar") }.into_owned().into()),
+            prompt: Some(
+                if banner { t("Banner") } else { t("Avatar") }
+                    .into_owned()
+                    .into(),
+            ),
         });
-        let max = super::server::layout::upload_limit(self.state.read(cx), if banner { "backgrounds" } else { "avatars" });
+        let max = super::server::layout::upload_limit(
+            self.state.read(cx),
+            if banner { "backgrounds" } else { "avatars" },
+        );
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = rx.await
                 && let Some(path) = paths.into_iter().next()
@@ -259,7 +299,12 @@ impl ProfilePage {
                 let weak = this.clone();
                 let _ = this.update_in(cx, |_, window, cx| {
                     use crate::ui::modals::crop::{CropOptions, crop_then};
-                    let options = if banner { CropOptions::profile_banner() } else { CropOptions::avatar() }.max_size(max);
+                    let options = if banner {
+                        CropOptions::profile_banner()
+                    } else {
+                        CropOptions::avatar()
+                    }
+                    .max_size(max);
                     crop_then(path, options, window, cx, move |path, _, cx| {
                         let _ = weak.update(cx, |this, cx| {
                             if banner {
@@ -281,7 +326,8 @@ impl ProfilePage {
         // the name the card shows is the one to change, never an empty field
         if what == Editing::Name && self.display_name.read(cx).value().trim().is_empty() {
             let name = self.username(cx);
-            self.display_name.update(cx, |s, cx| s.set_value(name, window, cx));
+            self.display_name
+                .update(cx, |s, cx| s.set_value(name, window, cx));
         }
         // to write on where the text ends, not in front of it
         macro_rules! at_the_end {
@@ -302,7 +348,8 @@ impl ProfilePage {
 
     fn reset(&mut self, _: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
         let (n, p, b) = self.saved.clone();
-        self.display_name.update(cx, |s, cx| s.set_value(n, window, cx));
+        self.display_name
+            .update(cx, |s, cx| s.set_value(n, window, cx));
         self.pronouns.update(cx, |s, cx| s.set_value(p, window, cx));
         self.bio.update(cx, |s, cx| s.set_value(b, window, cx));
         self.error = None;
@@ -345,7 +392,13 @@ impl ProfilePage {
             body["style"] = self.look.read(cx).sendable();
         }
         let (avatar_pick, banner_pick) = (self.avatar_pick.clone(), self.banner_pick.clone());
-        let base = self.state.read(cx).config.as_ref().and_then(|c| c.files_url()).unwrap_or_default();
+        let base = self
+            .state
+            .read(cx)
+            .config
+            .as_ref()
+            .and_then(|c| c.files_url())
+            .unwrap_or_default();
         self.busy = true;
         self.error = None;
         cx.notify();
@@ -357,8 +410,12 @@ impl ProfilePage {
                 // a picked picture is uploaded first (`avatars`, `backgrounds`)
                 for (path, tag) in [(avatar_pick, "avatars"), (banner_pick, "backgrounds")] {
                     let Some(path) = path else { continue };
-                    let bytes = std::fs::read(&path).map_err(|e| zrzur_core::ApiError::Decode(e.to_string()))?;
-                    let filename = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "image.png".into());
+                    let bytes = std::fs::read(&path)
+                        .map_err(|e| zrzur_core::ApiError::Decode(e.to_string()))?;
+                    let filename = path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().to_string())
+                        .unwrap_or_else(|| "image.png".into());
                     let mime = super::server::role_editor::mime_of(&filename);
                     let id = api.upload(&base, tag, &filename, &bytes, mime).await?;
                     if tag == "avatars" {
@@ -370,14 +427,23 @@ impl ProfilePage {
                         body["profile"]["background"] = id.into();
                     }
                 }
-                let data: v0::DataEditUser = serde_json::from_value(body).map_err(|e| zrzur_core::ApiError::Decode(e.to_string()))?;
+                let data: v0::DataEditUser = serde_json::from_value(body)
+                    .map_err(|e| zrzur_core::ApiError::Decode(e.to_string()))?;
                 api.edit_me(&data).await
             },
             move |this: &mut Self, r, cx| {
                 this.busy = false;
                 match r {
                     Ok(user) => {
-                        log::info!("profile saved; style now {:?}", user.style.as_ref().map(|s| (&s.name_font, &s.name_colour, &s.name_effect, &s.decoration)));
+                        log::info!(
+                            "profile saved; style now {:?}",
+                            user.style.as_ref().map(|s| (
+                                &s.name_font,
+                                &s.name_colour,
+                                &s.name_effect,
+                                &s.decoration
+                            ))
+                        );
                         this.saved.0 = name;
                         this.saved.1 = pronouns;
                         if known {
@@ -407,7 +473,9 @@ impl ProfilePage {
 /// strong-border ring on hover (the 1px border stands in for the inset
 /// shadow, so the padding is one less).
 fn inline(id: &'static str, small: bool) -> gpui::Stateful<gpui::Div> {
-    inline_box(id, small).border_color(gpui::transparent_black()).hover(|d| d.border_color(border_strong()))
+    inline_box(id, small)
+        .border_color(gpui::transparent_black())
+        .hover(|d| d.border_color(border_strong()))
 }
 
 /// The measures of [`inline`] and [`in_place`]: one box for both
@@ -427,7 +495,9 @@ fn inline_box(id: &'static str, small: bool) -> gpui::Stateful<gpui::Div> {
 /// colours stay, with a thin line in the text's colour round it. Nothing
 /// moves, because the measures are those of [`inline`].
 fn in_place(id: &'static str, small: bool, ink: gpui::Hsla) -> gpui::Stateful<gpui::Div> {
-    inline_box(id, small).border_color(ink.opacity(0.4)).text_color(ink)
+    inline_box(id, small)
+        .border_color(ink.opacity(0.4))
+        .text_color(ink)
 }
 
 /// The text box inside [`in_place`], in `ink`, without a look or a padding of
@@ -463,7 +533,11 @@ impl Render for ProfilePage {
             .unwrap_or_default();
         let handle = format!("{username}{tag}");
         let (typed, pronouns, bio) = self.values(cx);
-        let shown = if typed.is_empty() { username.clone() } else { typed };
+        let shown = if typed.is_empty() {
+            username.clone()
+        } else {
+            typed
+        };
         let own_avatar = me.is_some_and(|u| u.avatar.is_some());
         // the banner picked now, else the saved one
         let banner_src: Option<gpui::ImageSource> = match (&self.banner_pick, &self.banner_url) {
@@ -473,7 +547,14 @@ impl Render for ProfilePage {
         };
         // a picture is not cut by its box's corners: it needs its own
         let banner_img = |w: f32, h: f32, corner: gpui::Pixels| {
-            banner_src.clone().map(|src| img(src).w(px(w)).h(px(h)).rounded(corner).object_fit(ObjectFit::Cover).into_any_element())
+            banner_src.clone().map(|src| {
+                img(src)
+                    .w(px(w))
+                    .h(px(h))
+                    .rounded(corner)
+                    .object_fit(ObjectFit::Cover)
+                    .into_any_element()
+            })
         };
         let my_avatar = me.and_then(|u| user_avatar(s, &u.id, None));
         let presence = presence_of(&p, me);
@@ -482,7 +563,10 @@ impl Render for ProfilePage {
         let username_row = parts::untitled().row(
             row("pf-username", t("Username"))
                 .icon(L::AtSign)
-                .description(crate::ui::tf("{0}. Change it in My Account.", &[crate::ui::arg(handle.clone())]))
+                .description(crate::ui::tf(
+                    "{0}. Change it in My Account.",
+                    &[crate::ui::arg(handle.clone())],
+                ))
                 .navigational()
                 .on_click(move |_, cx| {
                     st.update(cx, |s, cx| {
@@ -493,11 +577,13 @@ impl Render for ProfilePage {
 
         // `MediaRow` x2: the picture slot (176 wide) and its words
         let media_text = |title: String, lines: Vec<String>| {
-            let mut col = v_flex()
-                .flex_1()
-                .min_w_0()
-                .gap(px(2.))
-                .child(text(title, 14., 20., FontWeight::MEDIUM, p.fg_primary));
+            let mut col = v_flex().flex_1().min_w_0().gap(px(2.)).child(text(
+                title,
+                14.,
+                20.,
+                FontWeight::MEDIUM,
+                p.fg_primary,
+            ));
             for l in lines {
                 col = col.child(text(l, 13., 18., FontWeight::NORMAL, p.fg_muted));
             }
@@ -515,15 +601,36 @@ impl Render for ProfilePage {
                 .when(!round, |d| d.rounded(px(crate::ui::kit::shape::field())))
                 // a line only round an empty one: inside it the round picture
                 // lost its top and bottom
-                .when(!filled_now, |d| d.bg(p.bg_input).border_1().border_color(border_strong()).border_dashed())
+                .when(!filled_now, |d| {
+                    d.bg(p.bg_input)
+                        .border_1()
+                        .border_color(border_strong())
+                        .border_dashed()
+                })
                 .flex()
                 .items_center()
                 .justify_center()
                 .children(filled)
-                .when(!filled_now, |d| d.child(Icon::new(L::Upload).size(px(20.)).text_color(p.fg_muted)))
+                .when(!filled_now, |d| {
+                    d.child(Icon::new(L::Upload).size(px(20.)).text_color(p.fg_muted))
+                })
         };
         // the number and its unit stay together in Arabic ("4 MB", not "MB 4")
-        let size_line = |key: &str, size: &str| zrzur_i18n::t_args(key, &[("0", zrzur_i18n::Arg::Str(format!("\u{2068}{}\u{2069}", crate::ui::composer_files::with_unit(size.to_owned())).into()))]);
+        let size_line = |key: &str, size: &str| {
+            zrzur_i18n::t_args(
+                key,
+                &[(
+                    "0",
+                    zrzur_i18n::Arg::Str(
+                        format!(
+                            "\u{2068}{}\u{2069}",
+                            crate::ui::composer_files::with_unit(size.to_owned())
+                        )
+                        .into(),
+                    ),
+                )],
+            )
+        };
         let images = section(t("Images")).child(
             v_flex()
                 .child(
@@ -539,14 +646,25 @@ impl Render for ProfilePage {
                                 .flex()
                                 .when(rtl, |d| d.justify_end())
                                 .cursor_pointer()
-                                .on_click(cx.listener(|this, _, window, cx| this.pick(false, window, cx)))
+                                .on_click(
+                                    cx.listener(|this, _, window, cx| this.pick(false, window, cx)),
+                                )
                                 .child(slot(
                                     72.,
                                     72.,
                                     true,
                                     match &self.avatar_pick {
-                                        Some(path) => Some(img(path.clone()).size(px(72.)).rounded_full().object_fit(ObjectFit::Cover).into_any_element()),
-                                        None => own_avatar.then(|| avatar(my_avatar.clone(), 72., &p, None).into_any_element()),
+                                        Some(path) => Some(
+                                            img(path.clone())
+                                                .size(px(72.))
+                                                .rounded_full()
+                                                .object_fit(ObjectFit::Cover)
+                                                .into_any_element(),
+                                        ),
+                                        None => own_avatar.then(|| {
+                                            avatar(my_avatar.clone(), 72., &p, None)
+                                                .into_any_element()
+                                        }),
                                     },
                                 )),
                         )
@@ -570,13 +688,23 @@ impl Render for ProfilePage {
                                 .flex()
                                 .when(rtl, |d| d.justify_end())
                                 .cursor_pointer()
-                                .on_click(cx.listener(|this, _, window, cx| this.pick(true, window, cx)))
+                                .on_click(
+                                    cx.listener(|this, _, window, cx| this.pick(true, window, cx)),
+                                )
                                 .child(slot(
                                     56. * 680. / 240.,
                                     56.,
                                     false,
                                     // still loading: no upload arrow over a banner that is there
-                                    banner_img(56. * 680. / 240., 56., px(crate::ui::kit::shape::field())).or_else(|| (!self.ready && !self.failed).then(|| div().size_full().into_any_element())),
+                                    banner_img(
+                                        56. * 680. / 240.,
+                                        56.,
+                                        px(crate::ui::kit::shape::field()),
+                                    )
+                                    .or_else(|| {
+                                        (!self.ready && !self.failed)
+                                            .then(|| div().size_full().into_any_element())
+                                    }),
                                 )),
                         )
                         .child(media_text(
@@ -596,10 +724,27 @@ impl Render for ProfilePage {
         super::leave_guard::report("profile-save", dirty || self.busy);
         let save_bar = (dirty || self.busy || self.error.is_some()).then(|| {
             let words = match &self.error {
-                Some(e) => text(e.clone(), 14., 20., FontWeight::NORMAL, p.error).into_any_element(),
-                None if self.busy => text(t("Saving… one moment."), 14., 20., FontWeight::NORMAL, p.fg_secondary).into_any_element(),
-                None => super::leave_guard::nudge_text(&p)
-                    .unwrap_or_else(|| text(t("Unsaved changes"), 14., 20., FontWeight::NORMAL, p.fg_secondary).into_any_element()),
+                Some(e) => {
+                    text(e.clone(), 14., 20., FontWeight::NORMAL, p.error).into_any_element()
+                }
+                None if self.busy => text(
+                    t("Saving… one moment."),
+                    14.,
+                    20.,
+                    FontWeight::NORMAL,
+                    p.fg_secondary,
+                )
+                .into_any_element(),
+                None => super::leave_guard::nudge_text(&p).unwrap_or_else(|| {
+                    text(
+                        t("Unsaved changes"),
+                        14.,
+                        20.,
+                        FontWeight::NORMAL,
+                        p.fg_secondary,
+                    )
+                    .into_any_element()
+                }),
             };
             let bar = hrow()
                 .items_center()
@@ -613,12 +758,19 @@ impl Render for ProfilePage {
                 .bg(popover_bg())
                 .shadow(parts::card_lift())
                 .child(div().flex_1().min_w_0().child(words))
-                .child(parts::button(&p, "reset-profile", t("Reset"), Variant::Text).on_click(cx.listener(Self::reset)))
+                .child(
+                    parts::button(&p, "reset-profile", t("Reset"), Variant::Text)
+                        .on_click(cx.listener(Self::reset)),
+                )
                 .child(
                     parts::button(
                         &p,
                         "save-profile",
-                        if self.busy { t("Saving…") } else { t("Save changes") },
+                        if self.busy {
+                            t("Saving…")
+                        } else {
+                            t("Save changes")
+                        },
                         Variant::Filled,
                     )
                     .when(self.busy || !dirty, |d| d.opacity(0.5))
@@ -626,7 +778,12 @@ impl Render for ProfilePage {
                 );
             // (lane features) `SaveBar` is `position: sticky; bottom: 16px`:
             // pinned at the window's foot while its place is below it
-            super::server::layout::sticky("profile-save", div().w_full().child(super::leave_guard::bar(&p, bar.w_full(), "profile-save")))
+            super::server::layout::sticky(
+                "profile-save",
+                div()
+                    .w_full()
+                    .child(super::leave_guard::bar(&p, bar.w_full(), "profile-save")),
+            )
         });
 
         let column = v_flex()
@@ -641,19 +798,34 @@ impl Render for ProfilePage {
         // ---- the profile card, edited in place, in the look as it is edited
         // now: its theme, name colours, decoration and frame (web `PreviewCard`)
         let editing = self.editing;
-        let style: Option<v0::UserStyle> = serde_json::from_value(self.look.read(cx).style().clone()).ok();
+        let style: Option<v0::UserStyle> =
+            serde_json::from_value(self.look.read(cx).style().clone()).ok();
         let theme = style.as_ref().and_then(tone::of_style);
         tone::set(theme);
         let (ink, ink2, muted, line) = if theme.is_some() {
-            (tone::fg_primary(), tone::ink2(), tone::fg_muted(), tone::border_subtle())
+            (
+                tone::fg_primary(),
+                tone::ink2(),
+                tone::fg_muted(),
+                tone::border_subtle(),
+            )
         } else {
-            (p.fg_primary, p.fg_secondary, p.fg_muted, parts::border_subtle())
+            (
+                p.fg_primary,
+                p.fg_secondary,
+                p.fg_muted,
+                parts::border_subtle(),
+            )
         };
         tone::set(None);
         let ground = theme.map_or(popover_bg(), |t| t.top);
         let name_look = {
-            let mut look = crate::ui::profile::name_style::NameLook::of_value(self.look.read(cx).style());
-            let inks = style.as_ref().map(|st| tone::style_name_colours(st, theme.as_ref(), popover_bg())).unwrap_or_default();
+            let mut look =
+                crate::ui::profile::name_style::NameLook::of_value(self.look.read(cx).style());
+            let inks = style
+                .as_ref()
+                .map(|st| tone::style_name_colours(st, theme.as_ref(), popover_bg()))
+                .unwrap_or_default();
             if !look.inks.is_empty() && !inks.is_empty() {
                 look.inks = inks.into_iter().take(look.inks.len()).collect();
             }
@@ -661,7 +833,9 @@ impl Render for ProfilePage {
         };
         let name_el = if editing == Some(Editing::Name) {
             // on the card itself: the name's own font and first colour, no box
-            let (family, weight) = name_look.font.map_or((None, 650.), |f| (Some(f.family), f.weight as f32));
+            let (family, weight) = name_look
+                .font
+                .map_or((None, 650.), |f| (Some(f.family), f.weight as f32));
             let first = name_look.inks.first().copied().unwrap_or(ink);
             in_place("pf-edit-name", false, first)
                 .self_stretch()
@@ -695,7 +869,9 @@ impl Render for ProfilePage {
         } else {
             let empty = pronouns.is_empty();
             inline("pf-card-pronouns", true)
-                .on_click(cx.listener(|this, _, window, cx| this.edit(Editing::Pronouns, window, cx)))
+                .on_click(
+                    cx.listener(|this, _, window, cx| this.edit(Editing::Pronouns, window, cx)),
+                )
                 .child(
                     text(
                         if empty {
@@ -733,25 +909,58 @@ impl Render for ProfilePage {
         } else if self.failed {
             v_flex()
                 .gap(px(8.))
-                .child(text(t("Couldn't load this profile."), 13., 19., FontWeight::NORMAL, muted))
-                .child(hrow().child(parts::button(&p, "pf-bio-retry", t("Try again"), Variant::Tonal).on_click(cx.listener(|this, _, _, cx| {
-                    this.load_bio(cx);
-                    cx.notify();
-                }))))
+                .child(text(
+                    t("Couldn't load this profile."),
+                    13.,
+                    19.,
+                    FontWeight::NORMAL,
+                    muted,
+                ))
+                .child(hrow().child(
+                    parts::button(&p, "pf-bio-retry", t("Try again"), Variant::Tonal).on_click(
+                        cx.listener(|this, _, _, cx| {
+                            this.load_bio(cx);
+                            cx.notify();
+                        }),
+                    ),
+                ))
                 .into_any_element()
         } else if !self.ready {
-            div().h(px(12.)).my(px(4.)).w(gpui::relative(0.6)).rounded(px(6.)).bg(line).into_any_element()
+            div()
+                .h(px(12.))
+                .my(px(4.))
+                .w(gpui::relative(0.6))
+                .rounded(px(6.))
+                .bg(line)
+                .into_any_element()
         } else {
             let empty = bio.is_empty();
             inline("pf-card-bio", false)
                 .on_click(cx.listener(|this, _, window, cx| this.edit(Editing::Bio, window, cx)))
                 .child(if empty {
-                    text(t("Something cool about me...").into_owned(), 13., 19., FontWeight::NORMAL, muted).into_any_element()
+                    text(
+                        t("Something cool about me...").into_owned(),
+                        13.,
+                        19.,
+                        FontWeight::NORMAL,
+                        muted,
+                    )
+                    .into_any_element()
                 } else {
                     // the bio as everyone sees it: Markdown (ui/markdown.rs)
                     let doc = zrzur_markdown::parse(&bio);
-                    let ctx = crate::ui::markdown::Ctx { store: &self.state.read(cx).store, server: None, p: &p, key: "settings-bio" };
-                    div().text_size(px(13.)).line_height(px(19.)).text_color(ink2).child(crate::ui::markdown::render(&ctx, &doc)).into_any_element()
+                    let ctx = crate::ui::markdown::Ctx {
+                        store: &self.state.read(cx).store,
+                        server: None,
+                        p: &p,
+                        key: "settings-bio",
+                    };
+                    div()
+                        .text_size(px(13.))
+                        .line_height(px(19.))
+                        .text_color(ink2)
+                        .child(crate::ui::markdown::render(&ctx, &doc))
+                        .into_any_element()
                 })
                 .into_any_element()
         };
@@ -766,8 +975,16 @@ impl Render for ProfilePage {
         let moving = looks::motion(cx);
         let s = self.state.read(cx);
         let frame = looks::frame_url(s, style.as_ref(), moving);
-        let card_w = if frame.is_some() { 340. * 340. / 400. } else { 340. };
-        let (room_x, room_top, room_bottom) = if frame.is_some() { looks::frame_room(style.as_ref(), card_w) } else { (0., 0., 0.) };
+        let card_w = if frame.is_some() {
+            340. * 340. / 400.
+        } else {
+            340.
+        };
+        let (room_x, room_top, room_bottom) = if frame.is_some() {
+            looks::frame_room(style.as_ref(), card_w)
+        } else {
+            (0., 0., 0.)
+        };
         let decoration = crate::ui::profile::worn::live_decoration(s, style.as_ref(), 80., moving);
         let banner_h = (card_w - 2.) * 240. / 680.;
         let card = v_flex()
@@ -777,7 +994,13 @@ impl Render for ProfilePage {
             .border_1()
             .border_color(parts::border_subtle())
             .bg(popover_bg())
-            .when_some(theme, |d, t| d.bg(linear_gradient(180., linear_color_stop(t.top, 0.), linear_color_stop(t.bottom, 1.))))
+            .when_some(theme, |d, t| {
+                d.bg(linear_gradient(
+                    180.,
+                    linear_color_stop(t.top, 0.),
+                    linear_color_stop(t.bottom, 1.),
+                ))
+            })
             // `PreviewBanner`: 680:240 of the card's width; without a picture
             // the theme shows through, as on the profile itself
             .child(
@@ -806,11 +1029,24 @@ impl Render for ProfilePage {
                             .relative()
                             .bg(ground)
                             .child(match &self.avatar_pick {
-                                Some(path) => img(path.clone()).size(px(80.)).rounded_full().object_fit(ObjectFit::Cover).into_any_element(),
-                                None => avatar_on(my_avatar, 80., &p, Some(presence), crate::ui::avatar::Ring::on(ground)).into_any_element(),
+                                Some(path) => img(path.clone())
+                                    .size(px(80.))
+                                    .rounded_full()
+                                    .object_fit(ObjectFit::Cover)
+                                    .into_any_element(),
+                                None => avatar_on(
+                                    my_avatar,
+                                    80.,
+                                    &p,
+                                    Some(presence),
+                                    crate::ui::avatar::Ring::on(ground),
+                                )
+                                .into_any_element(),
                             })
                             // 1.5x the picture (80), centred on it inside the 4 px ring
-                            .when_some(decoration, |d, art| d.child(art.absolute().top(px(-16.)).left(px(-16.)))),
+                            .when_some(decoration, |d, art| {
+                                d.child(art.absolute().top(px(-16.)).left(px(-16.)))
+                            }),
                     )
                     .child(name_el)
                     .child(
@@ -836,7 +1072,15 @@ impl Render for ProfilePage {
             .px(px(room_x))
             .pt(px(room_top))
             .pb(px(room_bottom))
-            .child(div().relative().w_full().child(card).when_some(frame, |d, url| d.child(looks::frame_slices(url, self.frame_clock.clone()))));
+            .child(
+                div()
+                    .relative()
+                    .w_full()
+                    .child(card)
+                    .when_some(frame, |d, url| {
+                        d.child(looks::frame_slices(url, self.frame_clock.clone()))
+                    }),
+            );
 
         // `EditProfile`: the editor, then the sections, the links and the
         // server tag you wear (gap xl)

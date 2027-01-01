@@ -12,7 +12,12 @@ use crate::ui::home_kit::tok;
 use crate::ui::kit::button::Button;
 use crate::ui::kit::empty_state::{EmptyArt, EmptyState};
 
-pub fn render(state: &Entity<AppState>, server: &str, window: &mut Window, cx: &mut App) -> impl IntoElement {
+pub fn render(
+    state: &Entity<AppState>,
+    server: &str,
+    window: &mut Window,
+    cx: &mut App,
+) -> impl IntoElement {
     let s = state.read(cx);
     let lobby = super::lobby::lobby_row_shown(s, server);
     let first = s.first_text_channel(server);
@@ -30,7 +35,10 @@ pub fn render(state: &Entity<AppState>, server: &str, window: &mut Window, cx: &
                 } else if super::lobby::lobby_row_shown(s, &sv) {
                     Route::Lobby { server: sv.clone() }
                 } else if let Some(channel) = s.first_text_channel(&sv) {
-                    Route::Channel { server: sv.clone(), channel }
+                    Route::Channel {
+                        server: sv.clone(),
+                        channel,
+                    }
                 } else {
                     return;
                 };
@@ -40,7 +48,11 @@ pub fn render(state: &Entity<AppState>, server: &str, window: &mut Window, cx: &
         return div().size_full().bg(tok::bg_page()).into_any_element();
     }
     let manage = Perms::new(&s.store).can_in_server(server, Permission::ManageChannel);
-    let mut empty = EmptyState::new(EmptyArt::Chats, t("This server has no channels yet").into_owned()).description(
+    let mut empty = EmptyState::new(
+        EmptyArt::Chats,
+        t("This server has no channels yet").into_owned(),
+    )
+    .description(
         if manage {
             t("Create a channel so members have a place to talk.")
         } else {

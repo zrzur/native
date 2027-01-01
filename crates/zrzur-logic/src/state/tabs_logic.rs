@@ -934,7 +934,10 @@ mod tests {
         // a | b beside it, the side has the focus: the side goes on to c, d
         let state = split_pair(&make(4), "a", "b");
         let next = cycle_tab(&state, 1);
-        assert_eq!((next.active.as_str(), next.split.as_deref()), ("a", Some("c")));
+        assert_eq!(
+            (next.active.as_str(), next.split.as_deref()),
+            ("a", Some("c"))
+        );
         let next = cycle_tab(&next, 1);
         assert_eq!(next.split.as_deref(), Some("d"));
         // wrapping steps over the main view's tab
@@ -943,7 +946,10 @@ mod tests {
         // the main view has the focus: it steps over the side
         let main = focus_side(&state, false);
         let next = cycle_tab(&main, -1);
-        assert_eq!((next.active.as_str(), next.split.as_deref()), ("d", Some("b")));
+        assert_eq!(
+            (next.active.as_str(), next.split.as_deref()),
+            ("d", Some("b"))
+        );
         // only the two sides: the focus moves across
         let two = split_pair(&make(2), "a", "b");
         assert_eq!(cycle_tab(&two, 1).side_focus, None);

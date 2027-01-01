@@ -287,7 +287,10 @@ impl AddFriend {
 
 impl Render for AddFriend {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Conversations, window);
+        crate::ui::stream_privacy::private(
+            crate::ui::stream_privacy::Private::Conversations,
+            window,
+        );
         let can = !value(&self.username, cx).is_empty();
         let weak = cx.entity().downgrade();
         Frame::new("add-friend")
@@ -706,17 +709,15 @@ impl Render for CustomStatus {
             move |mut menu, _, _| {
                 for (choice, label) in labels.clone() {
                     let w = w3.clone();
-                    menu = menu.item(
-                        SelectItem::new(label)
-                            .checked(choice == selected)
-                            .on_click(move |_, _, cx| {
-                                w.update(cx, |v, cx| {
-                                    v.expiry = choice;
-                                    cx.notify();
-                                })
-                                .ok();
-                            }),
-                    );
+                    menu = menu.item(SelectItem::new(label).checked(choice == selected).on_click(
+                        move |_, _, cx| {
+                            w.update(cx, |v, cx| {
+                                v.expiry = choice;
+                                cx.notify();
+                            })
+                            .ok();
+                        },
+                    ));
                 }
                 menu
             },
@@ -1256,7 +1257,10 @@ impl EditPassword {
                 match r {
                     Ok(()) => {
                         // the web's snackbar
-                        crate::ui::kit::snackbar::notify(t("Password changed successfully.").into_owned(), cx);
+                        crate::ui::kit::snackbar::notify(
+                            t("Password changed successfully.").into_owned(),
+                            cx,
+                        );
                         window.close_dialog(cx);
                     }
                     Err(e) => this.error = Some(e),
@@ -1529,7 +1533,12 @@ impl MfaFlow {
             move |api| async move {
                 match api.mfa_ticket(&response).await {
                     // a wrong or already used code
-                    Err(e) if method != Method::Password && e.kind().as_deref() == Some("InvalidToken") => Ok(None),
+                    Err(e)
+                        if method != Method::Password
+                            && e.kind().as_deref() == Some("InvalidToken") =>
+                    {
+                        Ok(None)
+                    }
                     r => r.map(Some),
                 }
             },
@@ -1857,7 +1866,9 @@ impl Render for MfaEnableTotp {
         let can = !value(&self.code, cx).trim().is_empty();
         Frame::new("mfa-enable-totp")
             .title(t("Enable authenticator app").into_owned())
-            .description(t("Please scan or use the token below in your authenticator app.").into_owned())
+            .description(
+                t("Please scan or use the token below in your authenticator app.").into_owned(),
+            )
             .error(self.error.clone())
             .action(Action::cancel())
             .action(
@@ -2060,7 +2071,8 @@ impl E2eeUnlock {
                 this.done = true;
             } else {
                 this.error = Some(
-                    t("These words do not unlock encryption. Check each word and try again.").into_owned(),
+                    t("These words do not unlock encryption. Check each word and try again.")
+                        .into_owned(),
                 );
             }
             cx.notify();
@@ -2424,24 +2436,21 @@ impl Render for SignOutSessions {
                     }),
             )
             .disabled(self.pending)
-            .child(
-                frame::column()
-                    .when_some(self.error.clone(), |d, e| {
-                        // `Failure`: 12/16 padding, the box colours, 13px
-                        d.child(
-                            div()
-                                .px(px(16.))
-                                .py(px(12.))
-                                .rounded(px(frame::BOX_RADIUS))
-                                .bg(frame::box_bg())
-                                .border_1()
-                                .border_color(frame::box_border())
-                                .text_color(p.fg_primary)
-                                .text_size(px(13.))
-                                .child(e),
-                        )
-                    }),
-            )
+            .child(frame::column().when_some(self.error.clone(), |d, e| {
+                // `Failure`: 12/16 padding, the box colours, 13px
+                d.child(
+                    div()
+                        .px(px(16.))
+                        .py(px(12.))
+                        .rounded(px(frame::BOX_RADIUS))
+                        .bg(frame::box_bg())
+                        .border_1()
+                        .border_color(frame::box_border())
+                        .text_color(p.fg_primary)
+                        .text_size(px(13.))
+                        .child(e),
+                )
+            }))
     }
 }
 
@@ -2535,7 +2544,14 @@ impl Render for SwitchAccounts {
             // the open account first when it was not saved (a development token)
             // (lane accounts) the open one first (`getAccounts`), each as the
             // list last saw it: name, username and avatar (`SavedAccount`)
-            let mut ids: Vec<(String, String, String, String, Option<String>, Option<String>)> = s
+            let mut ids: Vec<(
+                String,
+                String,
+                String,
+                String,
+                Option<String>,
+                Option<String>,
+            )> = s
                 .accounts
                 .ordered()
                 .into_iter()
@@ -2547,13 +2563,25 @@ impl Render for SwitchAccounts {
             if let (Some(me), Some(key)) = (&me, &open_key)
                 && !ids.iter().any(|(k, ..)| k == key)
             {
-                ids.insert(0, (key.clone(), me.clone(), String::new(), String::new(), None, None));
+                ids.insert(
+                    0,
+                    (
+                        key.clone(),
+                        me.clone(),
+                        String::new(),
+                        String::new(),
+                        None,
+                        None,
+                    ),
+                );
             }
             let list: Vec<(String, String, Option<String>, Option<String>)> = ids
                 .into_iter()
                 .map(|(key, id, saved, saved_username, saved_avatar, host)| {
                     // only the open account's own user is read from the store
-                    let user = (open_key.as_deref() == Some(key.as_str())).then(|| s.store.user(&id)).flatten();
+                    let user = (open_key.as_deref() == Some(key.as_str()))
+                        .then(|| s.store.user(&id))
+                        .flatten();
                     let username = user
                         .map(|u| u.username.clone())
                         .or_else(|| Some(saved_username).filter(|n| !n.is_empty()));
@@ -2561,7 +2589,11 @@ impl Render for SwitchAccounts {
                         .map(|u| u.display_name.clone().unwrap_or_else(|| u.username.clone()))
                         .or_else(|| Some(saved).filter(|n| !n.is_empty()))
                         .or_else(|| username.clone());
-                    let avatar = if user.is_some() { crate::ui::avatar::user_avatar(s, &id, None) } else { saved_avatar };
+                    let avatar = if user.is_some() {
+                        crate::ui::avatar::user_avatar(s, &id, None)
+                    } else {
+                        saved_avatar
+                    };
                     // an account on another server says where it is
                     let below = match (username, host) {
                         (Some(u), Some(h)) => Some(format!("{u} · {h}")),
@@ -2622,7 +2654,7 @@ impl Render for SwitchAccounts {
                             )
                         }),
                 );
-                // the account in use shows by its accent border only (Maher 2026-12-15: no check mark)
+            // the account in use shows by its accent border only (Maher 2026-12-15: no check mark)
             // IconButton toolbar xs: 32, radius 6; red on hover, colour only
             let logout = div()
                 .id(("account-logout", i))

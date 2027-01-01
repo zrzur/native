@@ -18,12 +18,22 @@ use super::{ChatView, PickerTarget};
 
 impl ChatView {
     /// Handles one of the composer's shortcuts; `false`: not here.
-    pub(crate) fn parity_shortcut(&mut self, id: ShortcutId, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some(channel) = self.channel.clone() else { return false };
+    pub(crate) fn parity_shortcut(
+        &mut self,
+        id: ShortcutId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(channel) = self.channel.clone() else {
+            return false;
+        };
         let s = self.state.read(cx);
         let can_send = can(&s.store, &channel, Permission::SendMessage);
         // a voice channel's page or a forum has no composer of its own here
-        let forum = matches!(s.store.channels.get(&channel), Some(v0::Channel::TextChannel { forum: Some(_), .. }));
+        let forum = matches!(
+            s.store.channels.get(&channel),
+            Some(v0::Channel::TextChannel { forum: Some(_), .. })
+        );
         match id {
             ShortcutId::OpenEmojiPicker => {
                 if !can_send || forum {
@@ -53,7 +63,9 @@ impl ChatView {
                 true
             }
             ShortcutId::SearchChannel => {
-                let Some(search) = self.search.clone() else { return false };
+                let Some(search) = self.search.clone() else {
+                    return false;
+                };
                 search.update(cx, |b, cx| b.focus(window, cx));
                 true
             }

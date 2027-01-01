@@ -11,8 +11,9 @@ use std::io::Read;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FontWeight, Image, InteractiveElement, IntoElement, ObjectFit, ParentElement,
-    PathPromptOptions, Render, StatefulInteractiveElement, Styled, StyledImage, WeakEntity, Window, div, img, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, Context, Entity, FontWeight, Image, InteractiveElement,
+    IntoElement, ObjectFit, ParentElement, PathPromptOptions, Render, StatefulInteractiveElement,
+    Styled, StyledImage, WeakEntity, Window, div, img, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     input::{InputEvent, InputState},
@@ -54,24 +55,45 @@ struct Read1 {
 
 /// `Err(true)`: a ZIP that cannot be read; `Err(false)`: not a ZIP
 fn read_pack(path: &std::path::Path) -> Result<(Vec<Read1>, bool), bool> {
-    let Ok(mut file) = std::fs::File::open(path) else { return Err(false) };
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return Err(false);
+    };
     let mut magic = [0u8; 2];
     let zip = file.read_exact(&mut magic).is_ok() && &magic == b"PK";
     let mut file = std::io::BufReader::new(file);
-    let Some(entries) = list_zip(&mut file) else { return Err(zip) };
-    let wanted: Vec<ZipEntry> = entries.into_iter().filter(|e| !is_junk(&e.path) && type_of_path(&e.path).is_some()).collect();
+    let Some(entries) = list_zip(&mut file) else {
+        return Err(zip);
+    };
+    let wanted: Vec<ZipEntry> = entries
+        .into_iter()
+        .filter(|e| !is_junk(&e.path) && type_of_path(&e.path).is_some())
+        .collect();
     let cut = wanted.len() > PACK_MAX_ITEMS;
     let mut left = PACK_MAX_BYTES;
     let mut out = vec![];
     for entry in wanted.into_iter().take(PACK_MAX_ITEMS) {
         let mime = type_of_path(&entry.path).unwrap_or("image/png");
-        let data = (mime != "video/webm").then(|| read_entry(&mut file, &entry, left)).flatten();
+        let data = (mime != "video/webm")
+            .then(|| read_entry(&mut file, &entry, left))
+            .flatten();
         left = left.saturating_sub(data.as_ref().map_or(0, |d| d.len() as u64));
         let size = data.as_ref().map(|d| {
-            image::ImageReader::new(std::io::Cursor::new(d)).with_guessed_format().ok().and_then(|r| r.into_dimensions().ok()).unwrap_or((0, 0))
+            image::ImageReader::new(std::io::Cursor::new(d))
+                .with_guessed_format()
+                .ok()
+                .and_then(|r| r.into_dimensions().ok())
+                .unwrap_or((0, 0))
         });
-        let picture = data.as_ref().and_then(|d| super::picture_format(d).map(|f| Arc::new(Image::from_bytes(f, d.clone()))));
-        out.push(Read1 { entry, mime, data, size, picture });
+        let picture = data.as_ref().and_then(|d| {
+            super::picture_format(d).map(|f| Arc::new(Image::from_bytes(f, d.clone())))
+        });
+        out.push(Read1 {
+            entry,
+            mime,
+            data,
+            size,
+            picture,
+        });
     }
     Ok((out, cut))
 }
@@ -93,15 +115,27 @@ pub fn type_of_path(path: &str) -> Option<&'static str> {
 /// `isJunk`
 pub fn is_junk(path: &str) -> bool {
     let file = path.rsplit('/').next().unwrap_or(path).to_lowercase();
-    path.split('/').any(|p| p == "__MACOSX" || p.starts_with('.')) || file == "thumbs.db" || file == "desktop.ini"
+    path.split('/')
+        .any(|p| p == "__MACOSX" || p.starts_with('.'))
+        || file == "thumbs.db"
+        || file == "desktop.ini"
 }
 
 /// `kindOfPath`: the nearest folder naming a type.
 pub fn kind_of_path(path: &str) -> Option<&'static str> {
     let parts: Vec<&str> = path.split('/').collect();
     for folder in parts[..parts.len().saturating_sub(1)].iter().rev() {
-        let word: String = folder.to_lowercase().chars().filter(char::is_ascii_lowercase).collect();
-        for (part, kind) in [("nameplate", "nameplates"), ("effect", "effects"), ("frame", "frames"), ("decoration", "decorations")] {
+        let word: String = folder
+            .to_lowercase()
+            .chars()
+            .filter(char::is_ascii_lowercase)
+            .collect();
+        for (part, kind) in [
+            ("nameplate", "nameplates"),
+            ("effect", "effects"),
+            ("frame", "frames"),
+            ("decoration", "decorations"),
+        ] {
             if word.contains(part) {
                 return Some(kind);
             }
@@ -123,7 +157,9 @@ fn art_fits(kind: &str, w: u32, h: u32) -> bool {
 
 /// `kindOfShape`
 pub fn kind_of_shape(w: u32, h: u32) -> Option<&'static str> {
-    ["frames", "effects", "decorations", "nameplates"].into_iter().find(|k| art_fits(k, w, h))
+    ["frames", "effects", "decorations", "nameplates"]
+        .into_iter()
+        .find(|k| art_fits(k, w, h))
 }
 
 /// `nameOfPath`
@@ -133,13 +169,22 @@ pub fn name_of_path(path: &str) -> String {
         Some(i) => &file[..i],
         None => file,
     };
-    let words = base.split(['_', '-', '.', ' ']).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
+    let words = base
+        .split(['_', '-', '.', ' '])
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
     let mut chars = words.chars();
     let named = match chars.next() {
         Some(c) => c.to_uppercase().chain(chars).collect::<String>(),
         None => String::new(),
     };
-    named.chars().take(NAME_MAX).collect::<String>().trim().to_owned()
+    named
+        .chars()
+        .take(NAME_MAX)
+        .collect::<String>()
+        .trim()
+        .to_owned()
 }
 
 /// `PackProblem` (the ones a native read can find)
@@ -161,11 +206,16 @@ fn problem_words(p: Problem, dimension: i64) -> String {
         Problem::Name => t("Name needs 2 to 32 characters").into_owned(),
         Problem::Type => t("Format not allowed").into_owned(),
         Problem::Size => t("File too large").into_owned(),
-        Problem::Dimension => zrzur_i18n::t_args("Larger than {COMMUNITY_MAX_DIMENSION} px", &[("COMMUNITY_MAX_DIMENSION", zrzur_i18n::Arg::Int(dimension))]),
+        Problem::Dimension => zrzur_i18n::t_args(
+            "Larger than {COMMUNITY_MAX_DIMENSION} px",
+            &[("COMMUNITY_MAX_DIMENSION", zrzur_i18n::Arg::Int(dimension))],
+        ),
         Problem::Shape => t("Must be 9:16").into_owned(),
         Problem::FrameSize => t("Must be 800 × 1020 px").into_owned(),
         Problem::Unreadable => t("Can't be read").into_owned(),
-        Problem::Video => t("This video can't be read. Export it again as a VP8 or VP9 WebM.").into_owned(),
+        Problem::Video => {
+            t("This video can't be read. Export it again as a VP8 or VP9 WebM.").into_owned()
+        }
         Problem::Closed => t("This type isn't open yet").into_owned(),
     }
 }
@@ -209,12 +259,25 @@ pub struct Pack {
 }
 
 impl Pack {
-    pub fn new(studio: &Studio, weak: WeakEntity<Studio>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        studio: &Studio,
+        weak: WeakEntity<Studio>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let others_text = cx.new(|cx| InputState::new(window, cx));
         let ai_text = cx.new(|cx| InputState::new(window, cx));
         let subs = vec![
-            cx.subscribe_in(&others_text, window, |_: &mut Self, _, _: &InputEvent, _, cx| cx.notify()),
-            cx.subscribe_in(&ai_text, window, |_: &mut Self, _, _: &InputEvent, _, cx| cx.notify()),
+            cx.subscribe_in(
+                &others_text,
+                window,
+                |_: &mut Self, _, _: &InputEvent, _, cx| cx.notify(),
+            ),
+            cx.subscribe_in(
+                &ai_text,
+                window,
+                |_: &mut Self, _, _: &InputEvent, _, cx| cx.notify(),
+            ),
         ];
         Self {
             studio: weak,
@@ -240,8 +303,15 @@ impl Pack {
     }
 
     fn kinds(&self, cx: &App) -> Vec<&'static str> {
-        let (effects, frames) = self.studio.upgrade().map(|s| (s.read(cx).effects(cx), s.read(cx).frames(cx))).unwrap_or((false, false));
-        KINDS.into_iter().filter(|k| (*k != "effects" || effects) && (*k != "frames" || frames)).collect()
+        let (effects, frames) = self
+            .studio
+            .upgrade()
+            .map(|s| (s.read(cx).effects(cx), s.read(cx).frames(cx)))
+            .unwrap_or((false, false));
+        KINDS
+            .into_iter()
+            .filter(|k| (*k != "effects" || effects) && (*k != "frames" || frames))
+            .collect()
     }
 
     fn limits(&self, cx: &App) -> Option<Value> {
@@ -250,7 +320,10 @@ impl Pack {
 
     /// `kindOfItem`
     fn kind_of(&self, row: &Row) -> &'static str {
-        row.kind.or(row.folder_kind).or_else(|| row.size.and_then(|(w, h)| kind_of_shape(w, h))).unwrap_or(self.pack_kind)
+        row.kind
+            .or(row.folder_kind)
+            .or_else(|| row.size.and_then(|(w, h)| kind_of_shape(w, h)))
+            .unwrap_or(self.pack_kind)
     }
 
     /// `packProblem`
@@ -267,8 +340,18 @@ impl Pack {
             return Some(Problem::Video);
         }
         let limits = self.limits(cx);
-        let lim = |k: &str, d: u64| limits.as_ref().and_then(|l| l.get(k)).and_then(Value::as_u64).unwrap_or(d);
-        let most = if kind == "effects" { lim("effect_max_bytes", 2_000_000) } else { lim("max_bytes", 2_500_000) };
+        let lim = |k: &str, d: u64| {
+            limits
+                .as_ref()
+                .and_then(|l| l.get(k))
+                .and_then(Value::as_u64)
+                .unwrap_or(d)
+        };
+        let most = if kind == "effects" {
+            lim("effect_max_bytes", 2_000_000)
+        } else {
+            lim("max_bytes", 2_500_000)
+        };
         if row.entry.size > most {
             return Some(Problem::Size);
         }
@@ -297,7 +380,10 @@ impl Pack {
             return None;
         }
         let kept = st.items().len() as i64;
-        let total = p.get("max_designs").and_then(Value::as_i64).map(|m| (m - kept).max(0));
+        let total = p
+            .get("max_designs")
+            .and_then(Value::as_i64)
+            .map(|m| (m - kept).max(0));
         let today = p
             .get("max_designs_per_day")
             .and_then(Value::as_i64)
@@ -310,7 +396,13 @@ impl Pack {
 
     /// The rows that go when sent (`going`)
     fn going(&self, cx: &App) -> Vec<usize> {
-        let ok: Vec<usize> = (0..self.rows.len()).filter(|&i| self.rows[i].include && self.rows[i].sent != Some("sent") && self.problem(&self.rows[i], cx).is_none()).collect();
+        let ok: Vec<usize> = (0..self.rows.len())
+            .filter(|&i| {
+                self.rows[i].include
+                    && self.rows[i].sent != Some("sent")
+                    && self.problem(&self.rows[i], cx).is_none()
+            })
+            .collect();
         match self.left(cx) {
             Some(n) => ok.into_iter().take(n.max(0) as usize).collect(),
             None => ok,
@@ -322,10 +414,16 @@ impl Pack {
         let source = self.own == Some("licensed") || self.others == Some(true);
         let others_text = self.others_text.read(cx).value().trim().to_owned();
         let ai_text = self.ai_text.read(cx).value().trim().to_owned();
-        if self.own.is_none() || (self.own != Some("licensed") && self.others.is_none()) || self.ai.is_none() || !self.confirmed {
+        if self.own.is_none()
+            || (self.own != Some("licensed") && self.others.is_none())
+            || self.ai.is_none()
+            || !self.confirmed
+        {
             return None;
         }
-        if (source && others_text.chars().count() < 3) || (self.ai == Some(true) && ai_text.chars().count() < 2) {
+        if (source && others_text.chars().count() < 3)
+            || (self.ai == Some(true) && ai_text.chars().count() < 2)
+        {
             return None;
         }
         let mut r = json!({ "confirmed": true, "terms_version": super::design::TERMS });
@@ -339,7 +437,12 @@ impl Pack {
     }
 
     fn choose(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some(t("Choose a file").into_owned().into()) });
+        let rx = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(t("Choose a file").into_owned().into()),
+        });
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = rx.await
                 && let Some(path) = paths.into_iter().next()
@@ -361,7 +464,10 @@ impl Pack {
         self.shown = None;
         self.reading = true;
         cx.notify();
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let task = cx.background_spawn(async move { read_pack(&path) });
         cx.spawn_in(window, async move |this, cx| {
             let read = task.await;
@@ -370,14 +476,27 @@ impl Pack {
         .detach();
     }
 
-    fn opened(&mut self, name: String, read: Result<(Vec<Read1>, bool), bool>, window: &mut Window, cx: &mut Context<Self>) {
+    fn opened(
+        &mut self,
+        name: String,
+        read: Result<(Vec<Read1>, bool), bool>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.reading = false;
         let (designs, cut) = match read {
             Ok(r) => r,
             Err(zip) => {
                 self.rows.clear();
                 self.archive = None;
-                self.failure = Some(if zip { t("This ZIP can't be read. It may be damaged.") } else { t("That isn't a ZIP file.") }.into_owned());
+                self.failure = Some(
+                    if zip {
+                        t("This ZIP can't be read. It may be damaged.")
+                    } else {
+                        t("That isn't a ZIP file.")
+                    }
+                    .into_owned(),
+                );
                 cx.notify();
                 return;
             }
@@ -385,19 +504,30 @@ impl Pack {
         self.cut = cut;
         self.archive = Some(name);
         let mut rows = vec![];
-        for Read1 { entry, mime, data, size, picture } in designs {
+        for Read1 {
+            entry,
+            mime,
+            data,
+            size,
+            picture,
+        } in designs
+        {
             let title = name_of_path(&entry.path);
             let input = cx.new(|cx| InputState::new(window, cx).default_value(title));
-            self._subs.push(cx.subscribe_in(&input, window, |_: &mut Self, st, ev: &InputEvent, window, cx| {
-                if let InputEvent::Change = ev {
-                    let v = st.read(cx).value().to_string();
-                    if v.chars().count() > NAME_MAX {
-                        let cut: String = v.chars().take(NAME_MAX).collect();
-                        st.update(cx, |s, cx| s.set_value(cut, window, cx));
+            self._subs.push(cx.subscribe_in(
+                &input,
+                window,
+                |_: &mut Self, st, ev: &InputEvent, window, cx| {
+                    if let InputEvent::Change = ev {
+                        let v = st.read(cx).value().to_string();
+                        if v.chars().count() > NAME_MAX {
+                            let cut: String = v.chars().take(NAME_MAX).collect();
+                            st.update(cx, |s, cx| s.set_value(cut, window, cx));
+                        }
+                        cx.notify();
                     }
-                    cx.notify();
-                }
-            }));
+                },
+            ));
             rows.push(Row {
                 folder_kind: kind_of_path(&entry.path),
                 entry,
@@ -414,7 +544,8 @@ impl Pack {
         }
         self.rows = rows;
         if self.rows.is_empty() {
-            self.failure = Some(t("No designs in this ZIP. Use PNG, GIF, WebP or WebM files.").into_owned());
+            self.failure =
+                Some(t("No designs in this ZIP. Use PNG, GIF, WebP or WebM files.").into_owned());
         }
         cx.notify();
     }
@@ -429,8 +560,16 @@ impl Pack {
         if self.publish && promise.is_none() {
             return;
         }
-        let Some(api) = self.state.read(cx).api.clone() else { return };
-        let files = self.state.read(cx).config.as_ref().and_then(|c| c.files_url()).unwrap_or_default();
+        let Some(api) = self.state.read(cx).api.clone() else {
+            return;
+        };
+        let files = self
+            .state
+            .read(cx)
+            .config
+            .as_ref()
+            .and_then(|c| c.files_url())
+            .unwrap_or_default();
         self.sending = true;
         self.finished = false;
         let chosen: BTreeSet<usize> = list.iter().copied().collect();
@@ -442,9 +581,26 @@ impl Pack {
             .iter()
             .map(|&i| {
                 let row = &self.rows[i];
-                let file = row.entry.path.rsplit('/').next().unwrap_or("design").to_owned();
-                let mime = if row.mime == "image/apng" { "image/png" } else { row.mime };
-                (i, self.kind_of(row), row.name.read(cx).value().trim().to_owned(), file, row.bytes.clone().unwrap_or_default(), mime)
+                let file = row
+                    .entry
+                    .path
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or("design")
+                    .to_owned();
+                let mime = if row.mime == "image/apng" {
+                    "image/png"
+                } else {
+                    row.mime
+                };
+                (
+                    i,
+                    self.kind_of(row),
+                    row.name.read(cx).value().trim().to_owned(),
+                    file,
+                    row.bytes.clone().unwrap_or_default(),
+                    mime,
+                )
             })
             .collect();
         let publish = self.publish;
@@ -514,9 +670,17 @@ impl Pack {
         match name {
             "studio-pack-open" => self.open(arg.into(), window, cx),
             "studio-pack-publish" => self.publish = arg != "off",
-            "studio-pack-look" => self.shown = arg.parse().ok().filter(|n: &usize| *n < self.rows.len()),
+            "studio-pack-look" => {
+                self.shown = arg.parse().ok().filter(|n: &usize| *n < self.rows.len())
+            }
             "studio-pack-send" => self.send(cx),
-            "studio-own" => self.own = Some(if arg == "licensed" { "licensed" } else { "mine" }),
+            "studio-own" => {
+                self.own = Some(if arg == "licensed" {
+                    "licensed"
+                } else {
+                    "mine"
+                })
+            }
             "studio-others" => self.others = Some(arg == "yes"),
             "studio-ai" => self.ai = Some(arg == "yes"),
             "studio-confirm" => self.confirmed = arg != "off",
@@ -526,7 +690,13 @@ impl Pack {
     }
 }
 
-fn option(id: impl Into<gpui::ElementId>, label: String, on: bool, set: impl Fn(&mut Pack) + 'static, me: WeakEntity<Pack>) -> AnyElement {
+fn option(
+    id: impl Into<gpui::ElementId>,
+    label: String,
+    on: bool,
+    set: impl Fn(&mut Pack) + 'static,
+    me: WeakEntity<Pack>,
+) -> AnyElement {
     hrow()
         .id(id.into())
         .min_h(px(36.))
@@ -534,8 +704,16 @@ fn option(id: impl Into<gpui::ElementId>, label: String, on: bool, set: impl Fn(
         .items_center()
         .rounded(px(8.))
         .border_1()
-        .border_color(if on { tok::accent() } else { tok::border_subtle() })
-        .bg(if on { tok::accent_14() } else { tok::bg_raised() })
+        .border_color(if on {
+            tok::accent()
+        } else {
+            tok::border_subtle()
+        })
+        .bg(if on {
+            tok::accent_14()
+        } else {
+            tok::bg_raised()
+        })
         .text_size(px(14.))
         .text_color(tok::fg_primary())
         .cursor_pointer()
@@ -571,7 +749,11 @@ impl Render for Pack {
         let me = cx.entity().downgrade();
         let narrow = f32::from(window.viewport_size().width) - 72. - 64. < 900.;
         let limits = self.limits(cx);
-        let dimension = limits.as_ref().and_then(|l| l.get("max_dimension")).and_then(Value::as_i64).unwrap_or(1024);
+        let dimension = limits
+            .as_ref()
+            .and_then(|l| l.get("max_dimension"))
+            .and_then(Value::as_i64)
+            .unwrap_or(1024);
         let kinds = self.kinds(cx);
         let (st1, st2) = (self.studio.clone(), self.studio.clone());
         let crumbs = parts::crumbs(
@@ -601,33 +783,66 @@ impl Render for Pack {
 
         // ---- the pack section
         let cm = me.clone();
-        let file_row = sp::row("pack-file", self.archive.clone().unwrap_or_else(|| t("Drop your ZIP file here").into_owned()))
-            .icon_el(crate::ui::kit::icon("archive", 20., tok::fg_secondary()))
-            .description((if self.reading { t("Reading…") } else { t("PNG, animated PNG, GIF, WebP or WebM (video)") }).into_owned())
-            .control(
-                Button::new("pack-choose")
-                    .variant(if self.archive.is_some() { ButtonVariant::Tonal } else { ButtonVariant::Filled })
-                    .label((if self.archive.is_some() { t("Choose another") } else { t("Choose a file") }).into_owned())
-                    .disabled(self.sending)
-                    .on_click(move |_, window, cx| {
-                        let _ = cm.update(cx, |p, cx| p.choose(window, cx));
-                    }),
-            );
+        let file_row = sp::row(
+            "pack-file",
+            self.archive
+                .clone()
+                .unwrap_or_else(|| t("Drop your ZIP file here").into_owned()),
+        )
+        .icon_el(crate::ui::kit::icon("archive", 20., tok::fg_secondary()))
+        .description(
+            (if self.reading {
+                t("Reading…")
+            } else {
+                t("PNG, animated PNG, GIF, WebP or WebM (video)")
+            })
+            .into_owned(),
+        )
+        .control(
+            Button::new("pack-choose")
+                .variant(if self.archive.is_some() {
+                    ButtonVariant::Tonal
+                } else {
+                    ButtonVariant::Filled
+                })
+                .label(
+                    (if self.archive.is_some() {
+                        t("Choose another")
+                    } else {
+                        t("Choose a file")
+                    })
+                    .into_owned(),
+                )
+                .disabled(self.sending)
+                .on_click(move |_, window, cx| {
+                    let _ = cm.update(cx, |p, cx| p.choose(window, cx));
+                }),
+        );
         let km = me.clone();
-        let type_row = sp::row("pack-type", t("Type").into_owned()).description(t("For files outside a type folder").into_owned()).control(sp::segmented(
-            &p,
-            "pack-kind",
-            &self.pack_kind,
-            kinds.iter().map(|k| (*k, parts::kind_word(k).into(), None)).collect(),
-            move |v, _, cx| {
-                let _ = km.update(cx, |p, cx| {
-                    p.pack_kind = v;
-                    cx.notify();
-                });
-            },
-        ));
+        let type_row = sp::row("pack-type", t("Type").into_owned())
+            .description(t("For files outside a type folder").into_owned())
+            .control(sp::segmented(
+                &p,
+                "pack-kind",
+                &self.pack_kind,
+                kinds
+                    .iter()
+                    .map(|k| (*k, parts::kind_word(k).into(), None))
+                    .collect(),
+                move |v, _, cx| {
+                    let _ = km.update(cx, |p, cx| {
+                        p.pack_kind = v;
+                        cx.notify();
+                    });
+                },
+            ));
         let send_as = {
-            let card = |id: &'static str, icon: &'static str, title: String, text: String, on: bool, publish: bool| {
+            let card = |id: &'static str,
+                        icon: &'static str,
+                        title: String,
+                        text: String,
+                        on: bool,
+                        publish: bool| {
                 let m = me.clone();
                 hrow()
                     .id(id)
@@ -638,8 +853,16 @@ impl Render for Pack {
                     .p(px(14.))
                     .rounded(px(10.))
                     .border_1()
-                    .border_color(if on { tok::accent() } else { tok::border_subtle() })
-                    .bg(if on { tok::accent_14() } else { tok::bg_raised() })
+                    .border_color(if on {
+                        tok::accent()
+                    } else {
+                        tok::border_subtle()
+                    })
+                    .bg(if on {
+                        tok::accent_14()
+                    } else {
+                        tok::bg_raised()
+                    })
                     .cursor_pointer()
                     .on_click(move |_, _, cx| {
                         let _ = m.update(cx, |p, cx| {
@@ -649,14 +872,34 @@ impl Render for Pack {
                             }
                         });
                     })
-                    .child(crate::ui::kit::icon(icon, 20., if on { tok::accent_text() } else { tok::fg_secondary() }))
+                    .child(crate::ui::kit::icon(
+                        icon,
+                        20.,
+                        if on {
+                            tok::accent_text()
+                        } else {
+                            tok::fg_secondary()
+                        },
+                    ))
                     .child(
                         v_flex()
                             .flex_1()
                             .min_w_0()
                             .gap(px(2.))
-                            .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(title))
-                            .child(div().text_size(px(13.)).line_height(px(20.)).text_color(tok::fg_secondary()).child(parts::says(text))),
+                            .child(
+                                div()
+                                    .text_size(px(14.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(tok::fg_primary())
+                                    .child(title),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(13.))
+                                    .line_height(px(20.))
+                                    .text_color(tok::fg_secondary())
+                                    .child(parts::says(text)),
+                            ),
                     )
             };
             v_flex()
@@ -664,29 +907,69 @@ impl Render for Pack {
                 .gap(px(10.))
                 .px(px(16.))
                 .py(px(12.))
-                .child(kit::start(div()).text_size(px(14.)).font_weight(FontWeight::MEDIUM).text_color(tok::fg_primary()).child(t("What happens to these designs?").into_owned()))
+                .child(
+                    kit::start(div())
+                        .text_size(px(14.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(tok::fg_primary())
+                        .child(t("What happens to these designs?").into_owned()),
+                )
                 .child(
                     hrow()
                         .w_full()
                         .flex_wrap()
                         .gap(px(10.))
-                        .child(card("pack-send-drafts", "file-text", t("Keep as drafts").into_owned(), t("Only you see them. Publish them later from the studio.").into_owned(), !self.publish, false))
-                        .child(card("pack-send-publish", "paper-plane-tilt", t("Publish").into_owned(), t("For everyone to use. You confirm your rights below.").into_owned(), self.publish, true)),
+                        .child(card(
+                            "pack-send-drafts",
+                            "file-text",
+                            t("Keep as drafts").into_owned(),
+                            t("Only you see them. Publish them later from the studio.")
+                                .into_owned(),
+                            !self.publish,
+                            false,
+                        ))
+                        .child(card(
+                            "pack-send-publish",
+                            "paper-plane-tilt",
+                            t("Publish").into_owned(),
+                            t("For everyone to use. You confirm your rights below.").into_owned(),
+                            self.publish,
+                            true,
+                        )),
                 )
         };
         let left = self.left(cx);
         let limit_row = sp::row("pack-limit", t("Of your design limit").into_owned())
-            .icon_el(crate::ui::kit::icon(if left.is_none() { "crown" } else { "clock" }, 20., tok::fg_secondary()))
-            .control(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(match left {
-                None => "∞".to_owned(),
-                Some(n) => num(n),
-            }));
-        let pack_section = sp::section(t("Pack").into_owned()).row(file_row).row(type_row).child(send_as).row(limit_row).render(&p);
+            .icon_el(crate::ui::kit::icon(
+                if left.is_none() { "crown" } else { "clock" },
+                20.,
+                tok::fg_secondary(),
+            ))
+            .control(
+                div()
+                    .text_size(px(15.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(tok::fg_primary())
+                    .child(match left {
+                        None => "∞".to_owned(),
+                        Some(n) => num(n),
+                    }),
+            );
+        let pack_section = sp::section(t("Pack").into_owned())
+            .row(file_row)
+            .row(type_row)
+            .child(send_as)
+            .row(limit_row)
+            .render(&p);
 
         // ---- the designs
         let total = self.rows.len();
         let sent = self.rows.iter().filter(|r| r.sent == Some("sent")).count();
-        let failed = self.rows.iter().filter(|r| r.sent == Some("failed")).count();
+        let failed = self
+            .rows
+            .iter()
+            .filter(|r| r.sent == Some("failed"))
+            .count();
         let going = self.going(cx);
         let all_on = total > 0 && self.rows.iter().all(|r| r.include);
         let some_on = self.rows.iter().any(|r| r.include);
@@ -695,15 +978,31 @@ impl Render for Pack {
         let aside = hrow()
             .items_center()
             .gap(px(12.))
-            .child(div().text_size(px(13.)).text_color(tok::fg_muted()).child(format!("{} / {}", num((going.len() + sent) as i64), num(total as i64))))
-            .child(parts::pick_box("pack-all", all_on, some_on && !all_on, sending, Some(div().child(t("Select all").into_owned()).into_any_element()), move |on, _, cx| {
-                let _ = am.update(cx, |p, cx| {
-                    for r in p.rows.iter_mut().filter(|r| r.sent != Some("sent")) {
-                        r.include = on;
-                    }
-                    cx.notify();
-                });
-            }));
+            .child(
+                div()
+                    .text_size(px(13.))
+                    .text_color(tok::fg_muted())
+                    .child(format!(
+                        "{} / {}",
+                        num((going.len() + sent) as i64),
+                        num(total as i64)
+                    )),
+            )
+            .child(parts::pick_box(
+                "pack-all",
+                all_on,
+                some_on && !all_on,
+                sending,
+                Some(div().child(t("Select all").into_owned()).into_any_element()),
+                move |on, _, cx| {
+                    let _ = am.update(cx, |p, cx| {
+                        for r in p.rows.iter_mut().filter(|r| r.sent != Some("sent")) {
+                            r.include = on;
+                        }
+                        cx.notify();
+                    });
+                },
+            ));
         let cards: Vec<AnyElement> = self
             .rows
             .iter()
@@ -733,21 +1032,41 @@ impl Render for Pack {
                         });
                     })
                     .child(match &row.picture {
-                        Some(pic) => img(pic.clone()).size_full().object_fit(ObjectFit::Contain).into_any_element(),
+                        Some(pic) => img(pic.clone())
+                            .size_full()
+                            .object_fit(ObjectFit::Contain)
+                            .into_any_element(),
                         None => crate::ui::kit::icon("image", 24., tok::fg_muted()),
                     })
-                    .child(div().absolute().top(px(6.)).when(crate::ui::is_rtl(), |d| d.right(px(6.))).when(!crate::ui::is_rtl(), |d| d.left(px(6.))).child(parts::pick_box(sid("pack-pick", &i.to_string()), row.include, false, sending || row.sent == Some("sent"), None, move |on, _, cx| {
-                        let _ = pm.update(cx, |p, cx| {
-                            p.rows[i].include = on;
-                            cx.notify();
-                        });
-                    })));
+                    .child(
+                        div()
+                            .absolute()
+                            .top(px(6.))
+                            .when(crate::ui::is_rtl(), |d| d.right(px(6.)))
+                            .when(!crate::ui::is_rtl(), |d| d.left(px(6.)))
+                            .child(parts::pick_box(
+                                sid("pack-pick", &i.to_string()),
+                                row.include,
+                                false,
+                                sending || row.sent == Some("sent"),
+                                None,
+                                move |on, _, cx| {
+                                    let _ = pm.update(cx, |p, cx| {
+                                        p.rows[i].include = on;
+                                        cx.notify();
+                                    });
+                                },
+                            )),
+                    );
                 let kinds2 = kinds.clone();
                 // the type: the web's select (lane controls: the app's one select)
                 let kind_chip = crate::ui::kit::Select::new(
                     sid("pack-kind", &i.to_string()),
                     Some(kind),
-                    kinds.iter().map(|k| crate::ui::kit::SelectOption::new(*k, parts::kind_word(k))).collect(),
+                    kinds
+                        .iter()
+                        .map(|k| crate::ui::kit::SelectOption::new(*k, parts::kind_word(k)))
+                        .collect(),
                 )
                 .compact()
                 .menu_min_w(160.)
@@ -761,15 +1080,36 @@ impl Render for Pack {
                 let state: AnyElement = match row.sent {
                     Some("waiting") => div().child(t("Waiting").into_owned()).into_any_element(),
                     Some("sending") => div().child(t("Sending…").into_owned()).into_any_element(),
-                    Some("sent") => hrow().gap(px(4.)).items_center().text_color(tok::success()).child(crate::ui::kit::icon("check", 14., tok::success())).child(t("Sent").into_owned()).into_any_element(),
-                    Some("limit") => div().text_color(tok::danger()).child(t("Limit reached").into_owned()).into_any_element(),
-                    Some("failed") => div().text_color(tok::danger()).child(row.error.clone().unwrap_or_else(|| t("Failed").into_owned())).into_any_element(),
+                    Some("sent") => hrow()
+                        .gap(px(4.))
+                        .items_center()
+                        .text_color(tok::success())
+                        .child(crate::ui::kit::icon("check", 14., tok::success()))
+                        .child(t("Sent").into_owned())
+                        .into_any_element(),
+                    Some("limit") => div()
+                        .text_color(tok::danger())
+                        .child(t("Limit reached").into_owned())
+                        .into_any_element(),
+                    Some("failed") => div()
+                        .text_color(tok::danger())
+                        .child(
+                            row.error
+                                .clone()
+                                .unwrap_or_else(|| t("Failed").into_owned()),
+                        )
+                        .into_any_element(),
                     _ => match problem {
-                        Some(pr) => div().text_color(tok::danger()).child(problem_words(pr, dimension)).into_any_element(),
-                        None => div().child(match row.size {
-                            Some((w, h)) if w > 0 => format!("{w} × {h}"),
-                            _ => t("Ready").into_owned(),
-                        }).into_any_element(),
+                        Some(pr) => div()
+                            .text_color(tok::danger())
+                            .child(problem_words(pr, dimension))
+                            .into_any_element(),
+                        None => div()
+                            .child(match row.size {
+                                Some((w, h)) if w > 0 => format!("{w} × {h}"),
+                                _ => t("Ready").into_owned(),
+                            })
+                            .into_any_element(),
                     },
                 };
                 v_flex()
@@ -778,17 +1118,48 @@ impl Render for Pack {
                     .p(px(10.))
                     .rounded(px(12.))
                     .border_1()
-                    .border_color(if problem.is_some() { tok::danger() } else { tok::border_subtle() })
+                    .border_color(if problem.is_some() {
+                        tok::danger()
+                    } else {
+                        tok::border_subtle()
+                    })
                     .bg(tok::box_bg())
                     .when(!row.include, |d| d.opacity(0.55))
                     .child(picture)
-                    .child(crate::ui::kit::text_field::input_field(("pack-row-name", row.name.entity_id()), &row.name, crate::ui::kit::text_field::FieldLook::default().height(32.).text_size(13.), false, window, cx))
+                    .child(crate::ui::kit::text_field::input_field(
+                        ("pack-row-name", row.name.entity_id()),
+                        &row.name,
+                        crate::ui::kit::text_field::FieldLook::default()
+                            .height(32.)
+                            .text_size(13.),
+                        false,
+                        window,
+                        cx,
+                    ))
                     .child(kind_chip)
-                    .child(div().min_h(px(20.)).text_size(px(12.)).text_color(tok::fg_muted()).child(state))
+                    .child(
+                        div()
+                            .min_h(px(20.))
+                            .text_size(px(12.))
+                            .text_color(tok::fg_muted())
+                            .child(state),
+                    )
                     .into_any_element()
             })
             .collect();
-        let designs = (total > 0).then(|| sp::section(t("Designs").into_owned()).aside(aside).child(hrow().w_full().flex_wrap().gap(px(12.)).p(px(12.)).children(cards)).render(&p));
+        let designs = (total > 0).then(|| {
+            sp::section(t("Designs").into_owned())
+                .aside(aside)
+                .child(
+                    hrow()
+                        .w_full()
+                        .flex_wrap()
+                        .gap(px(12.))
+                        .p(px(12.))
+                        .children(cards),
+                )
+                .render(&p)
+        });
 
         // ---- the rights (publishing only)
         let rights = (self.publish && total > 0).then(|| {
@@ -839,26 +1210,55 @@ impl Render for Pack {
         });
 
         // ---- the bar
-        let blocked = self.rows.iter().filter(|r| r.include && r.sent != Some("sent") && self.problem(r, cx).is_some()).count();
-        let ok = self.rows.iter().filter(|r| r.include && r.sent != Some("sent") && self.problem(r, cx).is_none()).count();
+        let blocked = self
+            .rows
+            .iter()
+            .filter(|r| r.include && r.sent != Some("sent") && self.problem(r, cx).is_some())
+            .count();
+        let ok = self
+            .rows
+            .iter()
+            .filter(|r| r.include && r.sent != Some("sent") && self.problem(r, cx).is_none())
+            .count();
         let over = ok.saturating_sub(going.len());
         let mut summary: Vec<String> = vec![];
         if blocked > 0 {
-            summary.push(crate::ui::tf("{0, plural, one {# needs fixing} other {# need fixing}}", &[kit::n(blocked as i64)]));
+            summary.push(crate::ui::tf(
+                "{0, plural, one {# needs fixing} other {# need fixing}}",
+                &[kit::n(blocked as i64)],
+            ));
         }
         if over > 0 {
-            summary.push(crate::ui::tf("{0, plural, one {# over your limit} other {# over your limit}}", &[kit::n(over as i64)]));
+            summary.push(crate::ui::tf(
+                "{0, plural, one {# over your limit} other {# over your limit}}",
+                &[kit::n(over as i64)],
+            ));
         }
         if self.finished {
-            summary.push(crate::ui::tf("{0} sent, {1} failed", &[kit::n(sent as i64), kit::n(failed as i64)]));
+            summary.push(crate::ui::tf(
+                "{0} sent, {1} failed",
+                &[kit::n(sent as i64), kit::n(failed as i64)],
+            ));
         }
         let (bm, sm) = (self.studio.clone(), me.clone());
         let label = if sending {
-            crate::ui::tf("Sending {0} of {1}…", &[kit::n((sent + failed + 1) as i64), kit::n(going.len().max(sent + failed + 1) as i64)])
+            crate::ui::tf(
+                "Sending {0} of {1}…",
+                &[
+                    kit::n((sent + failed + 1) as i64),
+                    kit::n(going.len().max(sent + failed + 1) as i64),
+                ],
+            )
         } else if self.publish {
-            crate::ui::tf("{0, plural, one {Publish # design} other {Publish # designs}}", &[kit::n(going.len() as i64)])
+            crate::ui::tf(
+                "{0, plural, one {Publish # design} other {Publish # designs}}",
+                &[kit::n(going.len() as i64)],
+            )
         } else {
-            crate::ui::tf("{0, plural, one {Save # draft} other {Save # drafts}}", &[kit::n(going.len() as i64)])
+            crate::ui::tf(
+                "{0, plural, one {Save # draft} other {Save # drafts}}",
+                &[kit::n(going.len() as i64)],
+            )
         };
         let bar = hrow()
             .w_full()
@@ -872,18 +1272,40 @@ impl Render for Pack {
             .border_1()
             .border_color(tok::border_subtle())
             .bg(tok::bg_raised())
-            .child(div().text_size(px(13.)).text_color(tok::fg_muted()).child(summary.join(" · ")))
+            .child(
+                div()
+                    .text_size(px(13.))
+                    .text_color(tok::fg_muted())
+                    .child(summary.join(" · ")),
+            )
             .child(
                 hrow()
                     .gap(px(8.))
-                    .child(Button::new("pack-back").variant(ButtonVariant::Text).label(t("Back").into_owned()).disabled(sending).on_click(move |_, _, cx| {
-                        if let Some(s) = bm.upgrade() {
-                            s.update(cx, |s, cx| s.go(Place::Home, cx));
-                        }
-                    }))
-                    .child(Button::new("pack-send").variant(ButtonVariant::Filled).label(label).disabled(sending || self.reading || going.is_empty() || (self.publish && self.promise(cx).is_none())).on_click(move |_, _, cx| {
-                        let _ = sm.update(cx, |p, cx| p.send(cx));
-                    })),
+                    .child(
+                        Button::new("pack-back")
+                            .variant(ButtonVariant::Text)
+                            .label(t("Back").into_owned())
+                            .disabled(sending)
+                            .on_click(move |_, _, cx| {
+                                if let Some(s) = bm.upgrade() {
+                                    s.update(cx, |s, cx| s.go(Place::Home, cx));
+                                }
+                            }),
+                    )
+                    .child(
+                        Button::new("pack-send")
+                            .variant(ButtonVariant::Filled)
+                            .label(label)
+                            .disabled(
+                                sending
+                                    || self.reading
+                                    || going.is_empty()
+                                    || (self.publish && self.promise(cx).is_none()),
+                            )
+                            .on_click(move |_, _, cx| {
+                                let _ = sm.update(cx, |p, cx| p.send(cx));
+                            }),
+                    ),
             );
 
         let mut body = v_flex()
@@ -891,17 +1313,35 @@ impl Render for Pack {
             .flex_1()
             .min_w_0()
             .gap(px(16.))
-            .on_drop(cx.listener(|this, paths: &gpui::ExternalPaths, window, cx| {
-                if let Some(path) = paths.paths().first() {
-                    this.open(path.clone(), window, cx);
-                }
-            }))
+            .on_drop(
+                cx.listener(|this, paths: &gpui::ExternalPaths, window, cx| {
+                    if let Some(path) = paths.paths().first() {
+                        this.open(path.clone(), window, cx);
+                    }
+                }),
+            )
             .child(pack_section);
         if let Some(f) = self.failure.clone() {
-            body = body.child(parts::callout(Tone::Error, None, Some(parts::says(f)), None));
+            body = body.child(parts::callout(
+                Tone::Error,
+                None,
+                Some(parts::says(f)),
+                None,
+            ));
         }
         if self.cut {
-            body = body.child(parts::callout(Tone::Warning, None, Some(parts::says(zrzur_i18n::t_args("Only the first {PACK_MAX_ITEMS} designs are listed.", &[("PACK_MAX_ITEMS", zrzur_i18n::Arg::Str(num(PACK_MAX_ITEMS as i64).into()))]))), None));
+            body = body.child(parts::callout(
+                Tone::Warning,
+                None,
+                Some(parts::says(zrzur_i18n::t_args(
+                    "Only the first {PACK_MAX_ITEMS} designs are listed.",
+                    &[(
+                        "PACK_MAX_ITEMS",
+                        zrzur_i18n::Arg::Str(num(PACK_MAX_ITEMS as i64).into()),
+                    )],
+                ))),
+                None,
+            ));
         }
         let body = body.children(designs).children(rights).child(bar);
 
@@ -911,9 +1351,22 @@ impl Render for Pack {
             .when(narrow, |d| d.w_full())
             .when(!narrow, |d| d.w(px(340.)).flex_none())
             .gap(px(12.))
-            .child(kit::start(div()).text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(t("Preview").into_owned()))
+            .child(
+                kit::start(div())
+                    .text_size(px(15.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(tok::fg_primary())
+                    .child(t("Preview").into_owned()),
+            )
             .child(match shown.and_then(|r| r.picture.clone()) {
-                Some(pic) => div().w_full().h(px(320.)).p(px(24.)).rounded(px(14.)).bg(super::home::art_ground()).child(img(pic).size_full().object_fit(ObjectFit::Contain)).into_any_element(),
+                Some(pic) => div()
+                    .w_full()
+                    .h(px(320.))
+                    .p(px(24.))
+                    .rounded(px(14.))
+                    .bg(super::home::art_ground())
+                    .child(img(pic).size_full().object_fit(ObjectFit::Contain))
+                    .into_any_element(),
                 None => v_flex()
                     .w_full()
                     .min_h(px(240.))
@@ -925,18 +1378,38 @@ impl Render for Pack {
                     .border_color(tok::border_subtle())
                     .text_color(tok::fg_muted())
                     .child(crate::ui::kit::icon("sparkle", 28., tok::fg_muted()))
-                    .child(div().text_size(px(14.)).child(t("Your designs show up here").into_owned()))
+                    .child(
+                        div()
+                            .text_size(px(14.))
+                            .child(t("Your designs show up here").into_owned()),
+                    )
                     .into_any_element(),
             });
         let layout = if narrow {
-            v_flex().w_full().gap(px(24.)).child(body).child(preview).into_any_element()
+            v_flex()
+                .w_full()
+                .gap(px(24.))
+                .child(body)
+                .child(preview)
+                .into_any_element()
         } else {
-            hrow().w_full().items_start().gap(px(24.)).child(body).child(preview).into_any_element()
+            hrow()
+                .w_full()
+                .items_start()
+                .gap(px(24.))
+                .child(body)
+                .child(preview)
+                .into_any_element()
         };
-        v_flex().id("studio-pack").w_full().gap(px(24.)).child(crumbs).child(head).child(layout)
+        v_flex()
+            .id("studio-pack")
+            .w_full()
+            .gap(px(24.))
+            .child(crumbs)
+            .child(head)
+            .child(layout)
     }
 }
-
 
 #[cfg(test)]
 mod tests {

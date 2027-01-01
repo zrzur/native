@@ -10,15 +10,24 @@ use serde_json::Value;
 
 /// A list from a newer server: what this app does not know is left out
 fn known<'de, T: DeserializeOwned, D: Deserializer<'de>>(d: D) -> Result<Vec<T>, D::Error> {
-    Ok(Vec::<Value>::deserialize(d)?.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect())
+    Ok(Vec::<Value>::deserialize(d)?
+        .into_iter()
+        .filter_map(|v| serde_json::from_value(v).ok())
+        .collect())
 }
 
 fn known_one<'de, T: DeserializeOwned, D: Deserializer<'de>>(d: D) -> Result<Option<T>, D::Error> {
     Ok(serde_json::from_value(Value::deserialize(d)?).ok())
 }
 
-fn known_if_said<'de, T: DeserializeOwned, D: Deserializer<'de>>(d: D) -> Result<Option<Vec<T>>, D::Error> {
-    Ok(Option::<Vec<Value>>::deserialize(d)?.map(|l| l.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect()))
+fn known_if_said<'de, T: DeserializeOwned, D: Deserializer<'de>>(
+    d: D,
+) -> Result<Option<Vec<T>>, D::Error> {
+    Ok(Option::<Vec<Value>>::deserialize(d)?.map(|l| {
+        l.into_iter()
+            .filter_map(|v| serde_json::from_value(v).ok())
+            .collect()
+    }))
 }
 
 /// Where the activity of a bot stands
@@ -472,7 +481,9 @@ pub struct DataCreateRoomAppLink {
 /// The address and the token let somebody in: never in a log
 impl std::fmt::Debug for RoomAppOpened {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("RoomAppOpened").field("allowed", &self.allowed).finish_non_exhaustive()
+        f.debug_struct("RoomAppOpened")
+            .field("allowed", &self.allowed)
+            .finish_non_exhaustive()
     }
 }
 
@@ -490,9 +501,15 @@ impl RoomAppAllowed {
     /// test version next to a published one
     pub fn of(known: Vec<Self>, card: &RoomAppCard, beside: bool) -> Option<Self> {
         let test = beside || card.test;
-        let mut its: Vec<_> = known.into_iter().filter(|k| k.app_id == card.app_id).collect();
+        let mut its: Vec<_> = known
+            .into_iter()
+            .filter(|k| k.app_id == card.app_id)
+            .collect();
         // one that was never published may have an older entry
-        let at = its.iter().position(|k| k.test == test).or_else(|| its.iter().position(|_| card.test && !beside && !card.can_test))?;
+        let at = its.iter().position(|k| k.test == test).or_else(|| {
+            its.iter()
+                .position(|_| card.test && !beside && !card.can_test)
+        })?;
         Some(its.swap_remove(at))
     }
 
@@ -504,8 +521,16 @@ impl RoomAppAllowed {
                 all.push(k);
                 continue;
             };
-            k.allowed.into_iter().for_each(|p| if !a.allowed.contains(&p) { a.allowed.push(p) });
-            k.signed_in.into_iter().for_each(|s| if !a.signed_in.contains(&s) { a.signed_in.push(s) });
+            k.allowed.into_iter().for_each(|p| {
+                if !a.allowed.contains(&p) {
+                    a.allowed.push(p)
+                }
+            });
+            k.signed_in.into_iter().for_each(|s| {
+                if !a.signed_in.contains(&s) {
+                    a.signed_in.push(s)
+                }
+            });
             a.test &= k.test;
         }
         all
@@ -572,7 +597,8 @@ pub struct RoomAppAuthenticated {
 
 /// Commands that open their bot's activity (`EntryPoint`), by id. The pinned
 /// models do not know the type: they are listed as slash commands.
-static ENTRIES: LazyLock<Mutex<std::collections::HashSet<String>>> = LazyLock::new(Default::default);
+static ENTRIES: LazyLock<Mutex<std::collections::HashSet<String>>> =
+    LazyLock::new(Default::default);
 
 pub fn note_entry(command: &str) {
     if let Ok(mut e) = ENTRIES.lock() {
@@ -586,7 +612,8 @@ pub fn is_entry(command: &str) -> bool {
 }
 
 /// Servers that have (or had) activities of bots switched on
-static SERVERS: LazyLock<Mutex<HashMap<String, ServerRoomApps>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static SERVERS: LazyLock<Mutex<HashMap<String, ServerRoomApps>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub fn set_server(server: &str, to: ServerRoomApps) {
     if let Ok(mut s) = SERVERS.lock() {
@@ -600,7 +627,11 @@ pub fn set_server(server: &str, to: ServerRoomApps) {
 
 /// The server's switch and its blocked activities (off when it never said)
 pub fn of_server(server: &str) -> ServerRoomApps {
-    SERVERS.lock().ok().and_then(|s| s.get(server).cloned()).unwrap_or_default()
+    SERVERS
+        .lock()
+        .ok()
+        .and_then(|s| s.get(server).cloned())
+        .unwrap_or_default()
 }
 
 /// Looks through any JSON (an events frame, a REST answer) for the field
@@ -608,9 +639,14 @@ pub fn note_value(v: &Value) {
     match v {
         Value::Object(o) => {
             let text = |k: &str| o.get(k).and_then(Value::as_str);
-            let read = |v: &Value| serde_json::from_value::<ServerRoomApps>(v.clone()).unwrap_or_default();
+            let read =
+                |v: &Value| serde_json::from_value::<ServerRoomApps>(v.clone()).unwrap_or_default();
             // a whole server: without the field it is off
-            if let (Some(id), Some(_), Some(true)) = (text("_id"), text("owner"), o.get("channels").map(Value::is_array)) {
+            if let (Some(id), Some(_), Some(true)) = (
+                text("_id"),
+                text("owner"),
+                o.get("channels").map(Value::is_array),
+            ) {
                 return set_server(id, o.get("room_apps").map(read).unwrap_or_default());
             }
             if let (Some("ServerUpdate"), Some(id)) = (text("type"), text("id")) {
@@ -619,9 +655,14 @@ pub fn note_value(v: &Value) {
                 }
                 return;
             }
-            o.values().filter(|v| v.is_object() || v.is_array()).for_each(note_value);
+            o.values()
+                .filter(|v| v.is_object() || v.is_array())
+                .for_each(note_value);
         }
-        Value::Array(a) => a.iter().filter(|v| v.is_object() || v.is_array()).for_each(note_value),
+        Value::Array(a) => a
+            .iter()
+            .filter(|v| v.is_object() || v.is_array())
+            .for_each(note_value),
         _ => {}
     }
 }
@@ -650,10 +691,14 @@ mod tests {
     fn the_servers_switch() {
         let server = |apps: Value| json!({"type": "Ready", "servers": [{"_id": "R1", "owner": "u", "channels": [], "room_apps": apps}]});
         note_value(&server(json!({"enabled": true, "blocked": ["B"]})));
-        assert!(of_server("R1").enabled && of_server("R1").blocked == ["B"] && !of_server("R2").enabled);
+        assert!(
+            of_server("R1").enabled && of_server("R1").blocked == ["B"] && !of_server("R2").enabled
+        );
         note_value(&json!({"type": "ServerUpdate", "id": "R1", "data": {"name": "x"}}));
         assert!(of_server("R1").enabled);
-        note_value(&json!({"type": "ServerUpdate", "id": "R1", "data": {"room_apps": {"enabled": false}}}));
+        note_value(
+            &json!({"type": "ServerUpdate", "id": "R1", "data": {"room_apps": {"enabled": false}}}),
+        );
         assert!(!of_server("R1").enabled);
         note_bytes(br#"{"features":{"room_apps":true}}"#);
     }
@@ -673,13 +718,48 @@ mod tests {
         let l: RoomAppList = serde_json::from_value(json!({"enabled": true, "apps": [{"app_id": "A", "name": "Draw", "can_test": true}, {"app_id": "B", "name": "Owls"}],
             "tests": [{"_id": "T", "kind": "app", "host": "u", "people": ["u"], "app": {"app_id": "A", "test": true}}]}))
         .unwrap();
-        assert!(l.apps[0].can_test && !l.apps[0].test && !l.apps[1].can_test && l.activity.is_none());
-        let test = RoomAppCard { test: true, ..l.apps[0].clone() };
-        assert!(test.beside() && !l.apps[0].beside() && !RoomAppCard { test: true, ..l.apps[1].clone() }.beside());
-        assert!(l.tests[0].app.as_ref().is_some_and(|a| a.app_id == "A" && a.test));
-        assert_eq!(serde_json::to_value(DataStartRoomApp { test: true, ..Default::default() }).unwrap(), json!({"test": true}));
-        let e: crate::EventV1 = serde_json::from_value(json!({"type": "RoomTestActivityUpdate", "id": "R", "app_id": "A", "now": 5})).unwrap();
-        assert!(matches!(e, crate::EventV1::RoomTestActivityUpdate { activity: None, now: 5, .. }));
+        assert!(
+            l.apps[0].can_test && !l.apps[0].test && !l.apps[1].can_test && l.activity.is_none()
+        );
+        let test = RoomAppCard {
+            test: true,
+            ..l.apps[0].clone()
+        };
+        assert!(
+            test.beside()
+                && !l.apps[0].beside()
+                && !RoomAppCard {
+                    test: true,
+                    ..l.apps[1].clone()
+                }
+                .beside()
+        );
+        assert!(
+            l.tests[0]
+                .app
+                .as_ref()
+                .is_some_and(|a| a.app_id == "A" && a.test)
+        );
+        assert_eq!(
+            serde_json::to_value(DataStartRoomApp {
+                test: true,
+                ..Default::default()
+            })
+            .unwrap(),
+            json!({"test": true})
+        );
+        let e: crate::EventV1 = serde_json::from_value(
+            json!({"type": "RoomTestActivityUpdate", "id": "R", "app_id": "A", "now": 5}),
+        )
+        .unwrap();
+        assert!(matches!(
+            e,
+            crate::EventV1::RoomTestActivityUpdate {
+                activity: None,
+                now: 5,
+                ..
+            }
+        ));
     }
 
     #[test]
@@ -688,27 +768,62 @@ mod tests {
         assert!(matches!(a, RoomAppStarted::ConsentNeeded { .. }));
         let b: RoomAppStarted =
             serde_json::from_value(json!({"result": "opened", "session": {}, "open": "https://a/secret", "launch_token": "secret", "person": "1", "allowed": ["voice.read"]})).unwrap();
-        assert!(matches!(&b, RoomAppStarted::Opened(o) if o.allowed == [RoomAppPermission::VoiceRead]));
+        assert!(
+            matches!(&b, RoomAppStarted::Opened(o) if o.allowed == [RoomAppPermission::VoiceRead])
+        );
         assert!(!format!("{b:?}").contains("secret"));
         // an empty answer is an answer; none is not sent
-        assert_eq!(serde_json::to_value(DataStartRoomApp { consents: Some(vec![]), ..Default::default() }).unwrap(), json!({"consents": []}));
-        assert_eq!(serde_json::to_value(DataStartRoomApp::default()).unwrap(), json!({}));
+        assert_eq!(
+            serde_json::to_value(DataStartRoomApp {
+                consents: Some(vec![]),
+                ..Default::default()
+            })
+            .unwrap(),
+            json!({"consents": []})
+        );
+        assert_eq!(
+            serde_json::to_value(DataStartRoomApp::default()).unwrap(),
+            json!({})
+        );
     }
 
     #[test]
     fn a_yes_to_the_published_one_is_none_to_its_test_version() {
         let known = |v: Value| serde_json::from_value::<Vec<RoomAppAllowed>>(v).unwrap();
         let card = |v: Value| serde_json::from_value::<RoomAppCard>(v).unwrap();
-        let both = || known(json!([{"app_id": "A", "allowed": ["voice.read"], "signed_in": ["identify"]}, {"app_id": "A", "test": true, "allowed": ["place.read", "voice.read"]}, {"app_id": "B"}]));
+        let both = || {
+            known(
+                json!([{"app_id": "A", "allowed": ["voice.read"], "signed_in": ["identify"]}, {"app_id": "A", "test": true, "allowed": ["place.read", "voice.read"]}, {"app_id": "B"}]),
+            )
+        };
         let published = card(json!({"app_id": "A", "name": "Draw", "can_test": true}));
-        assert_eq!(RoomAppAllowed::of(both(), &published, false).unwrap().allowed, [RoomAppPermission::VoiceRead]);
+        assert_eq!(
+            RoomAppAllowed::of(both(), &published, false)
+                .unwrap()
+                .allowed,
+            [RoomAppPermission::VoiceRead]
+        );
         assert!(RoomAppAllowed::of(both(), &published, true).unwrap().test);
         let one = || known(json!([{"app_id": "A", "allowed": ["voice.read"]}]));
         assert_eq!(RoomAppAllowed::of(one(), &published, true), None);
         // the card of the test version, as the launch shows it
-        assert_eq!(RoomAppAllowed::of(one(), &card(json!({"app_id": "A", "name": "Draw", "can_test": true, "test": true})), true), None);
+        assert_eq!(
+            RoomAppAllowed::of(
+                one(),
+                &card(json!({"app_id": "A", "name": "Draw", "can_test": true, "test": true})),
+                true
+            ),
+            None
+        );
         // never published: an answer from before still counts
-        assert!(RoomAppAllowed::of(one(), &card(json!({"app_id": "A", "name": "Draw", "test": true})), false).is_some());
+        assert!(
+            RoomAppAllowed::of(
+                one(),
+                &card(json!({"app_id": "A", "name": "Draw", "test": true})),
+                false
+            )
+            .is_some()
+        );
         let rows = RoomAppAllowed::by_app(both());
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].allowed.len(), 2);

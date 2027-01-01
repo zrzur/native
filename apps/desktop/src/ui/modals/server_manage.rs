@@ -98,7 +98,6 @@ pub fn dev_open(
     }
 }
 
-
 // ============================================================ ServerInfo
 
 /// `ServerInfoModal`: who the server is (banner, icon, name, badges, age),
@@ -234,9 +233,19 @@ impl Render for ServerInfo {
         let banner = sv.banner.as_ref().and_then(|f| file_url(s, f));
         let icon = sv.icon.as_ref().and_then(|f| file_url(s, f));
         // server icons: the one helper (a rounded square)
-        let icon_el = div().flex_none().size(px(48.)).child(crate::ui::frame::server_icon_on(icon, &sv.name, 48., frame::card()));
+        let icon_el = div()
+            .flex_none()
+            .size(px(48.))
+            .child(crate::ui::frame::server_icon_on(
+                icon,
+                &sv.name,
+                48.,
+                frame::card(),
+            ));
         // the one mark: official wins over verified, never both
-        let badge_ids: Vec<&str> = crate::ui::profile::server_mark_id(sv.flags as u32).into_iter().collect();
+        let badge_ids: Vec<&str> = crate::ui::profile::server_mark_id(sv.flags as u32)
+            .into_iter()
+            .collect();
         let badges = hrow().flex_none().gap(px(4.)).children(
             badge_ids
                 .into_iter()
@@ -354,7 +363,10 @@ impl Render for ServerInfo {
             .cursor_pointer()
             .text_size(px(13.))
             .text_color(p.fg_secondary)
-            .hover(move |d| d.bg(crate::ui::frame::tok::current().nav_hover).text_color(hover_fg))
+            .hover(move |d| {
+                d.bg(crate::ui::frame::tok::current().nav_hover)
+                    .text_color(hover_fg)
+            })
             .on_click(cx.listener(|this, _, _, cx| this.copy_id(cx)))
             .child(div().child(short))
             .child(Icon::new(if self.copied { L::Check } else { L::Copy }).size(px(16.)));
@@ -704,12 +716,18 @@ impl ServerIdentity {
                 let weak = this.clone();
                 let _ = this.update_in(cx, |_, window, cx| {
                     let options = crate::ui::modals::crop::CropOptions::avatar().max_size(max);
-                    crate::ui::modals::crop::crop_then(path, options, window, cx, move |path, _, cx| {
-                        let _ = weak.update(cx, |this, cx| {
-                            this.avatar = Pic::Picked(path);
-                            cx.notify();
-                        });
-                    });
+                    crate::ui::modals::crop::crop_then(
+                        path,
+                        options,
+                        window,
+                        cx,
+                        move |path, _, cx| {
+                            let _ = weak.update(cx, |this, cx| {
+                                this.avatar = Pic::Picked(path);
+                                cx.notify();
+                            });
+                        },
+                    );
                 });
             }
         })
@@ -883,7 +901,12 @@ impl ServerIdentity {
             };
             let has = self.have.contains(&role);
             let busy = self.linked_busy.as_deref() == Some(role.as_str());
-            let label = if has { t("Drop") } else { t_ctx("linked role", "Take") }.into_owned();
+            let label = if has {
+                t("Drop")
+            } else {
+                t_ctx("linked role", "Take")
+            }
+            .into_owned();
             let btn = parts::button(
                 &p,
                 SharedString::from(format!("linked-{role}")),
@@ -1014,7 +1037,10 @@ impl Render for ServerIdentity {
                         .text_size(px(12.))
                         .line_height(px(18.))
                         .text_color(p.fg_muted)
-                        .child(crate::ui::dir_text::says_line(tf("Up to {0}", &[arg(limit)]))),
+                        .child(crate::ui::dir_text::says_line(tf(
+                            "Up to {0}",
+                            &[arg(limit)],
+                        ))),
                 )
         } else {
             v_flex()
@@ -1314,9 +1340,7 @@ impl EditServerFolder {
         v_flex()
             .w_full()
             .gap(px(8.))
-            .child(
-                frame::field_label(&p, t("Folder colour").into_owned()),
-            )
+            .child(frame::field_label(&p, t("Folder colour").into_owned()))
             .child(grid)
             .child(hrow().w_full().gap(px(8.)).child(custom_btn).child(none))
     }
@@ -1443,7 +1467,10 @@ impl Render for DeleteServer {
         };
         Frame::new("delete-server")
             .danger()
-            .title(tf("Delete {0}?", &[arg(crate::ui::pages::applications::isolate(&self.name))]))
+            .title(tf(
+                "Delete {0}?",
+                &[arg(crate::ui::pages::applications::isolate(&self.name))],
+            ))
             .disabled(self.busy)
             .error(self.error.clone())
             .action(Action::cancel())

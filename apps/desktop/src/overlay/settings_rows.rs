@@ -8,7 +8,10 @@
 #[allow(unused_imports)]
 use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use gpui::prelude::FluentBuilder as _;
-use gpui::{StatefulInteractiveElement as _, App, AppContext, Context, Entity, Global, IntoElement, ParentElement, Render, Styled, Window, div, px};
+use gpui::{
+    App, AppContext, Context, Entity, Global, IntoElement, ParentElement, Render,
+    StatefulInteractiveElement as _, Styled, Window, div, px,
+};
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::t;
 
@@ -33,7 +36,9 @@ pub fn view(cx: &mut App) -> Option<Entity<OverlayRows>> {
     if let Some(g) = cx.try_global::<RowsGlobal>() {
         return Some(g.0.clone());
     }
-    let e = cx.new(|cx: &mut Context<OverlayRows>| OverlayRows { _sub: Some(cx.observe(&overlay, |_, _, cx| cx.notify())) });
+    let e = cx.new(|cx: &mut Context<OverlayRows>| OverlayRows {
+        _sub: Some(cx.observe(&overlay, |_, _, cx| cx.notify())),
+    });
     cx.set_global(RowsGlobal(e.clone()));
     Some(e)
 }
@@ -58,7 +63,12 @@ fn sample(o: &super::Overlay, c: &OverlayConfig, cx: &App) -> gpui::AnyElement {
             .items_center()
             .when(right, |d| d.flex_row_reverse())
             .gap(px(6.))
-            .child(super::view::OverlayView::pic(p.avatar.as_ref(), &p.name, size, p.speaking))
+            .child(super::view::OverlayView::pic(
+                p.avatar.as_ref(),
+                &p.name,
+                size,
+                p.speaking,
+            ))
             .children(name.then(|| super::view::name_tag(&p, size, right, false)))
     });
     let mut d = div()
@@ -71,17 +81,25 @@ fn sample(o: &super::Overlay, c: &OverlayConfig, cx: &App) -> gpui::AnyElement {
         .flex_col()
         .gap(px(4.))
         .children(rows);
-    d = if right { d.items_end() } else { d.items_start() };
+    d = if right {
+        d.items_end()
+    } else {
+        d.items_start()
+    };
     if c.overlay_corner >= 2 {
         d = d.justify_end();
     }
     d.into_any_element()
 }
 
-fn change(f: impl FnOnce(&mut OverlayConfig) + 'static) -> impl Fn(&mut Window, &mut App) + 'static {
+fn change(
+    f: impl FnOnce(&mut OverlayConfig) + 'static,
+) -> impl Fn(&mut Window, &mut App) + 'static {
     let f = std::cell::RefCell::new(Some(f));
     move |_, cx| {
-        let Some(f) = f.borrow_mut().take() else { return };
+        let Some(f) = f.borrow_mut().take() else {
+            return;
+        };
         if let Some(o) = super::get(cx) {
             o.update(cx, |o, cx| o.change(f, cx));
         }
@@ -99,11 +117,26 @@ fn set(f: fn(&mut OverlayConfig, bool)) -> impl Fn(bool, &mut Window, &mut App) 
 impl Render for OverlayRows {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = colors(cx);
-        let Some(o) = super::get(cx) else { return div().into_any_element() };
+        let Some(o) = super::get(cx) else {
+            return div().into_any_element();
+        };
         let c = o.read(cx).config.clone();
         // a switch row: the whole row and its switch flip the value
-        let switch = |id: &'static str, icon: L, title: String, desc: Option<String>, on: bool, f: fn(&mut OverlayConfig, bool)| {
-            let mut r = row(id, title).icon(icon).on_click(move |w, cx| set(f)(!on, w, cx)).control(toggle(&p, gpui::SharedString::from(format!("{id}-t")), on, set(f)));
+        let switch = |id: &'static str,
+                      icon: L,
+                      title: String,
+                      desc: Option<String>,
+                      on: bool,
+                      f: fn(&mut OverlayConfig, bool)| {
+            let mut r = row(id, title)
+                .icon(icon)
+                .on_click(move |w, cx| set(f)(!on, w, cx))
+                .control(toggle(
+                    &p,
+                    gpui::SharedString::from(format!("{id}-t")),
+                    on,
+                    set(f),
+                ));
             if let Some(d) = desc {
                 r = r.description(d);
             }
@@ -127,7 +160,10 @@ impl Render for OverlayRows {
         }
 
         // one game's own switch
-        let game_row = |id: String, name: String, icon: Option<std::sync::Arc<gpui::RenderImage>>, now: bool| {
+        let game_row = |id: String,
+                        name: String,
+                        icon: Option<std::sync::Arc<gpui::RenderImage>>,
+                        now: bool| {
             let on = !c.game_off(&id);
             let flip = move |id: String, name: String| {
                 move |cx: &mut App| {
@@ -136,31 +172,58 @@ impl Render for OverlayRows {
                     }
                 }
             };
-            let (a, b) = (flip(id.clone(), name.clone()), flip(id.clone(), name.clone()));
+            let (a, b) = (
+                flip(id.clone(), name.clone()),
+                flip(id.clone(), name.clone()),
+            );
             let mut r = row(gpui::SharedString::from(format!("ov-game-{id}")), name)
                 .on_click(move |_, cx| a(cx))
-                .control(toggle(&p, gpui::SharedString::from(format!("ov-game-{id}-t")), on, move |_, _, cx| b(cx)));
+                .control(toggle(
+                    &p,
+                    gpui::SharedString::from(format!("ov-game-{id}-t")),
+                    on,
+                    move |_, _, cx| b(cx),
+                ));
             r = match icon {
                 Some(i) => r.icon_el(gpui::img(i).size(px(24.))),
                 None => r.icon(L::Gamepad2),
             };
             if now {
-                r = r.description(if on { t("The overlay shows over this game.") } else { t("The overlay is off for this game.") });
+                r = r.description(if on {
+                    t("The overlay shows over this game.")
+                } else {
+                    t("The overlay is off for this game.")
+                });
             }
             r
         };
-        let running = o.read(cx).running_game().map(|g| (g.id.clone(), g.name.clone(), g.icon.clone()));
+        let running = o
+            .read(cx)
+            .running_game()
+            .map(|g| (g.id.clone(), g.name.clone(), g.icon.clone()));
         if let Some((id, name, icon)) = running.clone() {
-            page = page.child(section(t("Currently playing")).row(game_row(id, name, icon, true)).render(&p));
+            page = page.child(
+                section(t("Currently playing"))
+                    .row(game_row(id, name, icon, true))
+                    .render(&p),
+            );
         }
 
-        let key_menu = parts::select(&p, "ov-key-s", super::win::key_label(&c.overlay_key), 200., |menu, _, _| {
-            let mut menu = menu;
-            for (value, label) in super::win::KEYS {
-                menu = menu.item(SelectItem::new(label).on_click(move |_, w, cx| change(move |c| c.overlay_key = value.into())(w, cx)));
-            }
-            menu
-        });
+        let key_menu = parts::select(
+            &p,
+            "ov-key-s",
+            super::win::key_label(&c.overlay_key),
+            200.,
+            |menu, _, _| {
+                let mut menu = menu;
+                for (value, label) in super::win::KEYS {
+                    menu = menu.item(SelectItem::new(label).on_click(move |_, w, cx| {
+                        change(move |c| c.overlay_key = value.into())(w, cx)
+                    }));
+                }
+                menu
+            },
+        );
         page = page.child(
             untitled()
                 .row(
@@ -180,35 +243,49 @@ impl Render for OverlayRows {
                 .render(&p),
         );
 
-        let names = [t("Always").into_owned(), t("While speaking").into_owned(), t("Never").into_owned()];
+        let names = [
+            t("Always").into_owned(),
+            t("While speaking").into_owned(),
+            t("Never").into_owned(),
+        ];
         let names_label = names[c.overlay_names.min(2) as usize].clone();
         let names_menu = parts::select(&p, "ov-names-s", names_label, 200., move |menu, _, _| {
             let mut menu = menu;
             for (i, label) in names.iter().enumerate() {
-                menu = menu.item(SelectItem::new(label.clone()).on_click(move |_, w, cx| change(move |c| c.overlay_names = i as u8)(w, cx)));
+                menu =
+                    menu.item(SelectItem::new(label.clone()).on_click(move |_, w, cx| {
+                        change(move |c| c.overlay_names = i as u8)(w, cx)
+                    }));
             }
             menu
         });
-        let corners = [t("Top left").into_owned(), t("Top right").into_owned(), t("Bottom left").into_owned(), t("Bottom right").into_owned()];
+        let corners = [
+            t("Top left").into_owned(),
+            t("Top right").into_owned(),
+            t("Bottom left").into_owned(),
+            t("Bottom right").into_owned(),
+        ];
         let corner_label = corners[c.overlay_corner.min(3) as usize].clone();
-        let corner_menu = parts::select(&p, "ov-corner-s", corner_label, 200., move |menu, _, _| {
-            let mut menu = menu;
-            for (i, label) in corners.iter().enumerate() {
-                menu = menu.item(SelectItem::new(label.clone()).on_click(move |_, w, cx| {
-                    change(move |c| {
-                        c.overlay_corner = i as u8;
-                        // the voice and notifications widgets go back there
-                        c.moved_back(&["voice", "notifications"]);
-                    })(w, cx)
-                }));
-            }
-            menu
-        });
-        let try_it = parts::button(&p, "ov-try-b", t("Show"), Variant::Tonal).on_click(|_, _, cx| {
-            if let Some(o) = super::get(cx) {
-                o.update(cx, |o, cx| o.preview(cx));
-            }
-        });
+        let corner_menu =
+            parts::select(&p, "ov-corner-s", corner_label, 200., move |menu, _, _| {
+                let mut menu = menu;
+                for (i, label) in corners.iter().enumerate() {
+                    menu = menu.item(SelectItem::new(label.clone()).on_click(move |_, w, cx| {
+                        change(move |c| {
+                            c.overlay_corner = i as u8;
+                            // the voice and notifications widgets go back there
+                            c.moved_back(&["voice", "notifications"]);
+                        })(w, cx)
+                    }));
+                }
+                menu
+            });
+        let try_it =
+            parts::button(&p, "ov-try-b", t("Show"), Variant::Tonal).on_click(|_, _, cx| {
+                if let Some(o) = super::get(cx) {
+                    o.update(cx, |o, cx| o.preview(cx));
+                }
+            });
         let look = sample(o.read(cx), &c, cx);
         page = page.child(
             section(t("Voice list"))
@@ -221,7 +298,11 @@ impl Render for OverlayRows {
                     c.overlay_speaking_only,
                     |c, on| c.overlay_speaking_only = on,
                 ))
-                .row(row("ov-names", t("Names")).icon(L::CircleUser).control(names_menu))
+                .row(
+                    row("ov-names", t("Names"))
+                        .icon(L::CircleUser)
+                        .control(names_menu),
+                )
                 .row(switch(
                     "ov-big",
                     L::Image,
@@ -233,7 +314,9 @@ impl Render for OverlayRows {
                 .row(
                     row("ov-corner", t("Corner"))
                         .icon(L::LayoutGrid)
-                        .description(t("Where the voice box starts. Open the overlay to drag it anywhere."))
+                        .description(t(
+                            "Where the voice box starts. Open the overlay to drag it anywhere.",
+                        ))
                         .control(corner_menu),
                 )
                 .row(
@@ -275,13 +358,24 @@ impl Render for OverlayRows {
         page = page.child(notes.render(&p));
 
         // turned off and not running now: the way back on
-        let off: Vec<_> = c.overlay_off_games.iter().filter(|g| running.as_ref().is_none_or(|r| r.0 != g.id)).cloned().collect();
+        let off: Vec<_> = c
+            .overlay_off_games
+            .iter()
+            .filter(|g| running.as_ref().is_none_or(|r| r.0 != g.id))
+            .cloned()
+            .collect();
         if !off.is_empty() {
-            page = page.child(section(t("Off for these games")).rows(off.into_iter().map(|g| game_row(g.id, g.name, None, false))).render(&p));
+            page = page.child(
+                section(t("Off for these games"))
+                    .rows(off.into_iter().map(|g| game_row(g.id, g.name, None, false)))
+                    .render(&p),
+            );
         }
 
-        let reset = parts::button(&p, "ov-reset-b", t("Reset"), Variant::Tonal)
-            .on_click(|_, w, cx| change(|c: &mut OverlayConfig| c.moved_back(&super::config::WIDGETS))(w, cx));
+        let reset =
+            parts::button(&p, "ov-reset-b", t("Reset"), Variant::Tonal).on_click(|_, w, cx| {
+                change(|c: &mut OverlayConfig| c.moved_back(&super::config::WIDGETS))(w, cx)
+            });
         page = page.child(
             untitled()
                 .row(

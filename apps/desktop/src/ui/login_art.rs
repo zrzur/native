@@ -11,7 +11,10 @@ use gpui::{Hsla, Image, ImageFormat};
 
 macro_rules! drawing {
     ($name:literal) => {
-        ($name, include_str!(concat!("../../assets/login/", $name, ".svg")))
+        (
+            $name,
+            include_str!(concat!("../../assets/login/", $name, ".svg")),
+        )
     };
 }
 
@@ -61,7 +64,10 @@ pub use crate::theme::tokens::css_hex as hex; // (lane infra) `#rrggbb`, alpha d
 pub use crate::theme::tokens::mix_opaque as mix; // (lane infra) color-mix, opaque
 
 fn inner(svg: &str) -> &str {
-    let start = svg.find("<svg").and_then(|i| svg[i..].find('>').map(|j| i + j + 1)).unwrap_or(0);
+    let start = svg
+        .find("<svg")
+        .and_then(|i| svg[i..].find('>').map(|j| i + j + 1))
+        .unwrap_or(0);
     let end = svg.rfind("</svg>").unwrap_or(svg.len());
     &svg[start..end]
 }
@@ -104,7 +110,11 @@ impl Art {
         self.cache
             .entry(format!("mark|{size}"))
             .or_insert_with(|| {
-                image(MARK.replacen("<svg ", &format!(r#"<svg width="{size}" height="{size}" "#), 1))
+                image(MARK.replacen(
+                    "<svg ",
+                    &format!(r#"<svg width="{size}" height="{size}" "#),
+                    1,
+                ))
             })
             .clone()
     }
@@ -115,9 +125,11 @@ impl Art {
         self.cache
             .entry(format!("github|{size}|{color}"))
             .or_insert_with(|| {
-                let svg = GITHUB
-                    .replace("currentColor", &color)
-                    .replacen("<svg ", &format!(r#"<svg width="{size}" height="{size}" "#), 1);
+                let svg = GITHUB.replace("currentColor", &color).replacen(
+                    "<svg ",
+                    &format!(r#"<svg width="{size}" height="{size}" "#),
+                    1,
+                );
                 image(svg)
             })
             .clone()
@@ -212,7 +224,9 @@ pub fn pattern() -> Vec<Cell> {
             if ((x - 50.) / 30.).powi(2) + ((y - 50.) / 30.).powi(2) <= 1. {
                 return None;
             }
-            let pick = |base: u32, len: usize| ((halton(i + 1, base) * len as f64).floor() as usize).min(len - 1);
+            let pick = |base: u32, len: usize| {
+                ((halton(i + 1, base) * len as f64).floor() as usize).min(len - 1)
+            };
             // the web rounds the place to one decimal (`toFixed(1)`)
             let round = |v: f64| ((v * 10.).round() / 10.) as f32;
             Some(Cell {

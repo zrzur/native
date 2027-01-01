@@ -10,11 +10,11 @@ pub mod server_flow;
 pub mod server_import;
 // lane dlgmsg
 pub mod bots;
-pub mod frame;
 pub mod community;
 pub mod event_parts;
 pub mod events;
 pub mod events_window;
+pub mod frame;
 pub mod message;
 pub mod misc;
 pub mod moderation;
@@ -41,7 +41,13 @@ pub mod voice_sign_in;
 /// (lane dlgsrv) `modal <name> [args…]` for this lane's dialogs that
 /// `shell.rs` does not name itself; each file answers for its own.
 #[cfg(debug_assertions)]
-pub fn dev_open(name: &str, args: &[&str], window: &mut Window, cx: &mut App, state: &Entity<crate::state::AppState>) -> bool {
+pub fn dev_open(
+    name: &str,
+    args: &[&str],
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<crate::state::AppState>,
+) -> bool {
     server::dev_open(name, args, window, cx, state)
         || channel::dev_open(name, args, window, cx, state)
         || manage::dev_open(name, args, window, cx, state)
@@ -56,8 +62,8 @@ pub fn dev_open(name: &str, args: &[&str], window: &mut Window, cx: &mut App, st
 }
 
 use gpui::{
-    App, ClipboardItem, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString, Styled, Window, div,
-    prelude::FluentBuilder, px,
+    App, ClipboardItem, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString,
+    Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::WindowExt as _;
 
@@ -67,10 +73,18 @@ pub use channel::{create_channel, create_group, delete_channel, edit_channel};
 pub use server::{add_server, create_invite, invite_preview, join_server, leave_server};
 
 /// Opens `view` in a dialog with an optional title.
-pub fn show<V: Render>(window: &mut Window, cx: &mut App, title: Option<String>, width: f32, view: Entity<V>) {
+pub fn show<V: Render>(
+    window: &mut Window,
+    cx: &mut App,
+    title: Option<String>,
+    width: f32,
+    view: Entity<V>,
+) {
     #[cfg(windows)]
     if crate::ui::activity::full::here(window) {
-        return crate::ui::activity::full::leave_first(window, cx, move |window, cx| show(window, cx, title, width, view));
+        return crate::ui::activity::full::leave_first(window, cx, move |window, cx| {
+            show(window, cx, title, width, view)
+        });
     }
     // MotionPresence area "modals": follows the Animations switch
     let motion_entrance = crate::ui::kit::presence::dialog_entrance(cx);
@@ -85,7 +99,9 @@ pub fn show<V: Render>(window: &mut Window, cx: &mut App, title: Option<String>,
         let dialog = frame::shell(dialog, cx);
         match &title {
             Some(t) => dialog.p_0().close_button(false).child(
-                frame::Frame::new("modal-show").title(SharedString::from(t.clone())).child(view.clone()),
+                frame::Frame::new("modal-show")
+                    .title(SharedString::from(t.clone()))
+                    .child(view.clone()),
             ),
             None => dialog.child(view.clone()),
         }
@@ -148,7 +164,9 @@ pub fn call<V, T, Fut>(
     T: Send + 'static,
     Fut: std::future::Future<Output = Result<T, zrzur_core::ApiError>> + Send + 'static,
 {
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     let fut = call(api);
     cx.spawn_in(window, async move |this, cx| {
         let result = match crate::runtime::run(fut).await {
@@ -182,8 +200,15 @@ pub fn error_message(e: &zrzur_core::ApiError) -> String {
                 );
             }
             // a crest from a list newer than the server's
-            Some("TeamInvalid") if v.get("field").and_then(|x| x.as_str()).is_some_and(|f| f.starts_with("crest.")) => {
-                return zrzur_i18n::t("The server doesn't know this crest yet. Choose another one for now.").into_owned();
+            Some("TeamInvalid")
+                if v.get("field")
+                    .and_then(|x| x.as_str())
+                    .is_some_and(|f| f.starts_with("crest.")) =>
+            {
+                return zrzur_i18n::t(
+                    "The server doesn't know this crest yet. Choose another one for now.",
+                )
+                .into_owned();
             }
             // (lane features) web errors.tsx `TeamConflict`, by its reason
             // (a team chat's members follow the team: adding to it is refused)
@@ -201,14 +226,21 @@ pub fn error_message(e: &zrzur_core::ApiError) -> String {
                     "team_chat" => "The team chat couldn't be changed.",
                     "server_has_team" => "This server already has a team.",
                     "team_server_fixed" => "A team stays with its server.",
-                    "captain_is_server_owner" => "Only the server's owner can be the team's captain.",
-                    "home_required" => "This team's home server is gone. Pick a new home server first.",
+                    "captain_is_server_owner" => {
+                        "Only the server's owner can be the team's captain."
+                    }
+                    "home_required" => {
+                        "This team's home server is gone. Pick a new home server first."
+                    }
                     _ => "This can't be done right now.",
                 };
                 return zrzur_i18n::t(key).into_owned();
             }
             Some("TooManyCommands") => {
-                return zrzur_i18n::t_args("An app can have up to {max} commands.", &[("max", num("max").into())]);
+                return zrzur_i18n::t_args(
+                    "An app can have up to {max} commands.",
+                    &[("max", num("max").into())],
+                );
             }
             Some("TooManyOwnedServers") => {
                 return zrzur_i18n::t_args(
@@ -224,19 +256,30 @@ pub fn error_message(e: &zrzur_core::ApiError) -> String {
 
 /// The row of buttons at the end of a dialog.
 pub fn footer() -> gpui::Div {
-    crate::ui::kit::hrow().w_full().pt_4().gap_2().map(crate::ui::kit::justify_row_end)
+    crate::ui::kit::hrow()
+        .w_full()
+        .pt_4()
+        .gap_2()
+        .map(crate::ui::kit::justify_row_end)
 }
 
 /// A field's label above it.
 pub fn label(cx: &App, text: impl Into<SharedString>) -> impl IntoElement {
     let p = colors(cx);
-    div().pb_1().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.fg_secondary).child(text.into())
+    div()
+        .pb_1()
+        .text_xs()
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(p.fg_secondary)
+        .child(text.into())
 }
 
 /// An error line inside a dialog.
 pub fn error_line(cx: &App, error: Option<&String>) -> impl IntoElement {
     let p = colors(cx);
-    div().when_some(error.cloned(), |d, e| d.pt_2().text_sm().text_color(p.error).child(e))
+    div().when_some(error.cloned(), |d, e| {
+        d.pt_2().text_sm().text_color(p.error).child(e)
+    })
 }
 
 /// A Lingui rich message as plain text: `<0/>` becomes a line break and
@@ -247,7 +290,11 @@ pub fn plain(message: &str) -> String {
         for n in nodes {
             match n {
                 RichNode::Text(t) => out.push_str(t),
-                RichNode::Element { children, self_closing, .. } => {
+                RichNode::Element {
+                    children,
+                    self_closing,
+                    ..
+                } => {
                     if *self_closing {
                         out.push('\n');
                     } else {
@@ -293,7 +340,9 @@ pub fn invite_link(code: &str) -> String {
 fn is_invite_code(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 32
-        && value.split('-').all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric()))
+        && value
+            .split('-')
+            .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric()))
 }
 
 /// An invite code from what someone typed: a code, `…/invite/<code>`, or the
@@ -303,7 +352,9 @@ pub fn parse_invite_code(raw: &str) -> Option<String> {
     if is_invite_code(input) {
         return Some(input.to_owned());
     }
-    let rest = input.strip_prefix("https://").or_else(|| input.strip_prefix("http://"))?;
+    let rest = input
+        .strip_prefix("https://")
+        .or_else(|| input.strip_prefix("http://"))?;
     let rest = rest.split(['?', '#']).next().unwrap_or_default();
     let mut parts = rest.split('/').filter(|s| !s.is_empty());
     let host = parts.next()?.trim_start_matches("www.").to_owned();
@@ -337,8 +388,14 @@ mod tests {
     #[test]
     fn invite_codes() {
         assert_eq!(parse_invite_code("abc123").as_deref(), Some("abc123"));
-        assert_eq!(parse_invite_code(" https://zrzur.cc/abc123/ ").as_deref(), Some("abc123"));
-        assert_eq!(parse_invite_code("https://zrzur.com/invite/AbC9?x=1").as_deref(), Some("AbC9"));
+        assert_eq!(
+            parse_invite_code(" https://zrzur.cc/abc123/ ").as_deref(),
+            Some("abc123")
+        );
+        assert_eq!(
+            parse_invite_code("https://zrzur.com/invite/AbC9?x=1").as_deref(),
+            Some("AbC9")
+        );
         assert_eq!(parse_invite_code("https://example.com/abc"), None);
         assert_eq!(parse_invite_code("invite/abc123"), None);
         assert_eq!(parse_invite_code("../x"), None);

@@ -123,13 +123,29 @@ impl Videos {
 
     /// The pictures newer than `since`, taken out (their bytes move to the
     /// caller: one copy of a picture in memory), and every video there now
-    pub fn take_new(&self, since: u64) -> (Vec<((String, VideoSource), Picture)>, Vec<(String, VideoSource)>) {
+    pub fn take_new(
+        &self,
+        since: u64,
+    ) -> (
+        Vec<((String, VideoSource), Picture)>,
+        Vec<(String, VideoSource)>,
+    ) {
         let mut frames = self.frames.lock();
         let present = frames.keys().cloned().collect();
         let new = frames
             .iter_mut()
             .filter(|(_, p)| p.serial > since && !p.bgra.is_empty())
-            .map(|(k, p)| (k.clone(), Picture { width: p.width, height: p.height, bgra: std::mem::take(&mut p.bgra), serial: p.serial }))
+            .map(|(k, p)| {
+                (
+                    k.clone(),
+                    Picture {
+                        width: p.width,
+                        height: p.height,
+                        bgra: std::mem::take(&mut p.bgra),
+                        serial: p.serial,
+                    },
+                )
+            })
             .collect();
         (new, present)
     }
@@ -145,11 +161,24 @@ impl Videos {
 
     pub fn put(&self, id: &str, source: VideoSource, width: u32, height: u32, bgra: Vec<u8>) {
         let serial = self.serial.fetch_add(1, Ordering::Relaxed) + 1;
-        self.frames.lock().insert((id.to_owned(), source), Picture { width, height, bgra, serial });
+        self.frames.lock().insert(
+            (id.to_owned(), source),
+            Picture {
+                width,
+                height,
+                bgra,
+                serial,
+            },
+        );
     }
 
     pub fn remove(&self, id: &str, source: VideoSource) {
-        if self.frames.lock().remove(&(id.to_owned(), source)).is_some() {
+        if self
+            .frames
+            .lock()
+            .remove(&(id.to_owned(), source))
+            .is_some()
+        {
             self.serial.fetch_add(1, Ordering::Relaxed);
         }
     }
@@ -192,7 +221,9 @@ pub fn to_bgra(i420: &mut I420Buffer, max: u32, matrix: Matrix) -> (u32, u32, Ve
     let mut out = vec![0u8; (w * h * 4) as usize];
     match matrix {
         // libyuv's "ARGB" is B, G, R, A in memory: GPUI's order
-        Matrix::Bt601 => yuv_helper::i420_to_argb(y, sy, u, su, v, sv, &mut out, w * 4, w as i32, h as i32),
+        Matrix::Bt601 => {
+            yuv_helper::i420_to_argb(y, sy, u, su, v, sv, &mut out, w * 4, w as i32, h as i32)
+        }
         Matrix::Bt709 => crate::colour::i420_709_to_bgra(src, &mut out),
     }
     (w, h, out)
@@ -202,7 +233,13 @@ pub fn to_bgra(i420: &mut I420Buffer, max: u32, matrix: Matrix) -> (u32, u32, Ve
 /// aborted when it is unsubscribed). The codec says the colour matrix
 /// ([`Matrix::of_codec`]): the one the connection negotiated, looked up at
 /// the first frames; until then `codec`, the publication's (`video/VP9`).
-pub(crate) fn spawn_reader(track: RemoteVideoTrack, id: String, source: VideoSource, videos: Arc<Videos>, codec: String) -> tokio::task::JoinHandle<()> {
+pub(crate) fn spawn_reader(
+    track: RemoteVideoTrack,
+    id: String,
+    source: VideoSource,
+    videos: Arc<Videos>,
+    codec: String,
+) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let mut matrix = Matrix::of_codec(&codec);
         // looked up on the first frames that are drawn (the statistics may
@@ -210,7 +247,11 @@ pub(crate) fn spawn_reader(track: RemoteVideoTrack, id: String, source: VideoSou
         let mut lookups = 0u32;
         // one frame waiting at most: a slow screen skips, never piles up
         let mut stream = NativeVideoStream::new(track.rtc_track());
-        let fps = if source == VideoSource::Screen { MAX_SCREEN_FPS } else { MAX_FPS };
+        let fps = if source == VideoSource::Screen {
+            MAX_SCREEN_FPS
+        } else {
+            MAX_FPS
+        };
         // a little under the frame time: frames that come a hair early are not skipped
         let every = Duration::from_secs_f64(0.9 / fps as f64);
         let mut last = Instant::now() - every;
@@ -221,7 +262,11 @@ pub(crate) fn spawn_reader(track: RemoteVideoTrack, id: String, source: VideoSou
             let size = (frame.buffer.width(), frame.buffer.height());
             if since.elapsed() >= Duration::from_secs(5) {
                 let fps = counted as f64 / since.elapsed().as_secs_f64();
-                log::info!("video in: {id} {source:?} {}x{} at {fps:.1} fps", size.0, size.1);
+                log::info!(
+                    "video in: {id} {source:?} {}x{} at {fps:.1} fps",
+                    size.0,
+                    size.1
+                );
                 (counted, since) = (0, Instant::now());
             }
             // a video no view draws (scrolled away, behind a focused one,
@@ -244,7 +289,11 @@ pub(crate) fn spawn_reader(track: RemoteVideoTrack, id: String, source: VideoSou
                 }
             }
             let mut i420 = frame.buffer.to_i420();
-            let width = if hidden { HIDDEN_WIDTH } else { videos.width_for(&id, source) };
+            let width = if hidden {
+                HIDDEN_WIDTH
+            } else {
+                videos.width_for(&id, source)
+            };
             let (w, h, bgra) = to_bgra(&mut i420, width, matrix);
             if w >= 2 && h >= 2 {
                 videos.put(&id, source, w, h, bgra);
@@ -259,7 +308,9 @@ async fn negotiated_codec(track: &RemoteVideoTrack) -> Option<String> {
     use livekit::webrtc::stats::RtcStats;
     let stats = track.get_stats().await.ok()?;
     stats.into_iter().find_map(|s| match s {
-        RtcStats::Codec(c) if c.codec.mime_type.to_ascii_lowercase().starts_with("video/") => Some(c.codec.mime_type),
+        RtcStats::Codec(c) if c.codec.mime_type.to_ascii_lowercase().starts_with("video/") => {
+            Some(c.codec.mime_type)
+        }
         _ => None,
     })
 }

@@ -9,7 +9,10 @@ use std::io::Cursor;
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui::{App, AppContext as _, Context, Entity, ImageFormat, IntoElement, ObjectFit, ParentElement as _, PathPromptOptions, Render, Styled as _, StyledImage as _, Subscription, Window, div, img, px};
+use gpui::{
+    App, AppContext as _, Context, Entity, ImageFormat, IntoElement, ObjectFit, ParentElement as _,
+    PathPromptOptions, Render, Styled as _, StyledImage as _, Subscription, Window, div, img, px,
+};
 use gpui_component::v_flex;
 use serde_json::{Value, json};
 use zrzur_core::models::Channel;
@@ -44,7 +47,11 @@ fn facts(state: &Entity<AppState>, cx: &App) -> Option<Facts> {
         let known = &running.app.as_ref()?.known_as;
         // of a private chat the page learns nothing: neither name nor topic
         let (server, topic) = match s.store.channels.get(room)? {
-            Channel::TextChannel { server, description, .. } => (Some(server.as_str()), description.clone()),
+            Channel::TextChannel {
+                server,
+                description,
+                ..
+            } => (Some(server.as_str()), description.clone()),
             _ => (None, None),
         };
         let account = s.store.user(me);
@@ -55,23 +62,48 @@ fn facts(state: &Entity<AppState>, cx: &App) -> Option<Facts> {
             .filter_map(|(id, p)| {
                 let own = call.as_ref().filter(|_| id == me).map(|c| c.read(cx));
                 let v = match own {
-                    Some(c) => Voice { muted: c.muted(), deaf: c.deafened() },
-                    None => states?.iter().find(|v| &v.id == id).map(|v| Voice { muted: !v.is_publishing, deaf: !v.is_receiving })?,
+                    Some(c) => Voice {
+                        muted: c.muted(),
+                        deaf: c.deafened(),
+                    },
+                    None => states?.iter().find(|v| &v.id == id).map(|v| Voice {
+                        muted: !v.is_publishing,
+                        deaf: !v.is_receiving,
+                    })?,
                 };
                 Some((p.id.clone(), v))
             })
             .collect();
-        let of = |keep: &dyn Fn(&str) -> bool| known.iter().filter(|(id, _)| keep(id)).map(|(_, p)| p.id.clone()).collect();
+        let of = |keep: &dyn Fn(&str) -> bool| {
+            known
+                .iter()
+                .filter(|(id, _)| keep(id))
+                .map(|(_, p)| p.id.clone())
+                .collect()
+        };
         Some(Facts {
-            nick: server.and_then(|server| s.store.member(server, me)).and_then(|m| m.nickname.clone()),
-            colour: server.and_then(|server| crate::ui::panels::role_colour(s, server, me)).map(|c| {
-                let c = gpui::Rgba::from(c);
-                let n = |x: f32| (x.clamp(0., 1.) * 255.).round() as u8;
-                format!("#{:02x}{:02x}{:02x}", n(c.r), n(c.g), n(c.b))
+            nick: server
+                .and_then(|server| s.store.member(server, me))
+                .and_then(|m| m.nickname.clone()),
+            colour: server
+                .and_then(|server| crate::ui::panels::role_colour(s, server, me))
+                .map(|c| {
+                    let c = gpui::Rgba::from(c);
+                    let n = |x: f32| (x.clamp(0., 1.) * 255.).round() as u8;
+                    format!("#{:02x}{:02x}{:02x}", n(c.r), n(c.g), n(c.b))
+                }),
+            account: account.map(|a| Account {
+                username: a.username.clone(),
+                name: a.display_name.clone(),
+                avatar: a.avatar.as_ref().map(|f| f.id.clone()),
             }),
-            account: account.map(|a| Account { username: a.username.clone(), name: a.display_name.clone(), avatar: a.avatar.as_ref().map(|f| f.id.clone()) }),
-            rights: super::known::rights(zrzur_core::permissions::channel_permissions(&s.store, room)),
-            server_name: server.and_then(|server| s.store.servers.get(server)).map(|s| s.name.clone()).unwrap_or_default(),
+            rights: super::known::rights(zrzur_core::permissions::channel_permissions(
+                &s.store, room,
+            )),
+            server_name: server
+                .and_then(|server| s.store.servers.get(server))
+                .map(|s| s.name.clone())
+                .unwrap_or_default(),
             topic,
             voice,
             faces: of(&|id| s.store.user(id).is_some_and(|u| u.avatar.is_some())),
@@ -98,13 +130,46 @@ pub fn tell(state: &Entity<AppState>, cx: &mut App) {
 
 /// The service names the friends who play it too and allowed it; `then` says
 /// what the page hears of it.
-fn ask_friends(state: &Entity<AppState>, cx: &mut App, then: impl FnOnce(&mut super::bridge::Bridge, Option<Vec<super::bridge::Person>>) -> Vec<Value> + 'static) {
-    let here = ui(|u| u.session.as_ref().map(|s| (u.turn, s.channel.clone(), s.id.clone())));
-    let (Some(api), Some((turn, room, session)), Some((app, _))) = (state.read(cx).api.clone(), here, running()) else { return };
+fn ask_friends(
+    state: &Entity<AppState>,
+    cx: &mut App,
+    then: impl FnOnce(&mut super::bridge::Bridge, Option<Vec<super::bridge::Person>>) -> Vec<Value>
+    + 'static,
+) {
+    let here = ui(|u| {
+        u.session
+            .as_ref()
+            .map(|s| (u.turn, s.channel.clone(), s.id.clone()))
+    });
+    let (Some(api), Some((turn, room, session)), Some((app, _))) =
+        (state.read(cx).api.clone(), here, running())
+    else {
+        return;
+    };
     cx.spawn(async move |cx| {
-        let got = crate::runtime::run(async move { api.room_app_friends(&room, &app, &session).await }).await;
-        let all = got.ok().and_then(Result::ok).map(|l| l.friends.into_iter().map(|f| super::bridge::Person { id: f.id, name: f.name }).collect());
-        let news = ui(|u| Some(then(u.session.as_mut().filter(|_| u.turn == turn)?.bridge.as_mut()?, all))).unwrap_or_default();
+        let got =
+            crate::runtime::run(async move { api.room_app_friends(&room, &app, &session).await })
+                .await;
+        let all = got.ok().and_then(Result::ok).map(|l| {
+            l.friends
+                .into_iter()
+                .map(|f| super::bridge::Person {
+                    id: f.id,
+                    name: f.name,
+                })
+                .collect()
+        });
+        let news = ui(|u| {
+            Some(then(
+                u.session
+                    .as_mut()
+                    .filter(|_| u.turn == turn)?
+                    .bridge
+                    .as_mut()?,
+                all,
+            ))
+        })
+        .unwrap_or_default();
         let _ = cx.update(|cx| later(cx, move || news.iter().for_each(host::post)));
     })
     .detach();
@@ -138,20 +203,33 @@ pub fn fulfil(state: &Entity<AppState>, turn: u64, nonce: String, wish: Wish, cx
         Wish::Profile { person } => {
             let user = ui(|u| {
                 let known = &super::mine(u)?.app.as_ref()?.known_as;
-                known.iter().find(|(_, p)| p.id == person).map(|(id, _)| id.clone())
+                known
+                    .iter()
+                    .find(|(_, p)| p.id == person)
+                    .map(|(id, _)| id.clone())
             });
             let opened = user.is_some();
             if let (Some(user), Some(main)) = (user, crate::parity::popout::window_of_call(cx)) {
-                let room = ui(|u| u.session.as_ref().map(|s| s.channel.clone())).unwrap_or_default();
+                let room =
+                    ui(|u| u.session.as_ref().map(|s| s.channel.clone())).unwrap_or_default();
                 let server = super::view::server_of(state.read(cx), &room);
                 let st = state.clone();
                 cx.defer(move |cx| {
-                    let _ = main.update(cx, |_, window, cx| crate::ui::profile::open(window, cx, &st, &user, server));
+                    let _ = main.update(cx, |_, window, cx| {
+                        crate::ui::profile::open(window, cx, &st, &user, server)
+                    });
                 });
             }
             // nobody says no to a profile: every one counts
             ui(|u| {
-                let kept = u.session.as_mut().and_then(|s| s.bridge.as_mut().map(|b| (s.id.clone(), { b.closed(Box_::Profile, true); b.refused })));
+                let kept = u.session.as_mut().and_then(|s| {
+                    s.bridge.as_mut().map(|b| {
+                        (s.id.clone(), {
+                            b.closed(Box_::Profile, true);
+                            b.refused
+                        })
+                    })
+                });
                 u.refused = kept.or(u.refused.take());
             });
             answer(turn, cmd, &nonce, Ok(json!({"opened": opened})), cx);
@@ -161,12 +239,20 @@ pub fn fulfil(state: &Entity<AppState>, turn: u64, nonce: String, wish: Wish, cx
             if let Some(main) = crate::parity::popout::window_of_call(cx) {
                 let _ = main.update(cx, |_, window, cx| {
                     reply.shown();
-                    let view = cx.new(|cx| Choose { reply, hold: Hold::default(), busy: false, failed: false, _over: super::close_when_over(window, cx) });
+                    let view = cx.new(|cx| Choose {
+                        reply,
+                        hold: Hold::default(),
+                        busy: false,
+                        failed: false,
+                        _over: super::close_when_over(window, cx),
+                    });
                     frame::open(window, cx, Size::Md, false, view);
                 });
             }
             cx.spawn(async move |cx| {
-                let Some(picture) = ended(turn, Box_::Picture, chosen).await else { return };
+                let Some(picture) = ended(turn, Box_::Picture, chosen).await else {
+                    return;
+                };
                 let said = match picture {
                     Some(p) => Ok(json!({"image_url": p.url()})),
                     None => Err("No picture was chosen"),
@@ -197,14 +283,33 @@ pub fn fulfil(state: &Entity<AppState>, turn: u64, nonce: String, wish: Wish, cx
             })
             .detach();
         }
-        Wish::Friends => ask_friends(state, cx, move |b, all| b.friends_told(&nonce, all).into_iter().collect()),
+        Wish::Friends => ask_friends(state, cx, move |b, all| {
+            b.friends_told(&nonce, all).into_iter().collect()
+        }),
         Wish::Share { words, came, link } => {
             let (reply, sent) = Reply::new();
-            share(state, t("Invite to the activity").into_owned(), words, Err((came, link)), reply, cx);
+            share(
+                state,
+                t("Invite to the activity").into_owned(),
+                words,
+                Err((came, link)),
+                reply,
+                cx,
+            );
             cx.spawn(async move |cx| {
-                let Some(sent) = ended(turn, Box_::Share, sent).await else { return };
+                let Some(sent) = ended(turn, Box_::Share, sent).await else {
+                    return;
+                };
                 let did = sent.is_some();
-                let _ = cx.update(|cx| answer(turn, cmd, &nonce, Ok(json!({"success": did, "didCopyLink": false, "didSendMessage": did})), cx));
+                let _ = cx.update(|cx| {
+                    answer(
+                        turn,
+                        cmd,
+                        &nonce,
+                        Ok(json!({"success": did, "didCopyLink": false, "didSendMessage": did})),
+                        cx,
+                    )
+                });
             })
             .detach();
         }
@@ -212,7 +317,14 @@ pub fn fulfil(state: &Entity<AppState>, turn: u64, nonce: String, wish: Wish, cx
 }
 
 fn answer(turn: u64, cmd: &'static str, nonce: &str, said: Result<Value, &str>, cx: &mut App) {
-    let v = ui(|u| u.session.as_mut().filter(|_| u.turn == turn)?.bridge.as_mut()?.answer(cmd, nonce, said));
+    let v = ui(|u| {
+        u.session
+            .as_mut()
+            .filter(|_| u.turn == turn)?
+            .bridge
+            .as_mut()?
+            .answer(cmd, nonce, said)
+    });
     if let Some(v) = v {
         later(cx, move || host::post(&v));
     }
@@ -228,12 +340,22 @@ fn running() -> Option<(String, String)> {
 
 /// The box where the person chooses who gets it: the picture with its words,
 /// or the activity's own link after them.
-fn share(state: &Entity<AppState>, title: String, words: Option<String>, what: Result<Picture, (Came, Option<String>)>, reply: Reply<()>, cx: &mut App) {
+fn share(
+    state: &Entity<AppState>,
+    title: String,
+    words: Option<String>,
+    what: Result<Picture, (Came, Option<String>)>,
+    reply: Reply<()>,
+    cx: &mut App,
+) {
     // `anywhere`: it opens where the person who gets it is, not in this room
     let (picture, link, anywhere) = match what {
         Ok(p) => (Some(p), None, false),
         Err((came, made)) => {
-            let here = made.is_none().then(|| super::invite::link_here(cx, state, &came)).flatten();
+            let here = made
+                .is_none()
+                .then(|| super::invite::link_here(cx, state, &came))
+                .flatten();
             let anywhere = here.is_none();
             match here.or_else(|| super::invite::link_anywhere(&came, made)) {
                 Some(link) => (None, Some(link), anywhere),
@@ -243,9 +365,18 @@ fn share(state: &Entity<AppState>, title: String, words: Option<String>, what: R
     };
     if let Some(main) = crate::parity::popout::window_of_call(cx) {
         let state = state.clone();
-        let more = crate::ui::modals::message::SendMore { title, words, by: running().map(|r| r.1), link, anywhere, picture: picture.map(|p| (p.bytes, p.kind)) };
+        let more = crate::ui::modals::message::SendMore {
+            title,
+            words,
+            by: running().map(|r| r.1),
+            link,
+            anywhere,
+            picture: picture.map(|p| (p.bytes, p.kind)),
+        };
         cx.defer(move |cx| {
-            let _ = main.update(cx, |_, window, cx| crate::ui::modals::message::open_send_more(window, cx, &state, more, reply));
+            let _ = main.update(cx, |_, window, cx| {
+                crate::ui::modals::message::open_send_more(window, cx, &state, more, reply)
+            });
         });
     }
 }
@@ -262,8 +393,15 @@ pub struct Picture {
 
 impl Picture {
     fn url(&self) -> String {
-        let kind = if self.kind == ImageFormat::Png { "png" } else { "jpeg" };
-        format!("data:image/{kind};base64,{}", crate::overlay::ws::base64(&self.bytes))
+        let kind = if self.kind == ImageFormat::Png {
+            "png"
+        } else {
+            "jpeg"
+        };
+        format!(
+            "data:image/{kind};base64,{}",
+            crate::overlay::ws::base64(&self.bytes)
+        )
     }
 }
 
@@ -272,7 +410,13 @@ impl Picture {
 fn made_anew(bytes: &[u8]) -> Option<Picture> {
     use image::ImageDecoder as _;
     let kind = image::guess_format(bytes).ok()?;
-    if !matches!(kind, image::ImageFormat::Png | image::ImageFormat::Jpeg | image::ImageFormat::WebP | image::ImageFormat::Gif) {
+    if !matches!(
+        kind,
+        image::ImageFormat::Png
+            | image::ImageFormat::Jpeg
+            | image::ImageFormat::WebP
+            | image::ImageFormat::Gif
+    ) {
         return None;
     }
     let mut reader = image::ImageReader::with_format(Cursor::new(bytes), kind);
@@ -281,7 +425,9 @@ fn made_anew(bytes: &[u8]) -> Option<Picture> {
     limits.max_alloc = Some(256 << 20);
     reader.limits(limits);
     let mut decoder = reader.into_decoder().ok()?;
-    let turned = decoder.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
+    let turned = decoder
+        .orientation()
+        .unwrap_or(image::metadata::Orientation::NoTransforms);
     let mut picture = image::DynamicImage::from_decoder(decoder).ok()?;
     picture.apply_orientation(turned);
     let clear = picture.color().has_alpha();
@@ -294,11 +440,16 @@ fn made_anew(bytes: &[u8]) -> Option<Picture> {
             picture.write_to(&mut out, image::ImageFormat::Png).ok()?;
             ImageFormat::Png
         } else {
-            image::DynamicImage::from(picture.to_rgb8()).write_to(&mut out, image::ImageFormat::Jpeg).ok()?;
+            image::DynamicImage::from(picture.to_rgb8())
+                .write_to(&mut out, image::ImageFormat::Jpeg)
+                .ok()?;
             ImageFormat::Jpeg
         };
         if out.get_ref().len() <= GIVEN {
-            return Some(Picture { bytes: Arc::new(out.into_inner()), kind });
+            return Some(Picture {
+                bytes: Arc::new(out.into_inner()),
+                kind,
+            });
         }
     }
     None
@@ -310,8 +461,15 @@ fn own_address(url: &str, base: &str) -> Option<url::Url> {
     let base = url::Url::parse(base).ok()?.join("/").ok()?;
     let to = base.join(url).ok()?;
     // "%2ezrzur" and the like are read as the service would
-    let path = to.path().to_ascii_lowercase().replace("%2e", ".").replace("%2f", "/").replace("%7a", "z").replace("%5a", "z");
-    let inside = to.origin() == base.origin() && to.username().is_empty() && to.password().is_none();
+    let path = to
+        .path()
+        .to_ascii_lowercase()
+        .replace("%2e", ".")
+        .replace("%2f", "/")
+        .replace("%7a", "z")
+        .replace("%5a", "z");
+    let inside =
+        to.origin() == base.origin() && to.username().is_empty() && to.password().is_none();
     (inside && !path.contains("/.zrzur")).then_some(to)
 }
 
@@ -347,9 +505,17 @@ async fn picture_of(url: &str, cx: &mut gpui::AsyncApp) -> Option<Picture> {
     } else {
         let (base, seat) = seat().await?;
         let to = own_address(url, &base)?;
-        crate::runtime::run(async move { tokio::time::timeout(WAIT, crate::runtime::activity_picture(to, seat, WAIT, READ)).await.ok()? }).await.ok()??
+        crate::runtime::run(async move {
+            tokio::time::timeout(WAIT, crate::runtime::activity_picture(to, seat, WAIT, READ))
+                .await
+                .ok()?
+        })
+        .await
+        .ok()??
     };
-    cx.background_executor().spawn(async move { made_anew(&bytes) }).await
+    cx.background_executor()
+        .spawn(async move { made_anew(&bytes) })
+        .await
 }
 
 /// Where the page is, and its cookies there, both as the engine says
@@ -379,7 +545,14 @@ async fn seat() -> Option<(String, String)> {
             let _ = tell.send(out.join("; "));
             Ok(())
         }));
-        unsafe { core.cast::<ICoreWebView2_2>().ok()?.CookieManager().ok()?.GetCookies(&HSTRING::from(base.as_str()), &list) }.ok()?;
+        unsafe {
+            core.cast::<ICoreWebView2_2>()
+                .ok()?
+                .CookieManager()
+                .ok()?
+                .GetCookies(&HSTRING::from(base.as_str()), &list)
+        }
+        .ok()?;
         base
     };
     Some((base, got.await.ok()?))
@@ -401,9 +574,19 @@ impl Choose {
         }
         self.failed = false;
         cx.notify();
-        let files = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some(t("Choose a picture").into_owned().into()) });
+        let files = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(t("Choose a picture").into_owned().into()),
+        });
         cx.spawn_in(window, async move |this, cx| {
-            let path = files.await.ok().and_then(Result::ok).flatten().and_then(|p| p.into_iter().next());
+            let path = files
+                .await
+                .ok()
+                .and_then(Result::ok)
+                .flatten()
+                .and_then(|p| p.into_iter().next());
             let none = path.is_none();
             let picture = match path {
                 Some(path) => {
@@ -411,8 +594,16 @@ impl Choose {
                         .spawn(async move {
                             use std::io::Read as _;
                             let mut bytes = vec![];
-                            std::fs::File::open(path).ok()?.take(READ + 1).read_to_end(&mut bytes).ok()?;
-                            if bytes.len() as u64 > READ { None } else { made_anew(&bytes) }
+                            std::fs::File::open(path)
+                                .ok()?
+                                .take(READ + 1)
+                                .read_to_end(&mut bytes)
+                                .ok()?;
+                            if bytes.len() as u64 > READ {
+                                None
+                            } else {
+                                made_anew(&bytes)
+                            }
                         })
                         .await
                 }
@@ -438,27 +629,50 @@ impl Render for Choose {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let me = cx.weak_entity();
         let name = running().map(|r| r.1).unwrap_or_default();
-        let mut body = v_flex().gap(px(12.)).child(crate::ui::dir_text::says(t("The activity and everybody in it can see this picture.")));
+        let mut body = v_flex().gap(px(12.)).child(crate::ui::dir_text::says(t(
+            "The activity and everybody in it can see this picture.",
+        )));
         if self.failed {
-            body = body.child(div().text_size(px(14.)).text_color(tok::danger()).child(t("This file doesn't work. Use a PNG, JPEG, WebP or GIF up to 16 MB.").into_owned()));
+            body = body.child(div().text_size(px(14.)).text_color(tok::danger()).child(
+                t("This file doesn't work. Use a PNG, JPEG, WebP or GIF up to 16 MB.").into_owned(),
+            ));
         }
         Frame::new("activity-picture")
             .held(Some(&self.hold))
-            .title(zrzur_i18n::t_args("Choose a picture for {0}?", &[("0", name.into())]))
+            .title(zrzur_i18n::t_args(
+                "Choose a picture for {0}?",
+                &[("0", name.into())],
+            ))
             .disabled(self.busy)
             .action(Action::cancel())
-            .action(Action::new(t("Choose a picture").into_owned()).variant(ActionVariant::Primary).loading(self.busy).on_click(move |window, cx| {
-                let _ = me.update(cx, |this, cx| this.choose(window, cx));
-            }))
+            .action(
+                Action::new(t("Choose a picture").into_owned())
+                    .variant(ActionVariant::Primary)
+                    .loading(self.busy)
+                    .on_click(move |window, cx| {
+                        let _ = me.update(cx, |this, cx| this.choose(window, cx));
+                    }),
+            )
             .child(body)
     }
 }
 
 /// The picture as the box shows it before it is sent
-pub fn preview(bytes: &Arc<Vec<u8>>, kind: ImageFormat) -> (Arc<gpui::Image>, fn(Arc<gpui::Image>) -> gpui::AnyElement) {
-    (Arc::new(gpui::Image::from_bytes(kind, bytes.to_vec())), |i| {
-        img(i).w_full().h(px(200.)).rounded(px(10.)).object_fit(ObjectFit::Contain).into_any_element()
-    })
+pub fn preview(
+    bytes: &Arc<Vec<u8>>,
+    kind: ImageFormat,
+) -> (Arc<gpui::Image>, fn(Arc<gpui::Image>) -> gpui::AnyElement) {
+    (
+        Arc::new(gpui::Image::from_bytes(kind, bytes.to_vec())),
+        |i| {
+            img(i)
+                .w_full()
+                .h(px(200.))
+                .rounded(px(10.))
+                .object_fit(ObjectFit::Contain)
+                .into_any_element()
+        },
+    )
 }
 
 #[cfg(test)]
@@ -467,9 +681,15 @@ mod tests {
 
     fn png(w: u32, h: u32, clear: bool) -> Vec<u8> {
         let mut out = Cursor::new(vec![]);
-        let p = image::RgbaImage::from_fn(w, h, |x, y| image::Rgba([x as u8, y as u8, 90, if clear { 90 } else { 255 }]));
+        let p = image::RgbaImage::from_fn(w, h, |x, y| {
+            image::Rgba([x as u8, y as u8, 90, if clear { 90 } else { 255 }])
+        });
         let p = image::DynamicImage::from(p);
-        let p = if clear { p } else { image::DynamicImage::from(p.to_rgb8()) };
+        let p = if clear {
+            p
+        } else {
+            image::DynamicImage::from(p.to_rgb8())
+        };
         p.write_to(&mut out, image::ImageFormat::Png).unwrap();
         out.into_inner()
     }
@@ -484,27 +704,65 @@ mod tests {
         assert!(p.url().starts_with("data:image/jpeg;base64,/9j/"));
         // what it gives is a picture again, from the page's side too
         assert_eq!(from_data(&p.url()).unwrap(), *p.bytes);
-        assert_eq!(made_anew(&png(3000, 10, true)).map(|p| (p.kind, image::load_from_memory(&p.bytes).unwrap().width())), Some((ImageFormat::Png, 1920)));
-        for bad in [&b"<svg xmlns='http://www.w3.org/2000/svg'/>"[..], b"", b"BM", b"\x89PNG\r\n\x1a\nxx", b"%PDF-1.7"] {
+        assert_eq!(
+            made_anew(&png(3000, 10, true))
+                .map(|p| (p.kind, image::load_from_memory(&p.bytes).unwrap().width())),
+            Some((ImageFormat::Png, 1920))
+        );
+        for bad in [
+            &b"<svg xmlns='http://www.w3.org/2000/svg'/>"[..],
+            b"",
+            b"BM",
+            b"\x89PNG\r\n\x1a\nxx",
+            b"%PDF-1.7",
+        ] {
             assert!(made_anew(bad).is_none());
         }
-        assert!(made_anew(&png(SIDE + 1, 1, false)).is_none(), "larger than a screen ever is");
+        assert!(
+            made_anew(&png(SIDE + 1, 1, false)).is_none(),
+            "larger than a screen ever is"
+        );
     }
 
     #[test]
     fn a_moment_comes_from_the_page_itself() {
         let base = "https://01k.play.example/.zrzur/start?t=1";
         let at = |u: &str| own_address(u, base).map(|u| u.to_string());
-        assert_eq!(at("/shots/1.png?x=2").as_deref(), Some("https://01k.play.example/shots/1.png?x=2"));
-        assert_eq!(at("shots/1.png").as_deref(), Some("https://01k.play.example/shots/1.png"));
-        assert_eq!(at("https://01k.play.example/a.png").as_deref(), Some("https://01k.play.example/a.png"));
+        assert_eq!(
+            at("/shots/1.png?x=2").as_deref(),
+            Some("https://01k.play.example/shots/1.png?x=2")
+        );
+        assert_eq!(
+            at("shots/1.png").as_deref(),
+            Some("https://01k.play.example/shots/1.png")
+        );
+        assert_eq!(
+            at("https://01k.play.example/a.png").as_deref(),
+            Some("https://01k.play.example/a.png")
+        );
         for bad in [
-            "https://evil.example/a.png", "//evil.example/a.png", "http://01k.play.example/a.png", "https://01k.play.example:8443/a.png", "https://a:b@01k.play.example/a.png", "file:///c:/a.png",
-            "/.zrzur/start", "/a/../.zrzur/jwks", "/%2ezrzur/start", "/.%7Arzur/start", "javascript:alert(1)", "http://127.0.0.1/a.png", "/x/%2e%2e/.ZRZUR/x",
+            "https://evil.example/a.png",
+            "//evil.example/a.png",
+            "http://01k.play.example/a.png",
+            "https://01k.play.example:8443/a.png",
+            "https://a:b@01k.play.example/a.png",
+            "file:///c:/a.png",
+            "/.zrzur/start",
+            "/a/../.zrzur/jwks",
+            "/%2ezrzur/start",
+            "/.%7Arzur/start",
+            "javascript:alert(1)",
+            "http://127.0.0.1/a.png",
+            "/x/%2e%2e/.ZRZUR/x",
         ] {
             assert!(at(bad).is_none(), "{bad}");
         }
-        for bad in ["data:image/png,xx", "data:text/html;base64,PGI+", "data:image/png;base64,a b", "data:"] {
+        for bad in [
+            "data:image/png,xx",
+            "data:text/html;base64,PGI+",
+            "data:image/png;base64,a b",
+            "data:",
+        ] {
             assert!(from_data(bad).is_none(), "{bad}");
         }
     }

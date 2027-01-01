@@ -10,7 +10,13 @@ use super::{Build, Entry, Item, Menu, open_at, prefs};
 use crate::state::AppState;
 
 /// Opens it at `at` (a right click on the folder).
-pub fn open_server_folder_menu(state: &Entity<AppState>, folder: &str, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
+pub fn open_server_folder_menu(
+    state: &Entity<AppState>,
+    folder: &str,
+    at: Point<Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+) {
     prefs::ensure(state, cx);
     let (st, id) = (state.clone(), folder.to_owned());
     let build: Build = Rc::new(move |_, _| Menu::new(entries(&st, &id)));
@@ -23,7 +29,16 @@ fn entries(state: &Entity<AppState>, folder: &str) -> Vec<Entry> {
     vec![
         Item::new("edit-folder", t("Edit folder").into_owned())
             .icon("drive_file_rename_outline")
-            .on(move |w, cx| hooks::open(Dialog::EditServerFolder { folder: fid.clone() }, w, cx, &st))
+            .on(move |w, cx| {
+                hooks::open(
+                    Dialog::EditServerFolder {
+                        folder: fid.clone(),
+                    },
+                    w,
+                    cx,
+                    &st,
+                )
+            })
             .into(),
         Entry::Divider,
         Item::new("delete-folder", t("Delete folder").into_owned())

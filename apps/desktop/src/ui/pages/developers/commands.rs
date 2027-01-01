@@ -28,8 +28,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{LazyLock, Mutex};
 
 use gpui::{
-    AnyElement, App, AppContext, ClipboardItem, Context, Entity, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render,
-    SharedString, StatefulInteractiveElement, Styled, WeakEntity, Window, div, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, ClipboardItem, Context, Entity, FontWeight, InteractiveElement,
+    IntoElement, KeyDownEvent, ParentElement, Render, SharedString, StatefulInteractiveElement,
+    Styled, WeakEntity, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     Icon,
@@ -41,8 +42,10 @@ use serde_json::Value;
 use zrzur_i18n::{Locale, t, t_args};
 
 use self::form::{
-    CommandDraft, FORM_LOCALES, OPTION_TYPES, OptionDraft, ParseFail, Problem, Rule, blank_choice, blank_command, blank_option, clip, from_command,
-    has_permission, is_numeric, is_subcommand, limits, raw_data, signature_of, takes_choices, to_data, toggle_permission, validate_command_set,
+    CommandDraft, FORM_LOCALES, OPTION_TYPES, OptionDraft, ParseFail, Problem, Rule, blank_choice,
+    blank_command, blank_option, clip, from_command, has_permission, is_numeric, is_subcommand,
+    limits, raw_data, signature_of, takes_choices, to_data, toggle_permission,
+    validate_command_set,
 };
 use crate::state::{AppState, Route};
 use crate::ui::home_kit::{self as kit, js, tok};
@@ -52,7 +55,8 @@ use crate::ui::{arg, is_rtl, tf};
 
 /// `commandCache`: each bot's commands as last read, shown at once while
 /// the server is asked again.
-static CACHE: LazyLock<Mutex<HashMap<String, Vec<Value>>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static CACHE: LazyLock<Mutex<HashMap<String, Vec<Value>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// (lane accounts) The bots' commands read belong to the account left.
 pub fn forget_cache() {
@@ -122,37 +126,66 @@ fn command_type_name(ty: &str) -> String {
 pub fn problem_text(p: &Problem) -> String {
     let max = || [("max", arg(p.max.unwrap_or(0).to_string()))];
     match p.rule {
-        Rule::NameLength | Rule::DescriptionLength | Rule::ChoiceNameLength | Rule::ChoiceValueLength => t_args("Use 1 to {max} characters.", &max()),
-        Rule::NameChars => t("Use lowercase letters, digits, - and _ only, without spaces.").into_owned(),
+        Rule::NameLength
+        | Rule::DescriptionLength
+        | Rule::ChoiceNameLength
+        | Rule::ChoiceValueLength => t_args("Use 1 to {max} characters.", &max()),
+        Rule::NameChars => {
+            t("Use lowercase letters, digits, - and _ only, without spaces.").into_owned()
+        }
         Rule::MenuNameSpaces => t("No spaces at the start or the end.").into_owned(),
         Rule::ControlChars => t("Remove the hidden control characters.").into_owned(),
         Rule::TooManyLocalizations => t_args("At most {max} languages.", &max()),
         Rule::BadLocale => t("A language tag is not valid.").into_owned(),
-        Rule::SubcommandExtras => t("A sub-command takes only a name, a description and options.").into_owned(),
+        Rule::SubcommandExtras => {
+            t("A sub-command takes only a name, a description and options.").into_owned()
+        }
         Rule::GroupNotTop => t("Groups can only be at the top level.").into_owned(),
         Rule::GroupEmpty => t("A group needs at least one sub-command.").into_owned(),
         Rule::GroupOnlySubcommands => t("A group holds only sub-commands.").into_owned(),
         Rule::SubcommandTooDeep => t("Sub-commands go at most one group deep.").into_owned(),
         Rule::SubcommandNested => t("A sub-command cannot hold sub-commands.").into_owned(),
-        Rule::OptionsOnlyForSubcommands => t("Only sub-commands and groups hold options.").into_owned(),
+        Rule::OptionsOnlyForSubcommands => {
+            t("Only sub-commands and groups hold options.").into_owned()
+        }
         Rule::ChoicesNotAllowed => t("Only text and number options take choices.").into_owned(),
-        Rule::ChoicesAndAutocomplete => t("Use choices or suggestions while typing, not both.").into_owned(),
+        Rule::ChoicesAndAutocomplete => {
+            t("Use choices or suggestions while typing, not both.").into_owned()
+        }
         Rule::ChoiceCount => t_args("Give 1 to {max} choices.", &max()),
         Rule::DuplicateChoice => t("Two choices have this name.").into_owned(),
         Rule::ChoiceValueType => t("The value must fit the option type.").into_owned(),
-        Rule::AutocompleteNotAllowed => t("Only text and number options can suggest while typing.").into_owned(),
-        Rule::MinMaxType | Rule::LengthType | Rule::ChannelTypesType => t("This option type has no such limit.").into_owned(),
-        Rule::Bound => t("Enter a number between -9007199254740991 and 9007199254740991.").into_owned(),
+        Rule::AutocompleteNotAllowed => {
+            t("Only text and number options can suggest while typing.").into_owned()
+        }
+        Rule::MinMaxType | Rule::LengthType | Rule::ChannelTypesType => {
+            t("This option type has no such limit.").into_owned()
+        }
+        Rule::Bound => {
+            t("Enter a number between -9007199254740991 and 9007199254740991.").into_owned()
+        }
         Rule::BoundWhole => t("Enter a whole number.").into_owned(),
         Rule::MinAboveMax => t("The minimum is larger than the maximum.").into_owned(),
-        Rule::LengthRange => t_args("Lengths go from 0 to {max}, and the minimum is not above the maximum.", &max()),
+        Rule::LengthRange => t_args(
+            "Lengths go from 0 to {max}, and the minimum is not above the maximum.",
+            &max(),
+        ),
         Rule::ChannelTypes => t("Pick each channel type once.").into_owned(),
         Rule::TooManyOptions => t_args("At most {max} options on each level.", &max()),
-        Rule::MixedSubcommands => t("Sub-commands and plain options cannot be mixed on one level.").into_owned(),
+        Rule::MixedSubcommands => {
+            t("Sub-commands and plain options cannot be mixed on one level.").into_owned()
+        }
         Rule::DuplicateOption => t("Two options have this name.").into_owned(),
-        Rule::RequiredAfterOptional => t("Required options come before optional ones.").into_owned(),
-        Rule::MenuNoDescription | Rule::MenuNoOptions => t("Menu commands have no description and no options.").into_owned(),
-        Rule::TotalCharacters => t_args("All names, descriptions and choices together have more than {max} characters.", &max()),
+        Rule::RequiredAfterOptional => {
+            t("Required options come before optional ones.").into_owned()
+        }
+        Rule::MenuNoDescription | Rule::MenuNoOptions => {
+            t("Menu commands have no description and no options.").into_owned()
+        }
+        Rule::TotalCharacters => t_args(
+            "All names, descriptions and choices together have more than {max} characters.",
+            &max(),
+        ),
         Rule::NegativePermissions => t("Pick the permissions from the list.").into_owned(),
         Rule::DuplicateCommand => t("A command of this type already has this name.").into_owned(),
         Rule::BadShape => t("This entry has a field of the wrong type.").into_owned(),
@@ -192,7 +225,12 @@ impl Editor {
         let mine = to_data(&self.draft);
         let id = self.draft.id.as_deref();
         // commands nobody edits go back exactly as the server has them
-        let mut list: Vec<Value> = self.others.iter().filter(|c| id.is_none() || js(c, "_id") != id).map(raw_data).collect();
+        let mut list: Vec<Value> = self
+            .others
+            .iter()
+            .filter(|c| id.is_none() || js(c, "_id") != id)
+            .map(raw_data)
+            .collect();
         let at = id.and_then(|id| self.others.iter().position(|c| js(c, "_id") == Some(id)));
         let index = at.unwrap_or(list.len()).min(list.len());
         list.insert(index, mine);
@@ -207,7 +245,10 @@ impl Editor {
         let (mut mine, mut others) = (vec![], vec![]);
         for p in validate_command_set(&list) {
             if p.path == own {
-                mine.push(Problem { path: String::new(), ..p });
+                mine.push(Problem {
+                    path: String::new(),
+                    ..p
+                });
             } else if let Some(rest) = p.path.strip_prefix(&prefix) {
                 mine.push(Problem {
                     path: rest.to_owned(),
@@ -249,30 +290,43 @@ pub struct CommandsTab {
 }
 
 impl CommandsTab {
-    pub fn new(state: Entity<AppState>, bot_id: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        state: Entity<AppState>,
+        bot_id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let import = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .rows(6)
                 .placeholder(r#"[{ "name": "hello", "description": "Say hello" }]"#)
         });
-        cx.subscribe_in(&import, window, |this: &mut Self, _, ev: &InputEvent, _, cx| {
-            if matches!(ev, InputEvent::Change) {
-                this.import_confirm = false;
-                cx.notify();
-            }
-        })
+        cx.subscribe_in(
+            &import,
+            window,
+            |this: &mut Self, _, ev: &InputEvent, _, cx| {
+                if matches!(ev, InputEvent::Change) {
+                    this.import_confirm = false;
+                    cx.notify();
+                }
+            },
+        )
         .detach();
         // debug: `cmd-new`, `cmd-edit <name>`, `cmd-delete <name>`, `cmd-field <key> <text>`
         // (keys: name, description, nl.ar, o0.name, o0.min_value, c0.1.value…), `cmd-type <ChatInput|User|Message>`,
         // `cmd-add-option`, `cmd-option-type <i> <type>`, `cmd-required <i>`, `cmd-add-choice <i>`, `cmd-perm <bit>`,
         // `cmd-locales`, `cmd-lang <ar|en|de>`, `cmd-save`, `cmd-cancel`, `cmd-json`, `cmd-import <json>`, `cmd-import-go`
-        cx.subscribe_in(&state, window, |this: &mut Self, _, ev: &crate::state::StateEvent, window, cx| {
-            if let crate::state::StateEvent::Dev(cmd) = ev
-                && cmd.name.starts_with("cmd-")
-            {
-                this.dev(cmd.name.as_str(), cmd.arg.trim(), window, cx);
-            }
-        })
+        cx.subscribe_in(
+            &state,
+            window,
+            |this: &mut Self, _, ev: &crate::state::StateEvent, window, cx| {
+                if let crate::state::StateEvent::Dev(cmd) = ev
+                    && cmd.name.starts_with("cmd-")
+                {
+                    this.dev(cmd.name.as_str(), cmd.arg.trim(), window, cx);
+                }
+            },
+        )
         .detach();
         let cached = CACHE.lock().ok().and_then(|c| c.get(&bot_id).cloned());
         let mut this = Self {
@@ -350,7 +404,8 @@ impl CommandsTab {
                 if now != baseline {
                     return Ok(Saved::Changed(now, fresh));
                 }
-                api.set_app_global_commands(&app, Value::Array(list)).await?;
+                api.set_app_global_commands(&app, Value::Array(list))
+                    .await?;
                 Ok(Saved::Done(as_list(api.app_global_commands(&app).await?)))
             },
             move |this: &mut Self, r, cx| {
@@ -417,7 +472,14 @@ impl CommandsTab {
             move |this: &mut Self, r, cx| {
                 match r {
                     Ok(l) => {
-                        let left = || this.commands.iter().flatten().filter(|c| js(c, "_id") != Some(gone.as_str())).cloned().collect();
+                        let left = || {
+                            this.commands
+                                .iter()
+                                .flatten()
+                                .filter(|c| js(c, "_id") != Some(gone.as_str()))
+                                .cloned()
+                                .collect()
+                        };
                         let l = l.unwrap_or_else(left);
                         this.keep(l);
                         this.notice = Some(t("Command deleted.").into_owned());
@@ -493,9 +555,18 @@ impl CommandsTab {
         let problems = validate_command_set(&parsed);
         if let Some(first) = problems.first() {
             self.import_confirm = false;
-            let index: usize = first.path.split('.').next().and_then(|i| i.parse().ok()).unwrap_or(0);
+            let index: usize = first
+                .path
+                .split('.')
+                .next()
+                .and_then(|i| i.parse().ok())
+                .unwrap_or(0);
             let name = parsed.get(index).and_then(|c| js(c, "name")).unwrap_or("");
-            let prefix = if name.is_empty() { String::new() } else { format!("{name}: ") };
+            let prefix = if name.is_empty() {
+                String::new()
+            } else {
+                format!("{name}: ")
+            };
             self.import_problem = Some(format!("{prefix}{}", problem_text(first)));
             cx.notify();
             return;
@@ -520,7 +591,10 @@ impl CommandsTab {
     }
 
     fn dev(&mut self, name: &str, arg: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let (first, rest) = arg.split_once(' ').map(|(a, b)| (a, b.trim())).unwrap_or((arg, ""));
+        let (first, rest) = arg
+            .split_once(' ')
+            .map(|(a, b)| (a, b.trim()))
+            .unwrap_or((arg, ""));
         let index = |s: &str| s.parse::<usize>().ok();
         let find = |this: &Self, name: &str| {
             this.commands
@@ -551,7 +625,12 @@ impl CommandsTab {
                         }
                     } else if let Some(i) = head.strip_prefix('c').and_then(index) {
                         let (j, field) = tail.split_once('.').unwrap_or((tail, "name"));
-                        match ed.draft.options.get(i).and_then(|o| o.choices.get(index(j).unwrap_or(0))) {
+                        match ed
+                            .draft
+                            .options
+                            .get(i)
+                            .and_then(|o| o.choices.get(index(j).unwrap_or(0)))
+                        {
                             Some(c) => format!("c{}.{field}", c.key),
                             None => return,
                         }
@@ -601,7 +680,8 @@ impl CommandsTab {
                     }
                     "cmd-perm" => {
                         if let Ok(bit) = arg.parse::<u32>() {
-                            ed.draft.default_member_permissions = toggle_permission(ed.draft.default_member_permissions, 1i64 << bit);
+                            ed.draft.default_member_permissions =
+                                toggle_permission(ed.draft.default_member_permissions, 1i64 << bit);
                         }
                     }
                     "cmd-lang" => {
@@ -633,7 +713,11 @@ impl CommandsTab {
     fn field_specs(d: &CommandDraft) -> Vec<(String, String, Option<usize>)> {
         let mut out = vec![
             ("name".to_owned(), d.name.clone(), Some(limits::NAME)),
-            ("description".to_owned(), d.description.clone(), Some(limits::DESCRIPTION)),
+            (
+                "description".to_owned(),
+                d.description.clone(),
+                Some(limits::DESCRIPTION),
+            ),
         ];
         for l in FORM_LOCALES {
             out.push((
@@ -643,7 +727,10 @@ impl CommandsTab {
             ));
             out.push((
                 format!("dl.{l}"),
-                d.description_localizations.get(l).cloned().unwrap_or_default(),
+                d.description_localizations
+                    .get(l)
+                    .cloned()
+                    .unwrap_or_default(),
                 Some(limits::DESCRIPTION),
             ));
         }
@@ -651,7 +738,11 @@ impl CommandsTab {
             for o in list {
                 let k = o.key;
                 out.push((format!("o{k}.name"), o.name.clone(), Some(limits::NAME)));
-                out.push((format!("o{k}.description"), o.description.clone(), Some(limits::DESCRIPTION)));
+                out.push((
+                    format!("o{k}.description"),
+                    o.description.clone(),
+                    Some(limits::DESCRIPTION),
+                ));
                 for l in FORM_LOCALES {
                     out.push((
                         format!("o{k}.nl.{l}"),
@@ -660,7 +751,10 @@ impl CommandsTab {
                     ));
                     out.push((
                         format!("o{k}.dl.{l}"),
-                        o.description_localizations.get(l).cloned().unwrap_or_default(),
+                        o.description_localizations
+                            .get(l)
+                            .cloned()
+                            .unwrap_or_default(),
                         Some(limits::DESCRIPTION),
                     ));
                 }
@@ -669,8 +763,16 @@ impl CommandsTab {
                 out.push((format!("o{k}.min_value"), o.min_value.clone(), None));
                 out.push((format!("o{k}.max_value"), o.max_value.clone(), None));
                 for c in &o.choices {
-                    out.push((format!("c{}.name", c.key), c.name.clone(), Some(limits::CHOICE_NAME)));
-                    out.push((format!("c{}.value", c.key), c.value.clone(), Some(limits::CHOICE_VALUE)));
+                    out.push((
+                        format!("c{}.name", c.key),
+                        c.name.clone(),
+                        Some(limits::CHOICE_NAME),
+                    ));
+                    out.push((
+                        format!("c{}.value", c.key),
+                        c.value.clone(),
+                        Some(limits::CHOICE_VALUE),
+                    ));
                 }
                 walk(&o.options, out);
             }
@@ -695,20 +797,26 @@ impl CommandsTab {
                 s
             });
             let k = key.clone();
-            cx.subscribe_in(&input, window, move |this: &mut Self, input, ev: &InputEvent, window, cx| {
-                if !matches!(ev, InputEvent::Change) {
-                    return;
-                }
-                let typed = input.read(cx).value().to_string();
-                // cut at `max` characters as the server counts them (`clipInput`)
-                let value = max.map(|m| clip(&typed, m)).unwrap_or_else(|| typed.clone());
-                if value != typed {
-                    let v = value.clone();
-                    input.update(cx, |s, cx| s.set_value(v, window, cx));
-                }
-                this.set_field(&k, value);
-                cx.notify();
-            })
+            cx.subscribe_in(
+                &input,
+                window,
+                move |this: &mut Self, input, ev: &InputEvent, window, cx| {
+                    if !matches!(ev, InputEvent::Change) {
+                        return;
+                    }
+                    let typed = input.read(cx).value().to_string();
+                    // cut at `max` characters as the server counts them (`clipInput`)
+                    let value = max
+                        .map(|m| clip(&typed, m))
+                        .unwrap_or_else(|| typed.clone());
+                    if value != typed {
+                        let v = value.clone();
+                        input.update(cx, |s, cx| s.set_value(v, window, cx));
+                    }
+                    this.set_field(&k, value);
+                    cx.notify();
+                },
+            )
             .detach();
             self.fields.insert(key, input);
         }
@@ -728,9 +836,13 @@ impl CommandsTab {
         } else if let Some(l) = key.strip_prefix("dl.") {
             d.description_localizations.insert(l.to_owned(), value);
         } else if let Some(rest) = key.strip_prefix('o') {
-            let Some((k, field)) = rest.split_once('.') else { return };
+            let Some((k, field)) = rest.split_once('.') else {
+                return;
+            };
             let Ok(k) = k.parse::<u64>() else { return };
-            let Some(o) = form::find_option(&mut d.options, k) else { return };
+            let Some(o) = form::find_option(&mut d.options, k) else {
+                return;
+            };
             match field {
                 "name" => o.name = value,
                 "description" => o.description = value,
@@ -747,9 +859,13 @@ impl CommandsTab {
                 }
             }
         } else if let Some(rest) = key.strip_prefix('c') {
-            let Some((k, field)) = rest.split_once('.') else { return };
+            let Some((k, field)) = rest.split_once('.') else {
+                return;
+            };
             let Ok(k) = k.parse::<u64>() else { return };
-            let Some(c) = form::find_choice(&mut d.options, k) else { return };
+            let Some(c) = form::find_choice(&mut d.options, k) else {
+                return;
+            };
             match field {
                 "name" => c.name = value,
                 _ => c.value = value,
@@ -762,7 +878,11 @@ impl CommandsTab {
     fn render_list(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = crate::ui::colors(cx);
         let list = self.commands.clone().unwrap_or_default();
-        let count = |ty: &str| list.iter().filter(|c| js(c, "type").unwrap_or("ChatInput") == ty).count();
+        let count = |ty: &str| {
+            list.iter()
+                .filter(|c| js(c, "type").unwrap_or("ChatInput") == ty)
+                .count()
+        };
         let this = cx.entity().downgrade();
         let head = hrow()
             .w_full()
@@ -779,7 +899,13 @@ impl CommandsTab {
                 ],
             )))
             .child(
-                parts::button(&p, "commands-new", t("New command").into_owned(), Variant::Filled).on_click(move |_, _, cx| {
+                parts::button(
+                    &p,
+                    "commands-new",
+                    t("New command").into_owned(),
+                    Variant::Filled,
+                )
+                .on_click(move |_, _, cx| {
                     let _ = this.update(cx, |v, cx| v.open(blank_command(), cx));
                 }),
             );
@@ -842,8 +968,16 @@ impl CommandsTab {
             .gap(px(16.))
             .child(head)
             .child(explain)
-            .children(self.notice.clone().map(|n| side_box(text_el(n), tok::success())))
-            .children(self.error.clone().map(|e| side_box(text_el(e), tok::danger())))
+            .children(
+                self.notice
+                    .clone()
+                    .map(|n| side_box(text_el(n), tok::success())),
+            )
+            .children(
+                self.error
+                    .clone()
+                    .map(|e| side_box(text_el(e), tok::danger())),
+            )
             .child(body)
             .child(self.json_tools(&list, window, cx))
             .into_any_element()
@@ -855,25 +989,50 @@ impl CommandsTab {
         let ty = js(c, "type").unwrap_or("ChatInput");
         let id = js(c, "_id").unwrap_or_default().to_owned();
         let name = js(c, "name").unwrap_or_default();
-        let title = if ty == "ChatInput" { format!("\u{200E}/{name}") } else { name.to_owned() };
+        let title = if ty == "ChatInput" {
+            format!("\u{200E}/{name}")
+        } else {
+            name.to_owned()
+        };
         let mut line = command_type_name(ty);
-        let options = c.get("options").and_then(Value::as_array).map(Vec::len).unwrap_or(0);
+        let options = c
+            .get("options")
+            .and_then(Value::as_array)
+            .map(Vec::len)
+            .unwrap_or(0);
         if options > 0 {
             line.push_str(" · ");
-            line.push_str(&tf("{0, plural, one {# option} other {# options}}", &[options.into()]));
+            line.push_str(&tf(
+                "{0, plural, one {# option} other {# options}}",
+                &[options.into()],
+            ));
         }
-        if c.get("default_member_permissions").and_then(Value::as_i64).unwrap_or(0) != 0 {
+        if c.get("default_member_permissions")
+            .and_then(Value::as_i64)
+            .unwrap_or(0)
+            != 0
+        {
             line.push_str(" · ");
             line.push_str(&t("Limited by permissions"));
         }
-        let desc = js(c, "description").filter(|d| !d.is_empty()).map(str::to_owned);
+        let desc = js(c, "description")
+            .filter(|d| !d.is_empty())
+            .map(str::to_owned);
         let confirming = self.confirming.as_deref() == Some(id.as_str());
         let (this, this2) = (cx.entity().downgrade(), cx.entity().downgrade());
         let draft = from_command(c);
         let id2 = id.clone();
         row(SharedString::from(format!("command-{id}")), title)
-            .icon(if ty == "ChatInput" { L::SquareTerminal } else { L::List })
-            .description_el(v_flex().children(desc.map(|d| kit::auto_dir(&d))).child(kit::start(div()).child(crate::ui::dir_text::says(line))))
+            .icon(if ty == "ChatInput" {
+                L::SquareTerminal
+            } else {
+                L::List
+            })
+            .description_el(
+                v_flex()
+                    .children(desc.map(|d| kit::auto_dir(&d)))
+                    .child(kit::start(div()).child(crate::ui::dir_text::says(line))),
+            )
             .control(
                 hrow()
                     .gap(px(8.))
@@ -894,8 +1053,17 @@ impl CommandsTab {
                         parts::button(
                             &p,
                             SharedString::from(format!("command-del-{id}")),
-                            if confirming { t("Confirm delete") } else { t("Delete") }.into_owned(),
-                            if confirming { Variant::Danger } else { Variant::Text },
+                            if confirming {
+                                t("Confirm delete")
+                            } else {
+                                t("Delete")
+                            }
+                            .into_owned(),
+                            if confirming {
+                                Variant::Danger
+                            } else {
+                                Variant::Text
+                            },
                         )
                         .on_click(move |_, _, cx| {
                             let _ = this2.update(cx, |v, cx| v.remove(id2.clone(), cx));
@@ -905,7 +1073,12 @@ impl CommandsTab {
     }
 
     /// `JsonTools`
-    fn json_tools(&self, list: &[Value], window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn json_tools(
+        &self,
+        list: &[Value],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let p = crate::ui::colors(cx);
         let this = cx.entity().downgrade();
         let summary = disclosure_summary(
@@ -929,7 +1102,12 @@ impl CommandsTab {
         let copy = parts::button(
             &p,
             "commands-json-copy",
-            if self.copied { t("Copied") } else { t("Copy JSON") }.into_owned(),
+            if self.copied {
+                t("Copied")
+            } else {
+                t("Copy JSON")
+            }
+            .into_owned(),
             Variant::Tonal,
         )
         .on_click(move |_, _, cx| {
@@ -937,13 +1115,17 @@ impl CommandsTab {
             let _ = this.update(cx, |v, cx| {
                 v.copied = true;
                 cx.notify();
-                cx.spawn(async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-                    cx.background_executor().timer(std::time::Duration::from_millis(1500)).await;
-                    let _ = this.update(cx, |v, cx| {
-                        v.copied = false;
-                        cx.notify();
-                    });
-                })
+                cx.spawn(
+                    async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+                        cx.background_executor()
+                            .timer(std::time::Duration::from_millis(1500))
+                            .await;
+                        let _ = this.update(cx, |v, cx| {
+                            v.copied = false;
+                            cx.notify();
+                        });
+                    },
+                )
                 .detach();
             });
         });
@@ -958,7 +1140,11 @@ impl CommandsTab {
                 t("Check and import")
             }
             .into_owned(),
-            if self.import_confirm { Variant::Danger } else { Variant::Tonal },
+            if self.import_confirm {
+                Variant::Danger
+            } else {
+                Variant::Tonal
+            },
         )
         .when(empty, |d| d.opacity(0.5))
         .on_click(move |_, _, cx| {
@@ -1014,7 +1200,9 @@ impl CommandsTab {
     /// `CommandEditor`
     fn render_editor(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = crate::ui::colors(cx);
-        let Some(ed) = &self.editor else { return div().into_any_element() };
+        let Some(ed) = &self.editor else {
+            return div().into_any_element();
+        };
         let d = &ed.draft;
         let (mine, others) = ed.problems();
         let tried = ed.tried;
@@ -1022,7 +1210,11 @@ impl CommandsTab {
             if !tried {
                 return None;
             }
-            let text: Vec<String> = mine.iter().filter(|p| p.path == path).map(problem_text).collect();
+            let text: Vec<String> = mine
+                .iter()
+                .filter(|p| p.path == path)
+                .map(problem_text)
+                .collect();
             (!text.is_empty()).then(|| text.join(" "))
         };
         let this = cx.entity().downgrade();
@@ -1038,7 +1230,14 @@ impl CommandsTab {
                     .text_size(px(18.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(tok::fg_primary())
-                    .child(if d.id.is_some() { t("Edit command") } else { t("New command") }.into_owned()),
+                    .child(
+                        if d.id.is_some() {
+                            t("Edit command")
+                        } else {
+                            t("New command")
+                        }
+                        .into_owned(),
+                    ),
             )
             .child(muted(t("Ctrl+Enter saves · Esc goes back").into_owned()));
 
@@ -1088,9 +1287,23 @@ impl CommandsTab {
         } else {
             t("Capitals and spaces are allowed.")
         };
-        form_col = form_col.child(self.field_el("name", t("Name").into_owned(), error_at("name"), Some(name_help.into_owned()), window, cx));
+        form_col = form_col.child(self.field_el(
+            "name",
+            t("Name").into_owned(),
+            error_at("name"),
+            Some(name_help.into_owned()),
+            window,
+            cx,
+        ));
         if d.ty == "ChatInput" {
-            form_col = form_col.child(self.field_el("description", t("Description").into_owned(), error_at("description"), None, window, cx));
+            form_col = form_col.child(self.field_el(
+                "description",
+                t("Description").into_owned(),
+                error_at("description"),
+                None,
+                window,
+                cx,
+            ));
         }
         form_col = form_col.child(self.localized(
             "cmd",
@@ -1102,12 +1315,24 @@ impl CommandsTab {
         ));
 
         if d.ty == "ChatInput" {
-            let mut section = section_box()
-                .child(section_head(t("Options").into_owned()).child(muted(tf("{0} of {1}", &[d.options.len().into(), limits::OPTIONS.into()]))));
+            let mut section =
+                section_box().child(section_head(t("Options").into_owned()).child(muted(tf(
+                    "{0} of {1}",
+                    &[d.options.len().into(), limits::OPTIONS.into()],
+                ))));
             if let Some(e) = error_at("options") {
                 section = section.child(field_error(e));
             }
-            section = section.children(self.option_list(&d.options, None, None, "options".to_owned(), 0, &error_at, window, cx));
+            section = section.children(self.option_list(
+                &d.options,
+                None,
+                None,
+                "options".to_owned(),
+                0,
+                &error_at,
+                window,
+                cx,
+            ));
             form_col = form_col.child(section);
         }
 
@@ -1125,7 +1350,8 @@ impl CommandsTab {
                 move |_, _, cx| {
                     let _ = tp.update(cx, |v, cx| {
                         if let Some(ed) = &mut v.editor {
-                            ed.draft.default_member_permissions = toggle_permission(ed.draft.default_member_permissions, bit);
+                            ed.draft.default_member_permissions =
+                                toggle_permission(ed.draft.default_member_permissions, bit);
                             ed.leaving = false;
                         }
                         cx.notify();
@@ -1163,7 +1389,12 @@ impl CommandsTab {
                 )),
         );
 
-        let columns = hrow().w_full().items_start().gap(px(24.)).child(form_col).child(self.preview(ed, cx));
+        let columns = hrow()
+            .w_full()
+            .items_start()
+            .gap(px(24.))
+            .child(form_col)
+            .child(self.preview(ed, cx));
 
         let all: Vec<Problem> = mine.iter().chain(others.iter()).cloned().collect();
         let fix = (tried && !all.is_empty()).then(|| {
@@ -1174,7 +1405,12 @@ impl CommandsTab {
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(crate::ui::dir_text::says(t("Fix these before saving:"))),
                     )
-                    .child(v_flex().mt(px(8.)).gap(px(2.)).children(all.iter().map(|pr| bullet(problem_text(pr))))),
+                    .child(
+                        v_flex()
+                            .mt(px(8.))
+                            .gap(px(2.))
+                            .children(all.iter().map(|pr| bullet(problem_text(pr)))),
+                    ),
                 tok::danger(),
             )
         });
@@ -1187,7 +1423,13 @@ impl CommandsTab {
             .gap(px(8.))
             .flex_wrap()
             .child(
-                parts::button(&p, "command-cancel", t("Cancel").into_owned(), Variant::Tonal).on_click(move |_, _, cx| {
+                parts::button(
+                    &p,
+                    "command-cancel",
+                    t("Cancel").into_owned(),
+                    Variant::Tonal,
+                )
+                .on_click(move |_, _, cx| {
                     let _ = tc.update(cx, |v, cx| v.close(cx));
                 }),
             )
@@ -1195,7 +1437,12 @@ impl CommandsTab {
                 parts::button(
                     &p,
                     "command-save",
-                    if ed.busy { t("Saving…") } else { t("Save command") }.into_owned(),
+                    if ed.busy {
+                        t("Saving…")
+                    } else {
+                        t("Save command")
+                    }
+                    .into_owned(),
                     Variant::Filled,
                 )
                 .when(ed.busy, |d| d.opacity(0.5))
@@ -1320,7 +1567,8 @@ impl CommandsTab {
             return col.into_any_element();
         }
         col = col.child(muted(
-            t("People see the name in their language. Your bot always gets the main name.").into_owned(),
+            t("People see the name in their language. Your bot always gets the main name.")
+                .into_owned(),
         ));
         for l in FORM_LOCALES {
             let language = match l {
@@ -1328,18 +1576,16 @@ impl CommandsTab {
                 "en" => t("English"),
                 _ => t("German"),
             };
-            let mut pair = hrow()
-                .w_full()
-                .flex_wrap()
-                .gap(px(12.))
-                .child(div().flex_1().min_w(px(200.)).child(self.field_el(
+            let mut pair = hrow().w_full().flex_wrap().gap(px(12.)).child(
+                div().flex_1().min_w(px(200.)).child(self.field_el(
                     &format!("{prefix}nl.{l}"),
                     format!("{language}: {}", t("name")),
                     error_at("name_localizations", l),
                     None,
                     window,
                     cx,
-                )));
+                )),
+            );
             if descriptions {
                 pair = pair.child(div().flex_1().min_w(px(200.)).child(self.field_el(
                     &format!("{prefix}dl.{l}"),
@@ -1371,7 +1617,11 @@ impl CommandsTab {
         // a group holds only sub-commands, a sub-command no sub-commands
         let allowed: Vec<&'static str> = match parent_type {
             Some("SubCommandGroup") => vec!["SubCommand"],
-            Some("SubCommand") => OPTION_TYPES.iter().copied().filter(|t| !is_subcommand(t)).collect(),
+            Some("SubCommand") => OPTION_TYPES
+                .iter()
+                .copied()
+                .filter(|t| !is_subcommand(t))
+                .collect(),
             _ => OPTION_TYPES.to_vec(),
         };
         let mut out = vec![];
@@ -1461,52 +1711,71 @@ impl CommandsTab {
                 move |mut menu, _, _| {
                     for opt in allowed_v.clone() {
                         let te = te.clone();
-                        menu = menu.item(SelectItem::new(option_type_name(opt)).checked(opt == ty).on_click(move |_, _, cx| {
-                            let _ = te.update(cx, |v, cx| {
-                                if let Some(ed) = &mut v.editor
-                                    && let Some(o) = form::find_option(&mut ed.draft.options, key)
-                                {
-                                    o.ty = opt;
-                                }
-                                cx.notify();
-                            });
-                        }));
+                        menu = menu.item(
+                            SelectItem::new(option_type_name(opt))
+                                .checked(opt == ty)
+                                .on_click(move |_, _, cx| {
+                                    let _ = te.update(cx, |v, cx| {
+                                        if let Some(ed) = &mut v.editor
+                                            && let Some(o) =
+                                                form::find_option(&mut ed.draft.options, key)
+                                        {
+                                            o.ty = opt;
+                                        }
+                                        cx.notify();
+                                    });
+                                }),
+                        );
                     }
                     menu
                 },
             ));
         let mv = |delta: isize, disabled: bool, icon: L, id: &str| {
             let tm = this.clone();
-            parts::toolbar_button(&p, SharedString::from(format!("option-{id}-{key}")), icon, 16.)
-                .when(disabled, |d| d.opacity(0.4))
-                .on_click(move |_, _, cx| {
-                    if disabled {
-                        return;
+            parts::toolbar_button(
+                &p,
+                SharedString::from(format!("option-{id}-{key}")),
+                icon,
+                16.,
+            )
+            .when(disabled, |d| d.opacity(0.4))
+            .on_click(move |_, _, cx| {
+                if disabled {
+                    return;
+                }
+                let _ = tm.update(cx, |v, cx| {
+                    if let Some(ed) = &mut v.editor
+                        && let Some(list) = form::list_of(&mut ed.draft, parent)
+                        && let Some(i) = list.iter().position(|o| o.key == key)
+                    {
+                        let j = (i as isize + delta).clamp(0, list.len() as isize - 1) as usize;
+                        let moved = list.remove(i);
+                        list.insert(j, moved);
                     }
-                    let _ = tm.update(cx, |v, cx| {
-                        if let Some(ed) = &mut v.editor
-                            && let Some(list) = form::list_of(&mut ed.draft, parent)
-                            && let Some(i) = list.iter().position(|o| o.key == key)
-                        {
-                            let j = (i as isize + delta).clamp(0, list.len() as isize - 1) as usize;
-                            let moved = list.remove(i);
-                            list.insert(j, moved);
-                        }
-                        cx.notify();
-                    });
-                })
+                    cx.notify();
+                });
+            })
         };
         let tr = this.clone();
         let remove_label: SharedString = tf("Remove option {0}", &[arg(label.clone())]).into();
-        let buttons = hrow()
-            .flex_none()
-            .gap(px(4.))
-            .child(mv(-1, first, L::ChevronUp, "up").tooltip(crate::ui::kit::tooltip::tooltip(t("Move up").into_owned())))
-            .child(
-                mv(1, last, L::ChevronDown, "down").tooltip(crate::ui::kit::tooltip::tooltip(t("Move down").into_owned())),
-            )
-            .child(
-                parts::toolbar_button(&p, SharedString::from(format!("option-remove-{key}")), L::Trash, 16.)
+        let buttons =
+            hrow()
+                .flex_none()
+                .gap(px(4.))
+                .child(
+                    mv(-1, first, L::ChevronUp, "up")
+                        .tooltip(crate::ui::kit::tooltip::tooltip(t("Move up").into_owned())),
+                )
+                .child(mv(1, last, L::ChevronDown, "down").tooltip(
+                    crate::ui::kit::tooltip::tooltip(t("Move down").into_owned()),
+                ))
+                .child(
+                    parts::toolbar_button(
+                        &p,
+                        SharedString::from(format!("option-remove-{key}")),
+                        L::Trash,
+                        16.,
+                    )
                     .tooltip(crate::ui::kit::tooltip::tooltip(remove_label.clone()))
                     .on_click(move |_, _, cx| {
                         let _ = tr.update(cx, |v, cx| {
@@ -1518,7 +1787,7 @@ impl CommandsTab {
                             cx.notify();
                         });
                     }),
-            );
+                );
         let head = hrow()
             .w_full()
             .items_end()
@@ -1607,7 +1876,14 @@ impl CommandsTab {
         }
         if ty == "String" {
             col = col.child(pair(
-                self.field_el(&format!("o{key}.min_length"), t("Shortest text").into_owned(), None, None, window, cx),
+                self.field_el(
+                    &format!("o{key}.min_length"),
+                    t("Shortest text").into_owned(),
+                    None,
+                    None,
+                    window,
+                    cx,
+                ),
                 self.field_el(
                     &format!("o{key}.max_length"),
                     t("Longest text").into_owned(),
@@ -1645,7 +1921,12 @@ impl CommandsTab {
                     SharedString::from(format!("option-ch-{kind}-{key}")),
                     o.channel_types.contains(&kind),
                     false,
-                    if kind == "Text" { t("Text channels") } else { t("Voice channels") }.into_owned(),
+                    if kind == "Text" {
+                        t("Text channels")
+                    } else {
+                        t("Voice channels")
+                    }
+                    .into_owned(),
                     cx,
                     set(Box::new(move |o: &mut OptionDraft, on: bool| {
                         if on {
@@ -1673,7 +1954,9 @@ impl CommandsTab {
                 !o.choices.is_empty(),
                 t("Suggest values while people type (your bot answers)").into_owned(),
                 cx,
-                set(Box::new(|o: &mut OptionDraft, on: bool| o.autocomplete = on)),
+                set(Box::new(|o: &mut OptionDraft, on: bool| {
+                    o.autocomplete = on
+                })),
             ));
             if !o.autocomplete {
                 col = col.child(self.choices(o, at, error_at, window, cx));
@@ -1686,7 +1969,16 @@ impl CommandsTab {
                 .when(is_rtl(), |d| d.pr(px(12.)).border_r_2())
                 .when(!is_rtl(), |d| d.pl(px(12.)).border_l_2())
                 .border_color(tok::border_subtle())
-                .children(self.option_list(&o.options, Some(key), Some(ty), format!("{at}.options"), depth + 1, error_at, window, cx));
+                .children(self.option_list(
+                    &o.options,
+                    Some(key),
+                    Some(ty),
+                    format!("{at}.options"),
+                    depth + 1,
+                    error_at,
+                    window,
+                    cx,
+                ));
             col = col.child(nested);
         }
         col.into_any_element()
@@ -1707,7 +1999,9 @@ impl CommandsTab {
             .w_full()
             .gap(px(8.))
             .child(legend(t("Choices").into_owned()))
-            .child(muted(t("People pick one of these. None: they type any value.").into_owned()));
+            .child(muted(
+                t("People pick one of these. None: they type any value.").into_owned(),
+            ));
         if let Some(e) = error_at(&format!("{at}.choices")) {
             col = col.child(field_error(e));
         }
@@ -1736,19 +2030,26 @@ impl CommandsTab {
                         cx,
                     )))
                     .child(
-                        parts::toolbar_button(&p, SharedString::from(format!("choice-remove-{ck}")), L::Trash, 16.)
-                            .mb(px(6.))
-                            .tooltip(crate::ui::kit::tooltip::tooltip(t("Remove choice").into_owned()))
-                            .on_click(move |_, _, cx| {
-                                let _ = this.update(cx, |v, cx| {
-                                    if let Some(ed) = &mut v.editor
-                                        && let Some(o) = form::find_option(&mut ed.draft.options, key)
-                                    {
-                                        o.choices.retain(|c| c.key != ck);
-                                    }
-                                    cx.notify();
-                                });
-                            }),
+                        parts::toolbar_button(
+                            &p,
+                            SharedString::from(format!("choice-remove-{ck}")),
+                            L::Trash,
+                            16.,
+                        )
+                        .mb(px(6.))
+                        .tooltip(crate::ui::kit::tooltip::tooltip(
+                            t("Remove choice").into_owned(),
+                        ))
+                        .on_click(move |_, _, cx| {
+                            let _ = this.update(cx, |v, cx| {
+                                if let Some(ed) = &mut v.editor
+                                    && let Some(o) = form::find_option(&mut ed.draft.options, key)
+                                {
+                                    o.choices.retain(|c| c.key != ck);
+                                }
+                                cx.notify();
+                            });
+                        }),
                     ),
             );
         }
@@ -1784,9 +2085,20 @@ impl CommandsTab {
         let p = crate::ui::colors(cx);
         let d = &ed.draft;
         let lang = ed.preview_lang;
-        let loc = |m: &form::Localizations| m.get(lang).map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
-        let name = loc(&d.name_localizations).unwrap_or_else(|| if d.name.is_empty() { t("name").into_owned() } else { d.name.clone() });
-        let description = loc(&d.description_localizations).unwrap_or_else(|| d.description.clone());
+        let loc = |m: &form::Localizations| {
+            m.get(lang)
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty())
+        };
+        let name = loc(&d.name_localizations).unwrap_or_else(|| {
+            if d.name.is_empty() {
+                t("name").into_owned()
+            } else {
+                d.name.clone()
+            }
+        });
+        let description =
+            loc(&d.description_localizations).unwrap_or_else(|| d.description.clone());
         let this = cx.entity().downgrade();
         let langs = parts::segmented(
             &p,
@@ -1810,8 +2122,18 @@ impl CommandsTab {
         let rtl = lang == "ar";
         let flip = rtl != is_rtl();
         let line = move |d: gpui::Div| if rtl { d.text_right() } else { d };
-        let small = move |s: String| line(div()).text_size(px(12.)).text_color(tok::fg_muted()).child(s);
-        let mut stage = v_flex().gap(px(8.)).p(px(12.)).rounded(px(6.)).bg(tok::bg_input()).min_w_0();
+        let small = move |s: String| {
+            line(div())
+                .text_size(px(12.))
+                .text_color(tok::fg_muted())
+                .child(s)
+        };
+        let mut stage = v_flex()
+            .gap(px(8.))
+            .p(px(12.))
+            .rounded(px(6.))
+            .bg(tok::bg_input())
+            .min_w_0();
         if d.ty == "ChatInput" {
             stage = stage.child(
                 v_flex()
@@ -1823,13 +2145,26 @@ impl CommandsTab {
                             .child(format!("\u{200E}/{name}\u{200E}")),
                     )
                     .when(!description.is_empty(), |c| {
-                        c.child(line(div()).text_color(tok::fg_secondary()).child(description.clone()))
+                        c.child(
+                            line(div())
+                                .text_color(tok::fg_secondary())
+                                .child(description.clone()),
+                        )
                     }),
             );
             if !d.options.is_empty() {
-                let mut chips = hrow().flex_wrap().gap(px(8.)).when(flip, |c| c.flex_row_reverse());
+                let mut chips = hrow()
+                    .flex_wrap()
+                    .gap(px(8.))
+                    .when(flip, |c| c.flex_row_reverse());
                 for o in &d.options {
-                    let oname = loc(&o.name_localizations).unwrap_or_else(|| if o.name.is_empty() { "…".to_owned() } else { o.name.clone() });
+                    let oname = loc(&o.name_localizations).unwrap_or_else(|| {
+                        if o.name.is_empty() {
+                            "…".to_owned()
+                        } else {
+                            o.name.clone()
+                        }
+                    });
                     chips = chips.child(
                         hrow()
                             .items_baseline()
@@ -1838,17 +2173,28 @@ impl CommandsTab {
                             .py(px(4.))
                             .rounded_full()
                             .border_1()
-                            .border_color(if o.required { tok::accent() } else { tok::border_strong() })
+                            .border_color(if o.required {
+                                tok::accent()
+                            } else {
+                                tok::border_strong()
+                            })
                             .text_size(px(13.))
                             .text_color(tok::fg_primary())
                             .child(format!("{oname}{}", if o.required { " *" } else { "" }))
-                            .child(div().text_size(px(12.)).text_color(tok::fg_muted()).child(option_type_name(o.ty))),
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(tok::fg_muted())
+                                    .child(option_type_name(o.ty)),
+                            ),
                     );
                 }
                 stage = stage.child(chips);
             }
             if d.default_member_permissions.is_some() {
-                stage = stage.child(small(t("Members without the permissions do not see it.").into_owned()));
+                stage = stage.child(small(
+                    t("Members without the permissions do not see it.").into_owned(),
+                ));
             }
         } else {
             stage = stage
@@ -1892,7 +2238,11 @@ impl CommandsTab {
 fn as_list(v: Value) -> Vec<Value> {
     match v {
         Value::Array(a) => a,
-        v => v.get("commands").and_then(Value::as_array).cloned().unwrap_or_default(),
+        v => v
+            .get("commands")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default(),
     }
 }
 
@@ -1940,7 +2290,12 @@ fn bullet(text: String) -> gpui::Div {
         .gap(px(8.))
         .items_start()
         .child(div().child("•"))
-        .child(kit::start(div()).flex_1().min_w_0().child(crate::ui::dir_text::says(text)))
+        .child(
+            kit::start(div())
+                .flex_1()
+                .min_w_0()
+                .child(crate::ui::dir_text::says(text)),
+        )
 }
 
 /// `Notice` / `ErrorBox`: the box (`--z-box-*`) with a 4px line in `tone`
@@ -1955,7 +2310,12 @@ fn side_box(content: impl IntoElement, tone: gpui::Hsla) -> AnyElement {
         .border_1()
         .border_color(tok::rgba(160, 170, 255, 0.08))
         // the 4 px line takes the box's rounded corners
-        .child(crate::ui::kit::shape::start_stripe(4., tone, crate::ui::kit::shape::card(), 1.))
+        .child(crate::ui::kit::shape::start_stripe(
+            4.,
+            tone,
+            crate::ui::kit::shape::card(),
+            1.,
+        ))
         .child(
             div()
                 .flex_1()
@@ -1972,17 +2332,28 @@ fn side_box(content: impl IntoElement, tone: gpui::Hsla) -> AnyElement {
 
 /// `Section` of the editor: 12 below a hairline.
 fn section_box() -> gpui::Div {
-    v_flex().w_full().gap(px(12.)).pt(px(12.)).border_t_1().border_color(tok::border_subtle())
+    v_flex()
+        .w_full()
+        .gap(px(12.))
+        .pt(px(12.))
+        .border_t_1()
+        .border_color(tok::border_subtle())
 }
 
 fn section_head(title: String) -> gpui::Div {
-    hrow().w_full().items_center().justify_between().gap(px(12.)).flex_wrap().child(
-        div()
-            .text_size(px(15.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(tok::fg_primary())
-            .child(crate::ui::dir_text::says(title)),
-    )
+    hrow()
+        .w_full()
+        .items_center()
+        .justify_between()
+        .gap(px(12.))
+        .flex_wrap()
+        .child(
+            div()
+                .text_size(px(15.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(tok::fg_primary())
+                .child(crate::ui::dir_text::says(title)),
+        )
 }
 
 /// `Disclosure` (`details`): 12 padding, radius 10, subtle border.
@@ -1996,7 +2367,12 @@ fn disclosure() -> gpui::Div {
         .border_color(tok::border_subtle())
 }
 
-fn disclosure_summary(id: impl Into<gpui::ElementId>, label: String, open: bool, toggle: impl Fn(&mut App) + 'static) -> impl IntoElement {
+fn disclosure_summary(
+    id: impl Into<gpui::ElementId>,
+    label: String,
+    open: bool,
+    toggle: impl Fn(&mut App) + 'static,
+) -> impl IntoElement {
     let caret = if open {
         L::ChevronDown
     } else if is_rtl() {

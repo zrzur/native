@@ -237,7 +237,11 @@ pub static EMOJI: &[(&str, &str, u8)] = &[
     ("🤘", "metal horns", 0),
     ("✌️", "v peace-hand victory", 0),
     ("🤞", "crossed-fingers", 0),
-    ("🫰", "hand-with-index-finger-and-thumb-crossed snap finger-heart", 0),
+    (
+        "🫰",
+        "hand-with-index-finger-and-thumb-crossed snap finger-heart",
+        0,
+    ),
     ("🤙", "call-me-hand", 0),
     ("🤌", "pinched-fingers", 0),
     ("🤏", "pinch", 0),
@@ -251,7 +255,11 @@ pub static EMOJI: &[(&str, &str, u8)] = &[
     ("🖕", "middle-finger", 0),
     ("✍️", "writing-hand", 0),
     ("🤳", "selfie", 0),
-    ("🙏", "folded-hands please pray hope wish thank-you high-five", 0),
+    (
+        "🙏",
+        "folded-hands please pray hope wish thank-you high-five",
+        0,
+    ),
     ("💅", "nail-care", 0),
     ("🤝", "handshake", 0),
     ("🙇", "bow", 0),
@@ -1298,11 +1306,23 @@ pub static EMOJI: &[(&str, &str, u8)] = &[
     ("🔀", "shuffle twisted-rightwards-arrows", 6),
     ("▶️", "arrow-forward play-button", 6),
     ("⏩", "fast-forward", 6),
-    ("⏭️", "next-track play-next next right-pointing-double-triangle-with-vertical-bar", 6),
-    ("⏯️", "play-or-pause right-pointing-triangle-with-double-vertical-bar", 6),
+    (
+        "⏭️",
+        "next-track play-next next right-pointing-double-triangle-with-vertical-bar",
+        6,
+    ),
+    (
+        "⏯️",
+        "play-or-pause right-pointing-triangle-with-double-vertical-bar",
+        6,
+    ),
     ("◀️", "reverse leftwards-triangle arrow-backward", 6),
     ("⏪", "rewind leftwards-double-triangles", 6),
-    ("⏮️", "previous left-pointing-double-triangle-with-vertical-bar", 6),
+    (
+        "⏮️",
+        "previous left-pointing-double-triangle-with-vertical-bar",
+        6,
+    ),
     ("🔼", "upwards arrow-up triangle-up", 6),
     ("⏫", "fast-up double-triangle-up", 6),
     ("🔽", "downwards arrow-down triangle-down", 6),
@@ -1643,4 +1663,13 @@ pub static EMOJI: &[(&str, &str, u8)] = &[
 ];
 
 /// Category ids, in picker order.
-pub static CATEGORIES: &[&str] = &["people", "nature", "food", "travel", "activities", "objects", "symbols", "flags"];
+pub static CATEGORIES: &[&str] = &[
+    "people",
+    "nature",
+    "food",
+    "travel",
+    "activities",
+    "objects",
+    "symbols",
+    "flags",
+];

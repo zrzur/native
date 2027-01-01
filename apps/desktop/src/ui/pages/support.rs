@@ -14,8 +14,8 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use gpui::{
-    App, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, WeakEntity,
-    Window, div, px,
+    App, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString,
+    StatefulInteractiveElement, Styled, WeakEntity, Window, div, px,
 };
 use gpui_component::v_flex;
 use gpui_kit_assets::IconName as L;
@@ -36,7 +36,9 @@ const RECHECK: Duration = Duration::from_secs(15 * 60);
 /// `isOfficialChannel`: the private conversation with an official account.
 pub fn is_official_channel(s: &AppState, channel: &str) -> bool {
     match s.store.channels.get(channel) {
-        Some(ch @ v0::Channel::DirectMessage { .. }) => s.store.dm_partner(ch).is_some_and(|u| u.official),
+        Some(ch @ v0::Channel::DirectMessage { .. }) => {
+            s.store.dm_partner(ch).is_some_and(|u| u.official)
+        }
         _ => false,
     }
 }
@@ -55,7 +57,11 @@ pub fn official_banner() -> impl IntoElement {
         .bg(tok::box_bg())
         .border_1()
         .border_color(tok::card_border())
-        .child(div().flex_none().child(kit::icon("shield-check", 24., tok::accent())))
+        .child(
+            div()
+                .flex_none()
+                .child(kit::icon("shield-check", 24., tok::accent())),
+        )
         .child(
             v_flex()
                 .flex_1()
@@ -72,7 +78,9 @@ pub fn official_banner() -> impl IntoElement {
                     start(div())
                         .text_size(px(13.))
                         .text_color(tok::fg_secondary())
-                        .child(crate::ui::dir_text::says(t("For help, open Settings and choose Contact support."))),
+                        .child(crate::ui::dir_text::says(t(
+                            "For help, open Settings and choose Contact support.",
+                        ))),
                 ),
         )
 }
@@ -93,7 +101,11 @@ impl Notice {
     fn from(v: &Value) -> Option<Notice> {
         Some(Notice {
             id: v.get("_id")?.as_str()?.to_owned(),
-            tone: v.get("tone").and_then(Value::as_str).unwrap_or("info").to_owned(),
+            tone: v
+                .get("tone")
+                .and_then(Value::as_str)
+                .unwrap_or("info")
+                .to_owned(),
             title: v.get("title").cloned().unwrap_or(Value::Null),
             body: v.get("body").cloned().unwrap_or(Value::Null),
             link: v.get("link").and_then(Value::as_str).map(str::to_owned),
@@ -133,12 +145,22 @@ struct Notices(Entity<NoticeCenter>);
 impl gpui::Global for Notices {}
 
 /// Starts the notice centre of the window (once) and returns it.
-pub fn start_notices(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> Entity<NoticeCenter> {
+pub fn start_notices(
+    state: &Entity<AppState>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Entity<NoticeCenter> {
     if let Some(n) = cx.try_global::<Notices>() {
         return n.0.clone();
     }
     let st = state.clone();
-    let center = cx.new(|_| NoticeCenter { state: st, told: HashSet::new(), open: None, offer: None, locale_sent: None });
+    let center = cx.new(|_| NoticeCenter {
+        state: st,
+        told: HashSet::new(),
+        open: None,
+        offer: None,
+        locale_sent: None,
+    });
     cx.set_global(Notices(center.clone()));
     let weak = center.downgrade();
     window
@@ -203,12 +225,18 @@ impl NoticeCenter {
                 if fresh.is_empty() || this.open.is_some() {
                     return;
                 }
-                let next = fresh.iter().find(|n| n.tone == "important").cloned().unwrap_or_else(|| fresh[0].clone());
+                let next = fresh
+                    .iter()
+                    .find(|n| n.tone == "important")
+                    .cloned()
+                    .unwrap_or_else(|| fresh[0].clone());
                 this.told.insert(next.id.clone());
                 if next.tone == "important" {
                     let me = cx.entity();
                     cx.defer(move |cx| {
-                        let _ = window_handle.update(cx, |_, window, cx| me.update(cx, |c, cx| c.show(next, window, cx)));
+                        let _ = window_handle.update(cx, |_, window, cx| {
+                            me.update(cx, |c, cx| c.show(next, window, cx))
+                        });
                     });
                 } else {
                     this.offer = Some(next);
@@ -260,17 +288,31 @@ pub fn notice_offer(cx: &App) -> Option<gpui::AnyElement> {
             .border_1()
             .border_color(tok::card_border())
             .shadow(kit::popover_lift())
-            .child(start(div()).flex_1().min_w_0().text_ellipsis().line_clamp(2).text_size(px(14.)).child(text(&notice.title)))
-            .child(parts::button(&p, "notice-read", t("Read").into_owned(), Variant::Text).on_click(move |_, window, cx| {
-                let n = notice.clone();
-                let _ = read_me.update(cx, |c, cx| c.show(n, window, cx));
-            }))
-            .child(parts::toolbar_button(&p, "notice-close", L::X, 16.).on_click(move |_, _, cx| {
-                let _ = close_me.update(cx, |c, cx| {
-                    c.offer = None;
-                    cx.notify();
-                });
-            }))
+            .child(
+                start(div())
+                    .flex_1()
+                    .min_w_0()
+                    .text_ellipsis()
+                    .line_clamp(2)
+                    .text_size(px(14.))
+                    .child(text(&notice.title)),
+            )
+            .child(
+                parts::button(&p, "notice-read", t("Read").into_owned(), Variant::Text).on_click(
+                    move |_, window, cx| {
+                        let n = notice.clone();
+                        let _ = read_me.update(cx, |c, cx| c.show(n, window, cx));
+                    },
+                ),
+            )
+            .child(
+                parts::toolbar_button(&p, "notice-close", L::X, 16.).on_click(move |_, _, cx| {
+                    let _ = close_me.update(cx, |c, cx| {
+                        c.offer = None;
+                        cx.notify();
+                    });
+                }),
+            )
             .into_any_element(),
     )
 }
@@ -285,21 +327,35 @@ impl Render for NoticeDialog {
         let n = self.notice.clone();
         let mut actions = vec![];
         if let Some(link) = n.link.clone().filter(|l| l.starts_with("https://")) {
-            actions.push(Action::new(t("Learn more").into_owned()).variant(ActionVariant::Secondary).on_click(move |_, cx| {
-                cx.open_url(&link);
-            }));
+            actions.push(
+                Action::new(t("Learn more").into_owned())
+                    .variant(ActionVariant::Secondary)
+                    .on_click(move |_, cx| {
+                        cx.open_url(&link);
+                    }),
+            );
         }
         let center = self.center.clone();
         let done = n.clone();
-        actions.push(Action::new(t("Got it").into_owned()).variant(ActionVariant::Primary).on_click(move |window, cx| {
-            let _ = center.update(cx, |c, cx| c.dismiss(&done, cx));
-            dlg::close(window, cx);
-        }));
+        actions.push(
+            Action::new(t("Got it").into_owned())
+                .variant(ActionVariant::Primary)
+                .on_click(move |window, cx| {
+                    let _ = center.update(cx, |c, cx| c.dismiss(&done, cx));
+                    dlg::close(window, cx);
+                }),
+        );
         let body = text(&n.body);
         Frame::new(SharedString::from(format!("notice-{}", n.id)))
             .title(text(&n.title))
             .description(t("A message from the Zrzur team").into_owned())
             .actions(actions)
-            .child(kit::auto_dir(&body).text_size(px(15.)).line_height(px(22.)).text_color(tok::fg_primary()).child(body.clone()))
+            .child(
+                kit::auto_dir(&body)
+                    .text_size(px(15.))
+                    .line_height(px(22.))
+                    .text_color(tok::fg_primary())
+                    .child(body.clone()),
+            )
     }
 }

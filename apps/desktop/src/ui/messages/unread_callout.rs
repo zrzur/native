@@ -15,8 +15,9 @@ use std::time::Duration;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, App, Bounds, InteractiveElement, IntoElement, ParentElement, Pixels,
-    ScrollHandle, StatefulInteractiveElement, Styled, canvas, div, point, px,
+    Animation, AnimationExt as _, AnyElement, App, Bounds, InteractiveElement, IntoElement,
+    ParentElement, Pixels, ScrollHandle, StatefulInteractiveElement, Styled, canvas, div, point,
+    px,
 };
 use zrzur_i18n::t;
 
@@ -40,7 +41,13 @@ thread_local! {
 
 /// The scroll handle of a server's channel list (`.track_scroll(&handle)`).
 pub fn handle(server: &str) -> ScrollHandle {
-    ROWS.with(|r| r.borrow_mut().handles.entry(server.to_owned()).or_default().clone())
+    ROWS.with(|r| {
+        r.borrow_mut()
+            .handles
+            .entry(server.to_owned())
+            .or_default()
+            .clone()
+    })
 }
 
 /// An unread channel's row, marked so the callout knows where it is
@@ -59,7 +66,9 @@ pub fn mark(channel: &str, unread: bool, mentions: usize, row: AnyElement) -> An
                     let moved = ROWS.with(|r| {
                         let mut r = r.borrow_mut();
                         let g = r.generation;
-                        r.rows.insert(id, (bounds, mentions, g)).is_none_or(|(old, m, _)| old != bounds || m != mentions)
+                        r.rows
+                            .insert(id, (bounds, mentions, g))
+                            .is_none_or(|(old, m, _)| old != bounds || m != mentions)
                     });
                     // the pill reads these bounds while drawing: draw once
                     // more when a row moved (a scroll), so it is not a frame late
@@ -94,11 +103,18 @@ pub fn callout(server: &str, p: &Palette, cx: &App) -> Option<AnyElement> {
             return None;
         }
         r.rows.retain(|_, (_, _, at)| *at + 1 >= g);
-        let rows: Vec<(String, Bounds<Pixels>, usize)> =
-            r.rows.iter().filter(|(_, (_, _, at))| *at == g).map(|(id, (b, m, _))| (id.clone(), *b, *m)).collect();
+        let rows: Vec<(String, Bounds<Pixels>, usize)> = r
+            .rows
+            .iter()
+            .filter(|(_, (_, _, at))| *at == g)
+            .map(|(id, (b, m, _))| (id.clone(), *b, *m))
+            .collect();
         // `selectRelevantRows`: the mentioned ones when there are any
         let any_mention = rows.iter().any(|(_, _, m)| *m > 0);
-        let relevant: Vec<&(String, Bounds<Pixels>, usize)> = rows.iter().filter(|(_, _, m)| !any_mention || *m > 0).collect();
+        let relevant: Vec<&(String, Bounds<Pixels>, usize)> = rows
+            .iter()
+            .filter(|(_, _, m)| !any_mention || *m > 0)
+            .collect();
         let side = |b: &Bounds<Pixels>| {
             if b.bottom() <= view.top() {
                 Side::Above
@@ -111,18 +127,36 @@ pub fn callout(server: &str, p: &Palette, cx: &App) -> Option<AnyElement> {
         if relevant.iter().any(|(_, b, _)| side(b) == Side::OnScreen) {
             return None;
         }
-        let up: Vec<_> = relevant.iter().filter(|(_, b, _)| side(b) == Side::Above).collect();
-        let down: Vec<_> = relevant.iter().filter(|(_, b, _)| side(b) == Side::Below).collect();
-        let (above, off) = if !up.is_empty() { (true, up) } else { (false, down) };
+        let up: Vec<_> = relevant
+            .iter()
+            .filter(|(_, b, _)| side(b) == Side::Above)
+            .collect();
+        let down: Vec<_> = relevant
+            .iter()
+            .filter(|(_, b, _)| side(b) == Side::Below)
+            .collect();
+        let (above, off) = if !up.is_empty() {
+            (true, up)
+        } else {
+            (false, down)
+        };
         if off.is_empty() {
             return None;
         }
         let mentions: usize = off.iter().map(|(_, _, m)| *m).sum();
         // the nearest: the lowest above, the highest below
         let nearest = if above {
-            off.iter().max_by(|a, b| a.1.top().partial_cmp(&b.1.top()).unwrap_or(std::cmp::Ordering::Equal))
+            off.iter().max_by(|a, b| {
+                a.1.top()
+                    .partial_cmp(&b.1.top())
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
         } else {
-            off.iter().min_by(|a, b| a.1.top().partial_cmp(&b.1.top()).unwrap_or(std::cmp::Ordering::Equal))
+            off.iter().min_by(|a, b| {
+                a.1.top()
+                    .partial_cmp(&b.1.top())
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
         }
         .map(|(id, _, _)| id.clone());
         let nearest = nearest?;
@@ -130,14 +164,21 @@ pub fn callout(server: &str, p: &Palette, cx: &App) -> Option<AnyElement> {
         Some((above, mentions, nearest))
     })?;
     let label = if mentions > 0 {
-        tf("{0, plural, one {# new mention} other {# new mentions}}", &[(mentions as u64).into()])
+        tf(
+            "{0, plural, one {# new mention} other {# new mentions}}",
+            &[(mentions as u64).into()],
+        )
     } else {
         t("New unreads").into_owned()
     };
     // `--md-sys-color-error` / `-primary` with their `on-` colours: dark
     // text on the light tones of dark themes, white on the deep ones
     let bg = if mentions > 0 { p.error } else { p.accent };
-    let fg = if bg.l > 0.6 { gpui::hsla(bg.h, 0.6, 0.12, 1.) } else { gpui::white() };
+    let fg = if bg.l > 0.6 {
+        gpui::hsla(bg.h, 0.6, 0.12, 1.)
+    } else {
+        gpui::white()
+    };
     let server = server.to_owned();
     let pill = crate::ui::kit::hrow()
         .id("unread-callout")
@@ -151,14 +192,22 @@ pub fn callout(server: &str, p: &Palette, cx: &App) -> Option<AnyElement> {
         .line_height(px(16.))
         .font_weight(gpui::FontWeight::MEDIUM)
         .cursor_pointer()
-        .child(icons::icon(if above { "caret-up" } else { "caret-down" }, 16., fg))
+        .child(icons::icon(
+            if above { "caret-up" } else { "caret-down" },
+            16.,
+            fg,
+        ))
         .child(label)
         .on_click(move |_, _, cx| scroll_to(&server, &target, cx));
     let pill: AnyElement = if crate::ui::kit::motion::reduced(cx) {
         pill.into_any_element()
     } else {
-        pill.with_animation("unread-callout-in", Animation::new(Duration::from_millis(100)), |d, t| d.opacity(t))
-            .into_any_element()
+        pill.with_animation(
+            "unread-callout-in",
+            Animation::new(Duration::from_millis(100)),
+            |d, t| d.opacity(t),
+        )
+        .into_any_element()
     };
     Some(
         crate::ui::kit::hrow()
@@ -166,7 +215,13 @@ pub fn callout(server: &str, p: &Palette, cx: &App) -> Option<AnyElement> {
             .left_0()
             .right_0()
             .justify_center()
-            .map(|d| if above { d.top(px(4.)) } else { d.bottom(px(4.)) })
+            .map(|d| {
+                if above {
+                    d.top(px(4.))
+                } else {
+                    d.bottom(px(4.))
+                }
+            })
             .child(pill)
             .into_any_element(),
     )
@@ -202,5 +257,8 @@ pub fn dev_click(server: &str, cx: &mut App) {
     };
     let before = handle(server).offset().y;
     scroll_to(server, &target, cx);
-    log::warn!("msgx-callout-click: row {target}, offset {before:?} -> {:?}", handle(server).offset().y);
+    log::warn!(
+        "msgx-callout-click: row {target}, offset {before:?} -> {:?}",
+        handle(server).offset().y
+    );
 }

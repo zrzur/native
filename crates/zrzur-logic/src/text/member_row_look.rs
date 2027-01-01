@@ -48,7 +48,12 @@ pub fn drawn_box(pixels: &[u8], width: usize, height: usize) -> Option<[f32; 4]>
     }
     any.then(|| {
         let (w, h) = (width as f32, height as f32);
-        [min_x as f32 / w, min_y as f32 / h, (max_x + 1) as f32 / w, (max_y + 1) as f32 / h]
+        [
+            min_x as f32 / w,
+            min_y as f32 / h,
+            (max_x + 1) as f32 / w,
+            (max_y + 1) as f32 / h,
+        ]
     })
 }
 

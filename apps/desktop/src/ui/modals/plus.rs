@@ -13,9 +13,10 @@
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, AppContext as _, AsyncApp, ClickEvent, Context, Entity, FontWeight, Hsla, InteractiveElement,
-    IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window,
-    div, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext as _, AsyncApp, ClickEvent, Context, Entity, FontWeight, Hsla,
+    InteractiveElement, IntoElement, ParentElement, Render, SharedString,
+    StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder,
+    px,
 };
 use gpui_component::{
     WindowExt as _,
@@ -51,7 +52,6 @@ pub fn wings() -> Hsla {
 fn danger() -> Hsla {
     hex(0xE5484D)
 }
-
 
 // ============================================================== icons
 
@@ -95,17 +95,23 @@ pub fn overview(cx: &App) -> Option<v0::BillingOverview> {
 
 /// `billingAvailable`
 pub fn billing_available(cx: &App) -> bool {
-    billing(cx).and_then(|b| b.plans.as_ref()).is_some_and(|p| p.available)
+    billing(cx)
+        .and_then(|b| b.plans.as_ref())
+        .is_some_and(|p| p.available)
 }
 
 /// `perksAvailable`
 pub fn perks_available(cx: &App) -> bool {
-    billing(cx).and_then(|b| b.plans.as_ref()).is_some_and(|p| p.available || p.perks_available)
+    billing(cx)
+        .and_then(|b| b.plans.as_ref())
+        .is_some_and(|p| p.available || p.perks_available)
 }
 
 /// `checkoutAvailable`: purchases can start right now.
 pub fn checkout_available(cx: &App) -> bool {
-    billing(cx).and_then(|b| b.plans.as_ref()).is_some_and(|p| p.available && p.checkout_available)
+    billing(cx)
+        .and_then(|b| b.plans.as_ref())
+        .is_some_and(|p| p.available && p.checkout_available)
 }
 
 /// `plusActive`
@@ -116,7 +122,9 @@ pub fn plus_active(cx: &App) -> bool {
         return true;
     }
     let Some(plus) = &o.plus else { return false };
-    let Some(end) = ts_unix(&plus.current_period_end) else { return false };
+    let Some(end) = ts_unix(&plus.current_period_end) else {
+        return false;
+    };
     if end <= chrono::Utc::now().timestamp() {
         return false;
     }
@@ -129,14 +137,22 @@ pub fn has_grants_only(cx: &App) -> bool {
         return false;
     }
     plus_active(cx)
-        || overview(cx).is_some_and(|o| o.supercharges.iter().any(|s| matches!(s.source, v0::SuperchargeSource::Grant)))
+        || overview(cx).is_some_and(|o| {
+            o.supercharges
+                .iter()
+                .any(|s| matches!(s.source, v0::SuperchargeSource::Grant))
+        })
 }
 
 /// `hasUnplacedGrants`: given Wings not on a server (store off).
 pub fn has_unplaced_grants(cx: &App) -> bool {
     perks_available(cx)
         && overview(cx).is_some_and(|o| {
-            o.supercharges.iter().any(|s| matches!(s.source, v0::SuperchargeSource::Grant) && s.server_id.is_none() && s.team_id.is_none())
+            o.supercharges.iter().any(|s| {
+                matches!(s.source, v0::SuperchargeSource::Grant)
+                    && s.server_id.is_none()
+                    && s.team_id.is_none()
+            })
         })
 }
 
@@ -170,7 +186,11 @@ pub fn refresh(state: &Entity<AppState>, cx: &mut App) {
     if b.owner != me {
         // another account signed in: nothing of the last one stays
         let loading = b.loading;
-        *b = Billing { loading, owner: me.clone(), ..Billing::default() };
+        *b = Billing {
+            loading,
+            owner: me.clone(),
+            ..Billing::default()
+        };
         STORE_OPEN.store(false, std::sync::atomic::Ordering::Relaxed);
     }
     if b.loading {
@@ -188,7 +208,10 @@ pub fn refresh(state: &Entity<AppState>, cx: &mut App) {
             } else {
                 None
             };
-            let entitlements = api.billing_entitlements::<v0::Entitlements>(None).await.ok();
+            let entitlements = api
+                .billing_entitlements::<v0::Entitlements>(None)
+                .await
+                .ok();
             Ok::<_, zrzur_core::ApiError>((plans, overview, entitlements))
         })
         .await;
@@ -211,7 +234,10 @@ pub fn refresh(state: &Entity<AppState>, cx: &mut App) {
                 }
                 other => {
                     if let Ok(Err(e)) = &other {
-                        log::warn!("billing: plans could not be loaded: {}", e.kind().unwrap_or_default());
+                        log::warn!(
+                            "billing: plans could not be loaded: {}",
+                            e.kind().unwrap_or_default()
+                        );
                     }
                     // what was read before stays: a lost connection must not
                     // close the store or take someone's Plus away on screen
@@ -242,18 +268,28 @@ pub(crate) fn store_overview(cx: &mut App, next: v0::BillingOverview) {
 /// Seconds since 1970 of a server timestamp.
 pub fn ts_unix<T: serde::Serialize>(ts: &T) -> Option<i64> {
     let s = serde_json::to_value(ts).ok()?;
-    chrono::DateTime::parse_from_rfc3339(s.as_str()?).ok().map(|d| d.timestamp())
+    chrono::DateTime::parse_from_rfc3339(s.as_str()?)
+        .ok()
+        .map(|d| d.timestamp())
 }
 
 // ------------------------------------------------------------- helpers
 
 /// Hosts the app may send a buyer to (`PROVIDER_HOSTS`).
-const PROVIDER_HOSTS: [&str; 6] =
-    ["checkout.stripe.com", "billing.stripe.com", "invoice.stripe.com", "pay.stripe.com", "www.paypal.com", "www.sandbox.paypal.com"];
+const PROVIDER_HOSTS: [&str; 6] = [
+    "checkout.stripe.com",
+    "billing.stripe.com",
+    "invoice.stripe.com",
+    "pay.stripe.com",
+    "www.paypal.com",
+    "www.sandbox.paypal.com",
+];
 
 /// `isProviderUrl`: https, one of the provider hosts, no user name or port.
 pub fn is_provider_url(url: &str) -> bool {
-    let Some(rest) = url.strip_prefix("https://") else { return false };
+    let Some(rest) = url.strip_prefix("https://") else {
+        return false;
+    };
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let host = rest[..end].to_ascii_lowercase();
     !host.contains(['@', ':', '\\']) && PROVIDER_HOSTS.contains(&host.as_str())
@@ -272,7 +308,10 @@ pub fn open_provider_page(cx: &mut App, url: &str) -> Result<(), BillErr> {
 /// `orderOpen`: still waiting for the payer or the provider.
 pub fn order_open(status: v0::OrderStatus) -> bool {
     use v0::OrderStatus as S;
-    matches!(status, S::Created | S::Pending | S::RequiresAction | S::Processing)
+    matches!(
+        status,
+        S::Created | S::Pending | S::RequiresAction | S::Processing
+    )
 }
 
 /// `newOrderKey`: 32 hex characters, new for each purchase attempt.
@@ -281,7 +320,10 @@ pub fn new_order_key() -> String {
     use std::sync::atomic::{AtomicU64, Ordering};
     static N: AtomicU64 = AtomicU64::new(0);
     let n = N.fetch_add(1, Ordering::Relaxed);
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
     let half = |salt: u64| {
         let mut h = std::collections::hash_map::RandomState::new().build_hasher();
         h.write_u128(now);
@@ -296,7 +338,11 @@ pub fn new_order_key() -> String {
 pub fn payment_methods(plans: Option<&v0::BillingPlans>) -> Vec<&'static str> {
     let Some(p) = plans else { return vec![] };
     let names: Vec<&str> = if p.providers.is_empty() {
-        if p.provider.is_empty() { vec![] } else { vec![p.provider.as_str()] }
+        if p.provider.is_empty() {
+            vec![]
+        } else {
+            vec![p.provider.as_str()]
+        }
     } else {
         p.providers.iter().map(String::as_str).collect()
     };
@@ -319,8 +365,16 @@ fn real_provider(plans: Option<&v0::BillingPlans>) -> bool {
 pub fn gift_monthly(plans: Option<&v0::BillingPlans>) -> (u32, u32) {
     match plans {
         Some(p) => (
-            if p.gift_plus_price > 0 { p.gift_plus_price } else { p.plus_price },
-            if p.gift_supercharge_price > 0 { p.gift_supercharge_price } else { p.supercharge_price },
+            if p.gift_plus_price > 0 {
+                p.gift_plus_price
+            } else {
+                p.plus_price
+            },
+            if p.gift_supercharge_price > 0 {
+                p.gift_supercharge_price
+            } else {
+                p.supercharge_price
+            },
         ),
         None => (0, 0),
     }
@@ -345,7 +399,10 @@ pub fn plus_year(plans: Option<&v0::BillingPlans>) -> Option<(u32, u32)> {
     if yearly == 0 || monthly == 0 || yearly >= monthly * 12 {
         return None;
     }
-    Some((yearly, ((1. - yearly as f64 / (monthly as f64 * 12.)) * 100.).round() as u32))
+    Some((
+        yearly,
+        ((1. - yearly as f64 / (monthly as f64 * 12.)) * 100.).round() as u32,
+    ))
 }
 
 /// A number in the interface language's digits.
@@ -357,12 +414,19 @@ pub fn digits(n: u64) -> String {
 /// `Intl.NumberFormat(locale, { style: "currency" })` writes it (USD is
 /// `US$` in Arabic, Spanish and Chinese, `$US` in French).
 pub fn format_price(minor: u32, currency: &str) -> String {
-    zrzur_logic::client::billing::format_price(minor as f64, currency, Some(zrzur_i18n::locale().code()))
+    zrzur_logic::client::billing::format_price(
+        minor as f64,
+        currency,
+        Some(zrzur_i18n::locale().code()),
+    )
 }
 
 /// `formatMegabytes`
 pub fn format_megabytes(bytes: u64) -> String {
-    crate::ui::composer_files::with_unit(format!("{} MB", digits(((bytes as f64) / 1_000_000.).round() as u64)))
+    crate::ui::composer_files::with_unit(format!(
+        "{} MB",
+        digits(((bytes as f64) / 1_000_000.).round() as u64)
+    ))
 }
 
 /// A gift's length in words (`1 month`, `3 months`, `1 year`).
@@ -377,11 +441,21 @@ pub fn length_words(months: u32) -> String {
 /// `useGiftName`: "Zrzur Feather, 3 months" or "2 Wings, 1 month".
 pub fn gift_name(item: &v0::GiftItem) -> String {
     match item {
-        v0::GiftItem::Plus { months } => t_args("Zrzur Feather, {length}", &[("length", arg(length_words(*months)))]),
-        v0::GiftItem::Wings { count: 1, months } => t_args("1 Wing, {length}", &[("length", arg(length_words(*months)))]),
-        v0::GiftItem::Wings { count, months } => {
-            t_args("{0} Wings, {length}", &[("0", arg(digits(*count as u64))), ("length", arg(length_words(*months)))])
-        }
+        v0::GiftItem::Plus { months } => t_args(
+            "Zrzur Feather, {length}",
+            &[("length", arg(length_words(*months)))],
+        ),
+        v0::GiftItem::Wings { count: 1, months } => t_args(
+            "1 Wing, {length}",
+            &[("length", arg(length_words(*months)))],
+        ),
+        v0::GiftItem::Wings { count, months } => t_args(
+            "{0} Wings, {length}",
+            &[
+                ("0", arg(digits(*count as u64))),
+                ("length", arg(length_words(*months))),
+            ],
+        ),
     }
 }
 
@@ -389,14 +463,18 @@ pub fn gift_name(item: &v0::GiftItem) -> String {
 /// and a month is 23 January (it showed 22), 31 January and a month the end
 /// of February.
 fn months_on(at: chrono::DateTime<chrono::Utc>, months: u32) -> chrono::DateTime<chrono::Utc> {
-    at.checked_add_months(chrono::Months::new(months)).unwrap_or(at)
+    at.checked_add_months(chrono::Months::new(months))
+        .unwrap_or(at)
 }
 
 /// A long date (dayjs `LL`) some calendar months from now.
 fn date_in(months: u32) -> String {
-    crate::ui::time::timestamp(months_on(chrono::Utc::now(), months).timestamp(), zrzur_markdown::TimestampStyle::LongDate)
-        .trim()
-        .to_owned()
+    crate::ui::time::timestamp(
+        months_on(chrono::Utc::now(), months).timestamp(),
+        zrzur_markdown::TimestampStyle::LongDate,
+    )
+    .trim()
+    .to_owned()
 }
 
 // ============================================================ errors
@@ -415,8 +493,12 @@ impl BillErr {
     }
     pub fn from_api(e: &zrzur_core::ApiError) -> Self {
         match e {
-            zrzur_core::ApiError::Server { error, .. } => Self(serde_json::to_value(error).unwrap_or_default()),
-            zrzur_core::ApiError::Status { body, .. } => Self(serde_json::from_str(body).unwrap_or_default()),
+            zrzur_core::ApiError::Server { error, .. } => {
+                Self(serde_json::to_value(error).unwrap_or_default())
+            }
+            zrzur_core::ApiError::Status { body, .. } => {
+                Self(serde_json::from_str(body).unwrap_or_default())
+            }
             _ => Self::default(),
         }
     }
@@ -425,13 +507,24 @@ impl BillErr {
 /// `useBillingError`: a billing error as a sentence.
 pub fn describe(e: &BillErr) -> String {
     let v = &e.0;
-    let s = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or_default().to_owned();
+    let s = |k: &str| {
+        v.get(k)
+            .and_then(|x| x.as_str())
+            .unwrap_or_default()
+            .to_owned()
+    };
     let text = |m: &str| t(m).into_owned();
     match s("type").as_str() {
-        "FeatureDisabled" if s("feature") == "billing_checkout" => text("Purchases aren't open yet. Nothing was charged."),
+        "FeatureDisabled" if s("feature") == "billing_checkout" => {
+            text("Purchases aren't open yet. Nothing was charged.")
+        }
         "FeatureDisabled" => text("Purchases aren't available right now."),
-        "ProxyError" => text("The payment provider couldn't be reached. Nothing was charged; try again in a moment."),
-        "BadCheckout" => text("The payment page address looked wrong, so it wasn't opened. Try again."),
+        "ProxyError" => text(
+            "The payment provider couldn't be reached. Nothing was charged; try again in a moment.",
+        ),
+        "BadCheckout" => {
+            text("The payment page address looked wrong, so it wasn't opened. Try again.")
+        }
         "NotFound" => text("That couldn't be found. It may have changed, try again."),
         "InvalidOperation" => text("That can't be done right now."),
         "IsBot" => text("Bots can't have Feather."),
@@ -439,15 +532,18 @@ pub fn describe(e: &BillErr) -> String {
         "Blocked" => text("You can't send a gift to this person."),
         "TooManySupercharges" => text("You have as many Wings as one member can hold."),
         "GiftCodeUsed" => text("This gift link was redeemed already, or refunded."),
-        "PromotionSlotsFull" => {
-            text("Every place is taken and the line is too long right now. Nothing was charged. Try again later.")
-        }
+        "PromotionSlotsFull" => text(
+            "Every place is taken and the line is too long right now. Nothing was charged. Try again later.",
+        ),
         "NotOnDiscover" => text("This server has to be approved for Discover first."),
         "AgeRequirementNotMet" => text(
             "Purchases are for people aged 16 or older. You can check the month and year of birth you gave in Settings, My account.",
         ),
         "LevelRequired" => match v.get("level").and_then(|x| x.as_u64()) {
-            Some(level) => t_args("This server needs Wings level {level} for this.", &[("level", arg(digits(level)))]),
+            Some(level) => t_args(
+                "This server needs Wings level {level} for this.",
+                &[("level", arg(digits(level)))],
+            ),
             None => text("This server needs a higher Wings level for this."),
         },
         "TeamsDisabled" => text("Teams are off at the moment, so Wings can't go to a team."),
@@ -457,7 +553,9 @@ pub fn describe(e: &BillErr) -> String {
             "note is too long" => text("The gift note is too long. Keep it under 200 characters."),
             _ => text("Something in the purchase wasn't accepted. Check it and try again."),
         },
-        "Refunded" => text("Payment went through but this couldn't be delivered any more, so it was refunded."),
+        "Refunded" => text(
+            "Payment went through but this couldn't be delivered any more, so it was refunded.",
+        ),
         "ConsentNeeded" => text("Tick the box to start right away, then try again."),
         "OrderCancelled" => text("This purchase was cancelled. Start it again."),
         "MissingPermission" => text("You need the Manage Server permission for this."),
@@ -482,7 +580,9 @@ pub(crate) fn bill_call<V, T, Fut>(
     let fut = state.read(cx).api.clone().map(call);
     cx.spawn_in(window, async move |this, cx| {
         let result = match fut {
-            Some(fut) => crate::runtime::run(fut).await.unwrap_or_else(|_| Err(BillErr::default())),
+            Some(fut) => crate::runtime::run(fut)
+                .await
+                .unwrap_or_else(|_| Err(BillErr::default())),
             None => Err(BillErr::default()),
         };
         let _ = this.update_in(cx, |view, window, cx| done(view, result, window, cx));
@@ -588,7 +688,10 @@ async fn purchase(
 pub(crate) fn settle_key(key: &mut String, result: &Result<bool, BillErr>) {
     let settled = match result {
         Ok(_) => true,
-        Err(e) => matches!(e.0.get("type").and_then(|v| v.as_str()), Some("OrderCancelled" | "Refunded")),
+        Err(e) => matches!(
+            e.0.get("type").and_then(|v| v.as_str()),
+            Some("OrderCancelled" | "Refunded")
+        ),
     };
     if settled {
         *key = new_order_key();
@@ -612,35 +715,47 @@ pub(crate) fn start_purchase<V: 'static>(
     // the callers check the box first and show `ConsentNeeded` themselves
     debug_assert!(consent);
     let st = state.clone();
-    bill_call(state, window, cx, move |api| purchase(api, product, key, provider, consent), move |v, r, window, cx| {
-        match r {
-            Ok(Purchase::Checkout(c)) => {
-                let url = c.checkout_url.clone().unwrap_or_default();
-                match open_provider_page(cx, &url) {
-                    Ok(()) => {
-                        // the buying window closes itself first: `close_dialog`
-                        // closes the one on top, which must not be the status
-                        done(v, Ok(true), window, cx);
-                        let id = c.order.id.clone();
-                        open_checkout_status(window, cx, &st, &id, Some(c));
+    bill_call(
+        state,
+        window,
+        cx,
+        move |api| purchase(api, product, key, provider, consent),
+        move |v, r, window, cx| {
+            match r {
+                Ok(Purchase::Checkout(c)) => {
+                    let url = c.checkout_url.clone().unwrap_or_default();
+                    match open_provider_page(cx, &url) {
+                        Ok(()) => {
+                            // the buying window closes itself first: `close_dialog`
+                            // closes the one on top, which must not be the status
+                            done(v, Ok(true), window, cx);
+                            let id = c.order.id.clone();
+                            open_checkout_status(window, cx, &st, &id, Some(c));
+                        }
+                        Err(e) => done(v, Err(e), window, cx),
                     }
-                    Err(e) => done(v, Err(e), window, cx),
                 }
+                Ok(Purchase::Done) => {
+                    refresh(&st, cx);
+                    done(v, Ok(false), window, cx)
+                }
+                Err(e) => done(v, Err(e), window, cx),
             }
-            Ok(Purchase::Done) => {
-                refresh(&st, cx);
-                done(v, Ok(false), window, cx)
-            }
-            Err(e) => done(v, Err(e), window, cx),
-        }
-    });
+        },
+    );
 }
 
 // ============================================================ parts
 
 /// `VatNote`: "incl. VAT" under a price (11/14, 500, muted, 2 above).
 pub fn vat_note(p: &Palette) -> gpui::Div {
-    div().mt(px(2.)).text_size(px(11.)).font_weight(FontWeight::MEDIUM).line_height(px(14.)).text_color(p.fg_muted).child(t("incl. VAT").into_owned())
+    div()
+        .mt(px(2.))
+        .text_size(px(11.))
+        .font_weight(FontWeight::MEDIUM)
+        .line_height(px(14.))
+        .text_color(p.fg_muted)
+        .child(t("incl. VAT").into_owned())
 }
 
 /// `Summary`: the box of lines (gap 8, 14 padding, the app's box).
@@ -657,35 +772,59 @@ pub fn summary() -> gpui::Div {
 }
 
 /// `Line`: a name and a value at the far end; `muted` 400 secondary.
-pub fn line(p: &Palette, muted: bool, name: impl IntoElement, value: impl IntoElement) -> gpui::Div {
+pub fn line(
+    p: &Palette,
+    muted: bool,
+    name: impl IntoElement,
+    value: impl IntoElement,
+) -> gpui::Div {
     hrow()
         .w_full()
         .justify_between()
         .gap(px(12.))
         .text_color(if muted { p.fg_secondary } else { p.fg_primary })
-        .font_weight(if muted { FontWeight::NORMAL } else { FontWeight::SEMIBOLD })
+        .font_weight(if muted {
+            FontWeight::NORMAL
+        } else {
+            FontWeight::SEMIBOLD
+        })
         .child(div().min_w_0().child(name))
         .child(value)
 }
 
 /// `PriceCell`: a price with "incl. VAT" under it.
 pub fn price_cell(p: &Palette, price: String) -> gpui::Div {
-    v_flex().items_end().child(div().child(price)).child(vat_note(p))
+    v_flex()
+        .items_end()
+        .child(div().child(price))
+        .child(vat_note(p))
 }
 
 /// `Notes`: lines with a premium check (13/19 secondary, gap 6, 12 above).
 pub fn notes(p: &Palette, lines: Vec<String>) -> gpui::Div {
-    v_flex().w_full().mt(px(12.)).gap(px(6.)).text_size(px(13.)).line_height(px(19.)).text_color(p.fg_secondary).children(
-        lines.into_iter().map(|n| {
+    v_flex()
+        .w_full()
+        .mt(px(12.))
+        .gap(px(6.))
+        .text_size(px(13.))
+        .line_height(px(19.))
+        .text_color(p.fg_secondary)
+        .children(lines.into_iter().map(|n| {
             hrow()
                 .w_full()
                 .items_start()
                 .gap(px(8.))
                 // a small dot: a check stood beside "Purchases aren't open yet" too
-                .child(div().mt(px(7.)).flex_none().size(px(5.)).rounded_full().bg(p.fg_muted))
+                .child(
+                    div()
+                        .mt(px(7.))
+                        .flex_none()
+                        .size(px(5.))
+                        .rounded_full()
+                        .bg(p.fg_muted),
+                )
                 .child(div().flex_1().min_w_0().child(crate::ui::dir_text::says(n)))
-        }),
-    )
+        }))
 }
 
 /// `Radio2.Option`: the 16px dot (accent when chosen) and the content.
@@ -702,11 +841,17 @@ pub(crate) fn radio_option(
         .size(px(16.))
         .rounded_full()
         .border_1()
-        .border_color(if checked { p.accent } else { p.fg_muted.opacity(0.7) })
+        .border_color(if checked {
+            p.accent
+        } else {
+            p.fg_muted.opacity(0.7)
+        })
         .flex()
         .items_center()
         .justify_center()
-        .when(checked, |d| d.child(div().size(px(7.)).rounded_full().bg(p.accent)));
+        .when(checked, |d| {
+            d.child(div().size(px(7.)).rounded_full().bg(p.accent))
+        });
     hrow()
         .id(id)
         .gap(px(10.))
@@ -742,8 +887,16 @@ fn choice_cards<V: 'static>(
             .when(!rtl, |d| d.right(px(10.)))
             .size(px(16.))
             .rounded_full()
-            .when(checked, |d| d.bg(p.accent).flex().items_center().justify_center().child(div().size(px(6.)).rounded_full().bg(gpui::white())))
-            .when(!checked, |d| d.border_1().border_color(p.fg_primary.opacity(0.28)));
+            .when(checked, |d| {
+                d.bg(p.accent)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(div().size(px(6.)).rounded_full().bg(gpui::white()))
+            })
+            .when(!checked, |d| {
+                d.border_1().border_color(p.fg_primary.opacity(0.28))
+            });
         row = row.child(
             v_flex()
                 .id(SharedString::from(format!("{id}-{i}")))
@@ -756,8 +909,16 @@ fn choice_cards<V: 'static>(
                 .py(px(12.))
                 .rounded(px(frame::BOX_RADIUS))
                 .border_1()
-                .border_color(if checked { p.accent } else { frame::box_border() })
-                .bg(if checked { crate::ui::frame::mix(p.accent, frame::box_bg(), 0.07) } else { frame::box_bg() })
+                .border_color(if checked {
+                    p.accent
+                } else {
+                    frame::box_border()
+                })
+                .bg(if checked {
+                    crate::ui::frame::mix(p.accent, frame::box_bg(), 0.07)
+                } else {
+                    frame::box_bg()
+                })
                 .when(!checked, |d| d.hover(move |d| d.bg(hover)))
                 .cursor_pointer()
                 .text_color(p.fg_primary)
@@ -777,7 +938,13 @@ fn choice_cards<V: 'static>(
                         .child(label),
                 )
                 .when_some(detail, |d, s| {
-                    d.child(div().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_muted).child(crate::ui::dir_text::says(s)))
+                    d.child(
+                        div()
+                            .text_size(px(13.))
+                            .line_height(px(18.))
+                            .text_color(p.fg_muted)
+                            .child(crate::ui::dir_text::says(s)),
+                    )
                 }),
         );
     }
@@ -827,8 +994,20 @@ pub(crate) fn pay_picker<V: 'static>(
                     .flex_1()
                     .min_w_0()
                     .gap(px(2.))
-                    .child(div().text_size(px(14.)).font_weight(FontWeight::BOLD).text_color(p.fg_primary).child(name))
-                    .child(div().text_size(px(13.)).line_height(px(18.2)).text_color(p.fg_muted).child(small)),
+                    .child(
+                        div()
+                            .text_size(px(14.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(p.fg_primary)
+                            .child(name),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .line_height(px(18.2))
+                            .text_color(p.fg_muted)
+                            .child(small),
+                    ),
             )
             .when(!disabled, |d| {
                 d.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
@@ -837,16 +1016,32 @@ pub(crate) fn pay_picker<V: 'static>(
                 }))
             })
         };
-        let card = option("stripe", t("Card").into_owned(), t("Credit or debit card, on Stripe's secure page.").into_owned(), cx);
+        let card = option(
+            "stripe",
+            t("Card").into_owned(),
+            t("Credit or debit card, on Stripe's secure page.").into_owned(),
+            cx,
+        );
         // the brand name stays as it is in every language
-        let paypal =
-            option("paypal", "PayPal".into(), t("Your PayPal balance, bank or card, on PayPal's page.").into_owned(), cx);
+        let paypal = option(
+            "paypal",
+            "PayPal".into(),
+            t("Your PayPal balance, bank or card, on PayPal's page.").into_owned(),
+            cx,
+        );
         out = out.child(
             v_flex()
                 .w_full()
                 .mt(px(16.))
                 .gap(px(8.))
-                .child(div().mb(px(8.)).text_size(px(12.)).font_weight(FontWeight::BOLD).text_color(p.fg_muted).child(t("Pay with").into_owned()))
+                .child(
+                    div()
+                        .mb(px(8.))
+                        .text_size(px(12.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(p.fg_muted)
+                        .child(t("Pay with").into_owned()),
+                )
                 .child(v_flex().gap(px(8.)).child(card).child(paypal)),
         );
     }
@@ -860,9 +1055,13 @@ pub(crate) fn pay_picker<V: 'static>(
             });
         };
         let words = if starts_later {
-            t("Start as soon as a place frees up, even within 14 days. I know that I can still withdraw within 14 days, and that I then pay only for the time already used.")
+            t(
+                "Start as soon as a place frees up, even within 14 days. I know that I can still withdraw within 14 days, and that I then pay only for the time already used.",
+            )
         } else {
-            t("Start right away. I know that I can still withdraw within 14 days, and that I then pay only for the time already used.")
+            t(
+                "Start right away. I know that I can still withdraw within 14 days, and that I then pay only for the time already used.",
+            )
         };
         let flip2 = std::rc::Rc::new(flip);
         let f = flip2.clone();
@@ -874,13 +1073,29 @@ pub(crate) fn pay_picker<V: 'static>(
                 .gap(px(10.))
                 .items_center()
                 .when(disabled, |d| d.opacity(0.5))
-                .when(!disabled, |d| d.cursor_pointer().on_click(move |_, window, cx| f(!checked, window, cx)))
-                .child(parts::toggle(p, "consent-switch", checked, move |v, window, cx| {
-                    if !disabled {
-                        flip2(v, window, cx)
-                    }
-                }))
-                .child(div().flex_1().min_w_0().text_size(px(13.)).line_height(px(18.85)).text_color(p.fg_secondary).child(crate::ui::dir_text::says(words))),
+                .when(!disabled, |d| {
+                    d.cursor_pointer()
+                        .on_click(move |_, window, cx| f(!checked, window, cx))
+                })
+                .child(parts::toggle(
+                    p,
+                    "consent-switch",
+                    checked,
+                    move |v, window, cx| {
+                        if !disabled {
+                            flip2(v, window, cx)
+                        }
+                    },
+                ))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_size(px(13.))
+                        .line_height(px(18.85))
+                        .text_color(p.fg_secondary)
+                        .child(crate::ui::dir_text::says(words)),
+                ),
         );
     }
     out
@@ -894,7 +1109,15 @@ pub(crate) fn small_label(p: &Palette, s: impl Into<SharedString>) -> gpui::Div 
 /// The gift note field (`Note` textarea: 8 10 padding, radius 8, field
 /// colours, accent border when focused).
 fn note_field(_p: &Palette, window: &Window, cx: &App, input: &Entity<TextareaState>) -> gpui::Div {
-    div().w_full().child(crate::ui::kit::text_field::textarea_field(("ta", (input).entity_id()), input, crate::ui::kit::text_field::FieldLook::default().text_size(14.), window, cx))
+    div()
+        .w_full()
+        .child(crate::ui::kit::text_field::textarea_field(
+            ("ta", (input).entity_id()),
+            input,
+            crate::ui::kit::text_field::FieldLook::default().text_size(14.),
+            window,
+            cx,
+        ))
 }
 
 /// The friends to pick from (`users.filter(Friend, !bot)`, searched by
@@ -906,9 +1129,18 @@ fn friends(state: &AppState, query: &str, keep: Option<&str>) -> Vec<(String, St
         .friends()
         .into_iter()
         .filter(|u| u.bot.is_none())
-        .map(|u| (u.id.clone(), crate::ui::people::name_in(&state.store, &u.id, None), u.username.clone()))
+        .map(|u| {
+            (
+                u.id.clone(),
+                crate::ui::people::name_in(&state.store, &u.id, None),
+                u.username.clone(),
+            )
+        })
         .filter(|(id, name, user)| {
-            keep == Some(id.as_str()) || q.is_empty() || name.to_lowercase().contains(&q) || user.to_lowercase().contains(&q)
+            keep == Some(id.as_str())
+                || q.is_empty()
+                || name.to_lowercase().contains(&q)
+                || user.to_lowercase().contains(&q)
         })
         .collect();
     out.sort_by_key(|(_, name, _)| name.to_lowercase());
@@ -916,17 +1148,32 @@ fn friends(state: &AppState, query: &str, keep: Option<&str>) -> Vec<(String, St
 }
 
 /// `Picker` + `SearchRow`: one box, the search on top.
-fn search_box(_p: &Palette, input: &Entity<InputState>, list: impl IntoElement, window: &Window, cx: &App) -> gpui::Div {
+fn search_box(
+    _p: &Palette,
+    input: &Entity<InputState>,
+    list: impl IntoElement,
+    window: &Window,
+    cx: &App,
+) -> gpui::Div {
     // (lane inputs) the search is the app's one field, over the list's box
-    let search = crate::ui::kit::text_field::input_field(("picker-search", input.entity_id()), input, crate::ui::kit::text_field::FieldLook::default().icon("magnifying-glass"), false, window, cx);
-    v_flex().w_full().gap(px(8.)).child(search).child(v_flex()
-        .w_full()
-        .overflow_hidden()
-        .rounded(px(frame::BOX_RADIUS))
-        .bg(frame::box_bg())
-        .border_1()
-        .border_color(frame::box_border())
-        .child(list))
+    let search = crate::ui::kit::text_field::input_field(
+        ("picker-search", input.entity_id()),
+        input,
+        crate::ui::kit::text_field::FieldLook::default().icon("magnifying-glass"),
+        false,
+        window,
+        cx,
+    );
+    v_flex().w_full().gap(px(8.)).child(search).child(
+        v_flex()
+            .w_full()
+            .overflow_hidden()
+            .rounded(px(frame::BOX_RADIUS))
+            .bg(frame::box_bg())
+            .border_1()
+            .border_color(frame::box_border())
+            .child(list),
+    )
 }
 
 /// The friend's name and user name (`FriendName`).
@@ -935,27 +1182,55 @@ fn friend_name(p: &Palette, name: String, user: String) -> gpui::Div {
         .flex_1()
         .min_w_0()
         .text_size(px(14.))
-        .child(div().font_weight(FontWeight::SEMIBOLD).truncate().child(name))
-        .child(div().text_size(px(12.)).text_color(p.fg_muted).truncate().child(user))
+        .child(
+            div()
+                .font_weight(FontWeight::SEMIBOLD)
+                .truncate()
+                .child(name),
+        )
+        .child(
+            div()
+                .text_size(px(12.))
+                .text_color(p.fg_muted)
+                .truncate()
+                .child(user),
+        )
 }
 
 fn empty(p: &Palette, s: String) -> gpui::Div {
-    div().p(px(12.)).text_size(px(13.)).text_color(p.fg_muted).child(crate::ui::dir_text::says(s))
+    div()
+        .p(px(12.))
+        .text_size(px(13.))
+        .text_color(p.fg_muted)
+        .child(crate::ui::dir_text::says(s))
 }
 
 fn search_input(window: &mut Window, cx: &mut App, placeholder: String) -> Entity<InputState> {
     cx.new(|cx| InputState::new(window, cx).placeholder(placeholder))
 }
 
-fn months_options(plans: Option<&v0::BillingPlans>, price: impl Fn(u32) -> Option<String>) -> Vec<(String, String, Option<String>)> {
-    let months = plans.map(|p| p.gift_months.clone()).filter(|m| !m.is_empty()).unwrap_or_else(|| vec![1, 3, 12]);
-    months.into_iter().map(|m| (m.to_string(), length_words(m), price(m))).collect()
+fn months_options(
+    plans: Option<&v0::BillingPlans>,
+    price: impl Fn(u32) -> Option<String>,
+) -> Vec<(String, String, Option<String>)> {
+    let months = plans
+        .map(|p| p.gift_months.clone())
+        .filter(|m| !m.is_empty())
+        .unwrap_or_else(|| vec![1, 3, 12]);
+    months
+        .into_iter()
+        .map(|m| (m.to_string(), length_words(m), price(m)))
+        .collect()
 }
 
 // ======================================================= PlusCheckout
 
 /// Opens "Get Zrzur Feather" (`plus_checkout`).
-pub fn open_plus_checkout(window: &mut Window, cx: &mut App, state: &Entity<AppState>) -> Entity<PlusCheckout> {
+pub fn open_plus_checkout(
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+) -> Entity<PlusCheckout> {
     ensure(state, cx);
     let view = cx.new(|_| PlusCheckout {
         state: state.clone(),
@@ -994,7 +1269,11 @@ impl PlusCheckout {
     }
 
     fn year(&self, cx: &App) -> Option<(u32, u32)> {
-        if self.plan == "year" { plus_year(plans(cx).as_ref()) } else { None }
+        if self.plan == "year" {
+            plus_year(plans(cx).as_ref())
+        } else {
+            None
+        }
     }
 
     fn confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1009,24 +1288,37 @@ impl PlusCheckout {
         self.pending = true;
         self.error = None;
         cx.notify();
-        let product = if self.year(cx).is_some() { v0::OrderProduct::PlusYear } else { v0::OrderProduct::Plus };
+        let product = if self.year(cx).is_some() {
+            v0::OrderProduct::PlusYear
+        } else {
+            v0::OrderProduct::Plus
+        };
         // one key per plan: switching plans never finds the other order
         let key = format!("{}-{}", self.key, self.plan);
         let method = self.pay.method(cx);
         let state = self.state.clone();
-        start_purchase(&state, window, cx, product, key, method, true, |this: &mut Self, r, window, cx| {
-            this.pending = false;
-            settle_key(&mut this.key, &r);
-            match r {
-                Ok(_) => window.close_dialog(cx),
-                // one Plus at a time: it said only "That can't be done right now"
-                Err(e) if e.is("InvalidOperation") => {
-                    this.error = Some(t("You already have Feather, or another payment for it is still open. Look in Settings, Subscriptions.").into_owned());
+        start_purchase(
+            &state,
+            window,
+            cx,
+            product,
+            key,
+            method,
+            true,
+            |this: &mut Self, r, window, cx| {
+                this.pending = false;
+                settle_key(&mut this.key, &r);
+                match r {
+                    Ok(_) => window.close_dialog(cx),
+                    // one Plus at a time: it said only "That can't be done right now"
+                    Err(e) if e.is("InvalidOperation") => {
+                        this.error = Some(t("You already have Feather, or another payment for it is still open. Look in Settings, Subscriptions.").into_owned());
+                    }
+                    Err(e) => this.error = Some(describe(&e)),
                 }
-                Err(e) => this.error = Some(describe(&e)),
-            }
-            cx.notify();
-        });
+                cx.notify();
+            },
+        );
     }
 }
 
@@ -1035,7 +1327,10 @@ impl Render for PlusCheckout {
         crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Details, window);
         let p = colors(cx);
         let plans = plans(cx);
-        let currency = plans.as_ref().map(|p| p.currency.clone()).unwrap_or_default();
+        let currency = plans
+            .as_ref()
+            .map(|p| p.currency.clone())
+            .unwrap_or_default();
         let price = format_price(plans.as_ref().map_or(0, |p| p.plus_price), &currency);
         let yearly = plus_year(plans.as_ref());
         let year_price = format_price(yearly.map_or(0, |y| y.0), &currency);
@@ -1054,8 +1349,21 @@ impl Render for PlusCheckout {
                 false,
                 v_flex()
                     .gap(px(2.))
-                    .child(div().text_size(px(14.)).font_weight(FontWeight::BOLD).child(crate::ui::dir_text::says_line(tf("{0}/month", &[arg(price.clone())]))))
-                    .child(div().text_size(px(12.)).text_color(p.fg_muted).child(crate::ui::dir_text::says(t("Monthly, cancel any time")))),
+                    .child(
+                        div()
+                            .text_size(px(14.))
+                            .font_weight(FontWeight::BOLD)
+                            .child(crate::ui::dir_text::says_line(tf(
+                                "{0}/month",
+                                &[arg(price.clone())],
+                            ))),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(p.fg_muted)
+                            .child(crate::ui::dir_text::says(t("Monthly, cancel any time"))),
+                    ),
             )
             .when(!pending, |d| {
                 d.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -1077,7 +1385,10 @@ impl Render for PlusCheckout {
                             .gap(px(8.))
                             .text_size(px(14.))
                             .font_weight(FontWeight::BOLD)
-                            .child(crate::ui::dir_text::says_line(tf("{0} a year", &[arg(year_price.clone())])))
+                            .child(crate::ui::dir_text::says_line(tf(
+                                "{0} a year",
+                                &[arg(year_price.clone())],
+                            )))
                             .child(
                                 div()
                                     .px(px(7.))
@@ -1090,7 +1401,9 @@ impl Render for PlusCheckout {
                                     .child(format!("\u{2212}{}%", digits(saving as u64))),
                             ),
                     )
-                    .child(div().text_size(px(12.)).text_color(p.fg_muted).child(crate::ui::dir_text::says(t("Paid once for a year, nothing renews")))),
+                    .child(div().text_size(px(12.)).text_color(p.fg_muted).child(
+                        crate::ui::dir_text::says(t("Paid once for a year, nothing renews")),
+                    )),
             )
             .when(!pending, |d| {
                 d.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -1098,24 +1411,66 @@ impl Render for PlusCheckout {
                     cx.notify();
                 }))
             });
-            body = body.child(v_flex().mb(px(14.)).gap(px(8.)).child(month_opt).child(year_opt));
+            body = body.child(
+                v_flex()
+                    .mb(px(14.))
+                    .gap(px(8.))
+                    .child(month_opt)
+                    .child(year_opt),
+            );
         }
 
         let mut sum = summary();
         if year.is_some() {
             sum = sum
-                .child(line(&p, false, t("Zrzur Plus, one year").into_owned(), price_cell(&p, year_price)))
-                .child(line(&p, true, t("Ends on").into_owned(), div().child(date_in(12))));
+                .child(line(
+                    &p,
+                    false,
+                    t("Zrzur Plus, one year").into_owned(),
+                    price_cell(&p, year_price),
+                ))
+                .child(line(
+                    &p,
+                    true,
+                    t("Ends on").into_owned(),
+                    div().child(date_in(12)),
+                ));
         } else {
             sum = sum
-                .child(line(&p, false, t("Zrzur Feather, monthly").into_owned(), price_cell(&p, tf("{0}/month", &[arg(price)]))))
-                .child(line(&p, true, t("Next renewal").into_owned(), div().child(date_in(1))));
+                .child(line(
+                    &p,
+                    false,
+                    t("Zrzur Feather, monthly").into_owned(),
+                    price_cell(&p, tf("{0}/month", &[arg(price)])),
+                ))
+                .child(line(
+                    &p,
+                    true,
+                    t("Next renewal").into_owned(),
+                    div().child(date_in(1)),
+                ));
         }
-        if let Some(n) = plans.as_ref().map(|p| p.plus_free_supercharges).filter(|n| *n > 0) {
-            sum = sum.child(line(&p, true, t("Included Wings").into_owned(), div().child(digits(n as u64))));
+        if let Some(n) = plans
+            .as_ref()
+            .map(|p| p.plus_free_supercharges)
+            .filter(|n| *n > 0)
+        {
+            sum = sum.child(line(
+                &p,
+                true,
+                t("Included Wings").into_owned(),
+                div().child(digits(n as u64)),
+            ));
         }
         body = body.child(sum);
-        body = body.child(pay_picker(&p, &self.pay, pending, false, cx, |v: &mut Self| &mut v.pay));
+        body = body.child(pay_picker(
+            &p,
+            &self.pay,
+            pending,
+            false,
+            cx,
+            |v: &mut Self| &mut v.pay,
+        ));
 
         let mut lines: Vec<String> = if year.is_some() {
             vec![t("Paid once. Nothing renews and nothing is charged again.").into_owned()]
@@ -1126,13 +1481,17 @@ impl Render for PlusCheckout {
             ]
         };
         if !open {
-            lines.push(t("Purchases aren't open yet. Nothing can be bought or charged right now.").into_owned());
+            lines.push(
+                t("Purchases aren't open yet. Nothing can be bought or charged right now.")
+                    .into_owned(),
+            );
         } else if real {
             lines.push(t("You pay on our payment partner's secure page. Zrzur never sees your card details.").into_owned());
         }
         if plans.as_ref().is_some_and(|p| p.test_mode) {
             lines.push(if real {
-                t("Test mode: use a test card from the payment provider. No real money is charged.").into_owned()
+                t("Test mode: use a test card from the payment provider. No real money is charged.")
+                    .into_owned()
             } else {
                 t("Test mode: nothing is charged and no card details are needed.").into_owned()
             });
@@ -1153,9 +1512,14 @@ impl Render for PlusCheckout {
             .disabled(pending)
             .child(body)
             .action(Action::cancel())
-            .action(Action::new(main.into_owned()).loading(pending).disabled(!open || !self.pay.consent).on_click(move |window, cx| {
-                let _ = me.update(cx, |v, cx| v.confirm(window, cx));
-            }))
+            .action(
+                Action::new(main.into_owned())
+                    .loading(pending)
+                    .disabled(!open || !self.pay.consent)
+                    .on_click(move |window, cx| {
+                        let _ = me.update(cx, |v, cx| v.confirm(window, cx));
+                    }),
+            )
     }
 }
 
@@ -1214,7 +1578,9 @@ impl CheckoutStatus {
     /// `followOrder`: ask the API every few seconds until the order settles
     /// (15 minutes at most).
     fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(api) = self.state.read(cx).api.clone() else { return };
+        let Some(api) = self.state.read(cx).api.clone() else {
+            return;
+        };
         let id = self.order_id.clone();
         let state = self.state.clone();
         self._follow = Some(cx.spawn_in(window, async move |this, cx| {
@@ -1223,9 +1589,14 @@ impl CheckoutStatus {
             let mut last: Option<Checkout> = None;
             while started.elapsed() < Duration::from_secs(15 * 60) {
                 let (api2, order) = (api.clone(), id.clone());
-                match crate::runtime::run(async move { api2.billing_order::<Checkout>(&order, true).await }).await {
+                match crate::runtime::run(async move {
+                    api2.billing_order::<Checkout>(&order, true).await
+                })
+                .await
+                {
                     Ok(Ok(c)) => {
-                        let (status, fulfilled) = (c.order.status, c.order.fulfilled != Some(false));
+                        let (status, fulfilled) =
+                            (c.order.status, c.order.fulfilled != Some(false));
                         last = Some(c.clone());
                         if this
                             .update(cx, |v, cx| {
@@ -1255,7 +1626,9 @@ impl CheckoutStatus {
                     // network trouble: keep asking, a bit slower
                     _ => delay = (delay * 2).min(15_000),
                 }
-                cx.background_executor().timer(Duration::from_millis(delay)).await;
+                cx.background_executor()
+                    .timer(Duration::from_millis(delay))
+                    .await;
                 delay = (delay + 1000).min(6000);
             }
             let _ = this.update(cx, |v, cx| {
@@ -1274,7 +1647,9 @@ impl CheckoutStatus {
     }
 
     fn done(&self) -> bool {
-        self.checkout.as_ref().is_some_and(|c| c.order.status == v0::OrderStatus::Paid && c.order.fulfilled != Some(false))
+        self.checkout.as_ref().is_some_and(|c| {
+            c.order.status == v0::OrderStatus::Paid && c.order.fulfilled != Some(false)
+        })
     }
 
     fn payment_url(&self) -> Option<String> {
@@ -1301,12 +1676,19 @@ impl CheckoutStatus {
             window,
             cx,
             move |api| async move {
-                api.billing_cancel_order_as::<OrderView>(&id).await.map_err(api_err)
+                api.billing_cancel_order_as::<OrderView>(&id)
+                    .await
+                    .map_err(api_err)
             },
             |this: &mut Self, r, _, cx| {
                 this.cancelling = false;
                 match r {
-                    Ok(order) => this.checkout = Some(Checkout { order, checkout_url: None }),
+                    Ok(order) => {
+                        this.checkout = Some(Checkout {
+                            order,
+                            checkout_url: None,
+                        })
+                    }
                     Err(e) => this.error = Some(describe(&e)),
                 }
                 cx.notify();
@@ -1336,18 +1718,36 @@ impl Render for CheckoutStatus {
             }
         };
         let row = |icon: AnyElement, words: String| {
-            hrow().w_full().items_start().gap(px(10.)).child(div().flex_none().mt(px(1.)).child(icon)).child(div().flex_1().min_w_0().child(crate::ui::dir_text::says(words)))
+            hrow()
+                .w_full()
+                .items_start()
+                .gap(px(10.))
+                .child(div().flex_none().mt(px(1.)).child(icon))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(crate::ui::dir_text::says(words)),
+                )
         };
         let spin = || frame::spinner(premium(), "pay-spin").into_any_element();
         let ic = |name: &str, c: Hsla| icon(name, 20., c).into_any_element();
         // a gift link has to be found and sent: say where it is
-        let gift_link = self.checkout.as_ref().is_some_and(|c| c.order.product.get("type").and_then(|t| t.as_str()) == Some("GiftCode"));
+        let gift_link = self.checkout.as_ref().is_some_and(|c| {
+            c.order.product.get("type").and_then(|t| t.as_str()) == Some("GiftCode")
+        });
         let state_line = if self.missing {
             row(ic("info", p.fg_secondary), t("This payment belongs to another account. Sign in with the account you paid from to see it.").into_owned())
         } else if done && gift_link {
-            row(status_dot(premium()), t("The gift was paid. Its link is under Subscriptions.").into_owned())
+            row(
+                status_dot(premium()),
+                t("The gift was paid. Its link is under Subscriptions.").into_owned(),
+            )
         } else if done {
-            row(status_dot(premium()), t("Thank you! Everything you bought is ready to use.").into_owned())
+            row(
+                status_dot(premium()),
+                t("Thank you! Everything you bought is ready to use.").into_owned(),
+            )
         } else {
             match status {
                 Some(S::Paid) => row(spin(), t("Your payment was received. Setting things up…").into_owned()),
@@ -1390,21 +1790,29 @@ impl Render for CheckoutStatus {
             })
             .when(order.as_ref().is_some_and(|o| o.test), |d| d.child(div().text_size(px(12.)).child(crate::ui::dir_text::says(t("Test mode: no real money is charged.")))));
         let me = cx.entity().downgrade();
-        let mut f = Frame::new("checkout-status").title(title.into_owned()).error(self.error.clone()).child(body);
+        let mut f = Frame::new("checkout-status")
+            .title(title.into_owned())
+            .error(self.error.clone())
+            .child(body);
         if self.payment_url().is_some() {
             let me2 = me.clone();
             f = f
-                .action(Action::new(t("Cancel purchase").into_owned()).variant(ActionVariant::Text).loading(self.cancelling).on_click(
-                    move |window, cx| {
-                        let _ = me.update(cx, |v, cx| v.cancel(window, cx));
-                    },
-                ))
-                .action(Action::new(t("Open payment page").into_owned()).on_click(move |_, cx| {
-                    let _ = me2.update(cx, |v, cx| {
-                        v.open_page(cx);
-                        cx.notify();
-                    });
-                }));
+                .action(
+                    Action::new(t("Cancel purchase").into_owned())
+                        .variant(ActionVariant::Text)
+                        .loading(self.cancelling)
+                        .on_click(move |window, cx| {
+                            let _ = me.update(cx, |v, cx| v.cancel(window, cx));
+                        }),
+                )
+                .action(
+                    Action::new(t("Open payment page").into_owned()).on_click(move |_, cx| {
+                        let _ = me2.update(cx, |v, cx| {
+                            v.open_page(cx);
+                            cx.notify();
+                        });
+                    }),
+                );
         }
         // (lane giftupd) no "Close" beside the title's X (Maher 2026-12-15:
         // one close per dialog); a paid order already refreshed billing
@@ -1416,10 +1824,20 @@ impl Render for CheckoutStatus {
 
 /// Opens "Gift Feather to a friend" (`gift_plus`), with a friend chosen
 /// when given.
-pub fn open_gift_plus(window: &mut Window, cx: &mut App, state: &Entity<AppState>, user: Option<String>) -> Entity<GiftPlus> {
+pub fn open_gift_plus(
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+    user: Option<String>,
+) -> Entity<GiftPlus> {
     ensure(state, cx);
     let filter = search_input(window, cx, t("Search friends").into_owned());
-    let note = cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).auto_grow(1, 4).placeholder(t("Happy birthday!").into_owned()));
+    let note = cx.new(|cx| {
+        TextareaState::new(window, cx)
+            .spell_checker(crate::ui::spellcheck::checker())
+            .auto_grow(1, 4)
+            .placeholder(t("Happy birthday!").into_owned())
+    });
     let view = cx.new(|cx| {
         let subs = vec![
             cx.subscribe(&filter, |_: &mut GiftPlus, _, ev: &InputEvent, cx| {
@@ -1503,7 +1921,9 @@ impl GiftPlus {
     }
 
     fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(user) = self.recipient.clone() else { return };
+        let Some(user) = self.recipient.clone() else {
+            return;
+        };
         if self.pending || !checkout_available(cx) {
             return;
         }
@@ -1522,25 +1942,40 @@ impl GiftPlus {
             note: (!note.is_empty()).then_some(note),
         };
         let (key, method, state) = (self.key.clone(), self.pay.method(cx), self.state.clone());
-        start_purchase(&state, window, cx, product, key, method, true, |this: &mut Self, r, window, cx| {
-            this.pending = false;
-            settle_key(&mut this.key, &r);
-            match r {
-                Ok(true) => window.close_dialog(cx),
-                Ok(false) => this.sent = true,
-                Err(e) => this.error = Some(describe(&e)),
-            }
-            cx.notify();
-        });
+        start_purchase(
+            &state,
+            window,
+            cx,
+            product,
+            key,
+            method,
+            true,
+            |this: &mut Self, r, window, cx| {
+                this.pending = false;
+                settle_key(&mut this.key, &r);
+                match r {
+                    Ok(true) => window.close_dialog(cx),
+                    Ok(false) => this.sent = true,
+                    Err(e) => this.error = Some(describe(&e)),
+                }
+                cx.notify();
+            },
+        );
     }
 }
 
 impl Render for GiftPlus {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Conversations, window);
+        crate::ui::stream_privacy::private(
+            crate::ui::stream_privacy::Private::Conversations,
+            window,
+        );
         let p = colors(cx);
         let plans = plans(cx);
-        let currency = plans.as_ref().map(|p| p.currency.clone()).unwrap_or_default();
+        let currency = plans
+            .as_ref()
+            .map(|p| p.currency.clone())
+            .unwrap_or_default();
         let (monthly, _) = gift_monthly(plans.as_ref());
         let total = format_price(monthly * self.months.parse::<u32>().unwrap_or(1), &currency);
         let open = checkout_available(cx);
@@ -1554,39 +1989,66 @@ impl Render for GiftPlus {
             .disabled(self.pending);
 
         if self.sent {
-            let name = self.recipient.as_deref().map(|id| crate::ui::people::name_in(&self.state.read(cx).store, id, None)).unwrap_or_default();
-            return frame_
-                .child(
-                    v_flex()
-                        .w_full()
-                        .items_center()
-                        .gap(px(8.))
-                        .py(px(16.))
-                        .px(px(8.))
-                        .text_color(p.fg_secondary)
-                        .child(icon("gift", 28., premium()))
-                        .child(div().text_size(px(16.)).font_weight(FontWeight::BOLD).text_color(p.fg_primary).child(t("Gift sent").into_owned()))
-                        .child(div().text_center().child(crate::ui::dir_text::says(tf(
-                            "{0} now has Zrzur Feather. They'll see your note in their subscriptions.",
-                            &[arg(name)],
-                        )))),
-                );
+            let name = self
+                .recipient
+                .as_deref()
+                .map(|id| crate::ui::people::name_in(&self.state.read(cx).store, id, None))
+                .unwrap_or_default();
+            return frame_.child(
+                v_flex()
+                    .w_full()
+                    .items_center()
+                    .gap(px(8.))
+                    .py(px(16.))
+                    .px(px(8.))
+                    .text_color(p.fg_secondary)
+                    .child(icon("gift", 28., premium()))
+                    .child(
+                        div()
+                            .text_size(px(16.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(p.fg_primary)
+                            .child(t("Gift sent").into_owned()),
+                    )
+                    .child(div().text_center().child(crate::ui::dir_text::says(tf(
+                        "{0} now has Zrzur Feather. They'll see your note in their subscriptions.",
+                        &[arg(name)],
+                    )))),
+            );
             // (lane giftupd) the title's X closes it: no "Done" beside it
         }
 
         let query = self.filter.read(cx).value().to_string();
         let list = friends(self.state.read(cx), &query, self.recipient.as_deref());
         let accent = p.accent;
-        let mut rows = v_flex().id("gift-friends").w_full().gap(px(4.)).max_h(px(132.)).overflow_y_scroll().p(px(6.));
+        let mut rows = v_flex()
+            .id("gift-friends")
+            .w_full()
+            .gap(px(4.))
+            .max_h(px(132.))
+            .overflow_y_scroll()
+            .p(px(6.));
         if list.is_empty() {
-            rows = rows.child(empty(&p, t("No friends to show. Add someone as a friend first.").into_owned()));
+            rows = rows.child(empty(
+                &p,
+                t("No friends to show. Add someone as a friend first.").into_owned(),
+            ));
         }
         for (i, (id, name, user)) in list.into_iter().enumerate() {
             let selected = self.recipient.as_deref() == Some(&id);
             let url = crate::ui::avatar::user_avatar(self.state.read(cx), &id, None);
             let hover = p.fg_primary.opacity(0.04);
             rows = rows
-                .when(i > 0, |d| d.child(div().mx(px(10.)).h(px(1.)).mt(px(-3.)).mb(px(-2.)).bg(p.fg_primary.opacity(0.06))))
+                .when(i > 0, |d| {
+                    d.child(
+                        div()
+                            .mx(px(10.))
+                            .h(px(1.))
+                            .mt(px(-3.))
+                            .mb(px(-2.))
+                            .bg(p.fg_primary.opacity(0.06)),
+                    )
+                })
                 .child(
                     hrow()
                         .id(SharedString::from(format!("friend-{id}")))
@@ -1598,7 +2060,11 @@ impl Render for GiftPlus {
                         .py(px(6.))
                         .rounded(px(10.))
                         .border_1()
-                        .border_color(if selected { accent } else { gpui::transparent_black() })
+                        .border_color(if selected {
+                            accent
+                        } else {
+                            gpui::transparent_black()
+                        })
                         .when(selected, |d| d.bg(accent.opacity(0.07)))
                         .when(!selected, |d| d.hover(move |d| d.bg(hover)))
                         .cursor_pointer()
@@ -1613,11 +2079,16 @@ impl Render for GiftPlus {
                 );
         }
 
-        let options = months_options(plans.as_ref(), |m| plans.as_ref().map(|_| format_price(monthly * m, &currency)));
+        let options = months_options(plans.as_ref(), |m| {
+            plans.as_ref().map(|_| format_price(monthly * m, &currency))
+        });
         let months = self.months.clone();
         let mut lines = vec![t("Gifts don't renew. Nothing more is charged later.").into_owned()];
         if !open {
-            lines.push(t("Purchases aren't open yet. Nothing can be bought or charged right now.").into_owned());
+            lines.push(
+                t("Purchases aren't open yet. Nothing can be bought or charged right now.")
+                    .into_owned(),
+            );
         }
         if plans.as_ref().is_some_and(|p| p.test_mode) {
             lines.push(t("Test mode: no real money is charged.").into_owned());
@@ -1628,33 +2099,59 @@ impl Render for GiftPlus {
             .child(small_label(&p, t("Who is it for?").into_owned()))
             .child(search_box(&p, &self.filter, rows, window, cx))
             .child(small_label(&p, t("How long?").into_owned()))
-            .child(choice_cards(&p, "gift-months", &months, options, cx, |v: &mut Self, m| v.set_months(m)))
+            .child(choice_cards(
+                &p,
+                "gift-months",
+                &months,
+                options,
+                cx,
+                |v: &mut Self, m| v.set_months(m),
+            ))
             .child(small_label(&p, t("Note (optional)").into_owned()))
             .child(note_field(&p, window, cx, &self.note))
-            .child(summary().child(line(&p, false, t("Total, paid once").into_owned(), price_cell(&p, total.clone()))))
-            .child(pay_picker(&p, &self.pay, self.pending, false, cx, |v: &mut Self| &mut v.pay))
+            .child(summary().child(line(
+                &p,
+                false,
+                t("Total, paid once").into_owned(),
+                price_cell(&p, total.clone()),
+            )))
+            .child(pay_picker(
+                &p,
+                &self.pay,
+                self.pending,
+                false,
+                cx,
+                |v: &mut Self| &mut v.pay,
+            ))
             .child(notes(&p, lines));
-        frame_
-            .child(body)
-            .action(Action::cancel())
-            .action(
-                Action::new(tf("Send gift for {0}", &[arg(total)]))
-                    .loading(self.pending)
-                    .disabled(self.recipient.is_none() || !open || !self.pay.consent)
-                    .on_click(move |window, cx| {
-                        let _ = me.update(cx, |v, cx| v.send(window, cx));
-                    }),
-            )
+        frame_.child(body).action(Action::cancel()).action(
+            Action::new(tf("Send gift for {0}", &[arg(total)]))
+                .loading(self.pending)
+                .disabled(self.recipient.is_none() || !open || !self.pay.consent)
+                .on_click(move |window, cx| {
+                    let _ = me.update(cx, |v, cx| v.send(window, cx));
+                }),
+        )
     }
 }
 
 // =========================================================== GiftLink
 
 /// Opens "Buy a gift link" (`gift_link`), Feather or Wings.
-pub fn open_gift_link(window: &mut Window, cx: &mut App, state: &Entity<AppState>, wings: bool) -> Entity<GiftLinkBuy> {
+pub fn open_gift_link(
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+    wings: bool,
+) -> Entity<GiftLinkBuy> {
     ensure(state, cx);
     let filter = search_input(window, cx, t("Search friends").into_owned());
-    let note = cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).auto_grow(1, 4).placeholder(t("Happy birthday!").into_owned()));
+    let note = cx.new(|cx| {
+        TextareaState::new(window, cx)
+            .spell_checker(crate::ui::spellcheck::checker())
+            .auto_grow(1, 4)
+            .placeholder(t("Happy birthday!").into_owned())
+    });
     let view = cx.new(|cx| {
         let subs = vec![
             cx.subscribe(&filter, |_: &mut GiftLinkBuy, _, ev: &InputEvent, cx| {
@@ -1700,7 +2197,10 @@ pub fn open_gift_link(window: &mut Window, cx: &mut App, state: &Entity<AppState
 /// times, so a computer whose clock is off finds it too, and an older gift
 /// bought a moment before is never shown in its place.
 fn newest_open(codes: Vec<v0::GiftCode>) -> Option<v0::GiftCode> {
-    codes.into_iter().filter(|c| matches!(c.state, v0::GiftCodeState::Open)).max_by_key(|c| ts_unix(&c.created_at))
+    codes
+        .into_iter()
+        .filter(|c| matches!(c.state, v0::GiftCodeState::Open))
+        .max_by_key(|c| ts_unix(&c.created_at))
 }
 
 pub struct GiftLinkBuy {
@@ -1738,7 +2238,14 @@ impl GiftLinkBuy {
     }
 
     fn max_wings(cx: &App) -> u32 {
-        plans(cx).and_then(|p| p.products.iter().find(|x| x.id == "feather").map(|x| x.max_quantity)).unwrap_or(5)
+        plans(cx)
+            .and_then(|p| {
+                p.products
+                    .iter()
+                    .find(|x| x.id == "feather")
+                    .map(|x| x.max_quantity)
+            })
+            .unwrap_or(5)
     }
 
     fn set_kind(&mut self, kind: String) {
@@ -1766,7 +2273,14 @@ impl GiftLinkBuy {
 
     fn item(&self) -> v0::GiftItem {
         let months = self.months.parse().unwrap_or(1);
-        if self.wings { v0::GiftItem::Wings { count: self.count, months } } else { v0::GiftItem::Plus { months } }
+        if self.wings {
+            v0::GiftItem::Wings {
+                count: self.count,
+                months,
+            }
+        } else {
+            v0::GiftItem::Plus { months }
+        }
     }
 
     fn buy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1782,45 +2296,66 @@ impl GiftLinkBuy {
         self.error = None;
         cx.notify();
         let note: String = self.note_text.chars().take(200).collect();
-        let product = v0::OrderProduct::GiftCode { item: self.item(), note: (!note.is_empty()).then_some(note) };
+        let product = v0::OrderProduct::GiftCode {
+            item: self.item(),
+            note: (!note.is_empty()).then_some(note),
+        };
         let (key, method, state) = (self.key.clone(), self.pay.method(cx), self.state.clone());
-        start_purchase(&state, window, cx, product, key, method, true, move |this: &mut Self, r, window, cx| {
-            settle_key(&mut this.key, &r);
-            match r {
-                // paid at the provider: the link waits under Subscriptions
-                Ok(true) => {
-                    this.pending = false;
-                    window.close_dialog(cx);
+        start_purchase(
+            &state,
+            window,
+            cx,
+            product,
+            key,
+            method,
+            true,
+            move |this: &mut Self, r, window, cx| {
+                settle_key(&mut this.key, &r);
+                match r {
+                    // paid at the provider: the link waits under Subscriptions
+                    Ok(true) => {
+                        this.pending = false;
+                        window.close_dialog(cx);
+                    }
+                    Ok(false) => {
+                        let state = this.state.clone();
+                        bill_call(
+                            &state,
+                            window,
+                            cx,
+                            |api| async move {
+                                api.billing_gifts::<Vec<v0::GiftCode>>()
+                                    .await
+                                    .map_err(api_err)
+                            },
+                            move |this: &mut Self, r, _, cx| {
+                                this.pending = false;
+                                let made = r.ok().and_then(newest_open);
+                                match made {
+                                    Some(g) => this.gift = Some(g),
+                                    None => this.error = Some(
+                                        t("The gift was paid. Its link is under Subscriptions.")
+                                            .into_owned(),
+                                    ),
+                                }
+                                cx.notify();
+                            },
+                        );
+                    }
+                    Err(e) => {
+                        this.pending = false;
+                        this.error = Some(describe(&e));
+                    }
                 }
-                Ok(false) => {
-                    let state = this.state.clone();
-                    bill_call(
-                        &state,
-                        window,
-                        cx,
-                        |api| async move { api.billing_gifts::<Vec<v0::GiftCode>>().await.map_err(api_err) },
-                        move |this: &mut Self, r, _, cx| {
-                            this.pending = false;
-                            let made = r.ok().and_then(newest_open);
-                            match made {
-                                Some(g) => this.gift = Some(g),
-                                None => this.error = Some(t("The gift was paid. Its link is under Subscriptions.").into_owned()),
-                            }
-                            cx.notify();
-                        },
-                    );
-                }
-                Err(e) => {
-                    this.pending = false;
-                    this.error = Some(describe(&e));
-                }
-            }
-            cx.notify();
-        });
+                cx.notify();
+            },
+        );
     }
 
     fn send_to(&mut self, user: String, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(url) = self.gift.as_ref().map(|g| g.url.clone()) else { return };
+        let Some(url) = self.gift.as_ref().map(|g| g.url.clone()) else {
+            return;
+        };
         // two quick clicks sent the same link twice
         if self.pending || self.sent_to.is_some() {
             return;
@@ -1857,16 +2392,28 @@ impl Render for GiftLinkBuy {
         crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Details, window);
         let p = colors(cx);
         let plans = plans(cx);
-        let currency = plans.as_ref().map(|p| p.currency.clone()).unwrap_or_default();
+        let currency = plans
+            .as_ref()
+            .map(|p| p.currency.clone())
+            .unwrap_or_default();
         let open = checkout_available(cx);
         let me = cx.entity().downgrade();
 
         if let Some(gift) = self.gift.clone() {
             let query = self.filter.read(cx).value().to_string();
             let list = friends(self.state.read(cx), &query, None);
-            let mut rows = v_flex().id("gift-send").w_full().gap(px(2.)).max_h(px(208.)).overflow_y_scroll().p(px(6.));
+            let mut rows = v_flex()
+                .id("gift-send")
+                .w_full()
+                .gap(px(2.))
+                .max_h(px(208.))
+                .overflow_y_scroll()
+                .p(px(6.));
             if list.is_empty() {
-                rows = rows.child(empty(&p, t("No friends to show. Copy the link and share it yourself.").into_owned()));
+                rows = rows.child(empty(
+                    &p,
+                    t("No friends to show. Copy the link and share it yourself.").into_owned(),
+                ));
             }
             let sent = self.sent_to.is_some() || self.pending;
             for (id, name, user) in list {
@@ -1885,11 +2432,18 @@ impl Render for GiftLinkBuy {
                         .child(crate::ui::avatar::avatar(url, 28., &p, None))
                         .child(friend_name(&p, name, user))
                         .child(
-                            small_button(&p, SharedString::from(format!("send-{id}")), t("Send").into_owned(), 28.)
-                                .when(sent, |d| d.opacity(0.5).cursor_default())
-                                .when(!sent, |d| {
-                                    d.on_click(cx.listener(move |this, _: &ClickEvent, window, cx| this.send_to(id.clone(), window, cx)))
-                                }),
+                            small_button(
+                                &p,
+                                SharedString::from(format!("send-{id}")),
+                                t("Send").into_owned(),
+                                28.,
+                            )
+                            .when(sent, |d| d.opacity(0.5).cursor_default())
+                            .when(!sent, |d| {
+                                d.on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                                    this.send_to(id.clone(), window, cx)
+                                }))
+                            }),
                         ),
                 );
             }
@@ -1907,14 +2461,27 @@ impl Render for GiftLinkBuy {
                 .border_color(parts::field_border())
                 .bg(p.field)
                 // the link reads left to right in every language
-                .child(div().flex_1().min_w_0().truncate().font_family(crate::ui::reading::code_font()).text_size(px(13.)).text_color(p.fg_primary).child(gift.url.clone()))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .font_family(crate::ui::reading::code_font())
+                        .text_size(px(13.))
+                        .text_color(p.fg_primary)
+                        .child(gift.url.clone()),
+                )
                 .child(
                     small_button(&p, "copy-gift", String::new(), 34.)
                         .gap(px(6.))
                         .px(px(14.))
                         .min_w(px(84.))
                         .rounded(px(frame::BOX_RADIUS - 5.))
-                        .child(icon(if copied { "check" } else { "copy" }, 16., p.fg_primary))
+                        .child(icon(
+                            if copied { "check" } else { "copy" },
+                            16.,
+                            p.fg_primary,
+                        ))
                         .child(if copied { t("Copied") } else { t("Copy") }.into_owned())
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                             if let Some(g) = &this.gift {
@@ -1937,13 +2504,19 @@ impl Render for GiftLinkBuy {
                             .text_size(px(13.))
                             .text_color(p.fg_secondary)
                             .child(icon("check", 14., p.fg_secondary))
-                            .child(crate::ui::dir_text::says_line(tf("Sent to {0}.", &[arg(n)]))),
+                            .child(crate::ui::dir_text::says_line(tf(
+                                "Sent to {0}.",
+                                &[arg(n)],
+                            ))),
                     )
                 })
                 .child(search_box(&p, &self.filter, rows, window, cx));
             return Frame::new("gift-link")
                 .title(t("Your gift link").into_owned())
-                .description(t("Anyone with this link can redeem it once. Send it to the person it is for.").into_owned())
+                .description(
+                    t("Anyone with this link can redeem it once. Send it to the person it is for.")
+                        .into_owned(),
+                )
                 .error(self.error.clone())
                 .child(body);
             // (lane giftupd) the title's X closes it: no "Done" beside it
@@ -1954,25 +2527,44 @@ impl Render for GiftLinkBuy {
         let (wings, count) = (self.wings, self.count);
         let options = months_options(plans.as_ref(), |m| {
             plans.as_ref().map(|_| {
-                let it = if wings { v0::GiftItem::Wings { count, months: m } } else { v0::GiftItem::Plus { months: m } };
+                let it = if wings {
+                    v0::GiftItem::Wings { count, months: m }
+                } else {
+                    v0::GiftItem::Plus { months: m }
+                };
                 format_price(gift_price(&it, plans.as_ref()), &currency)
             })
         });
         let kinds = vec![
-            ("Plus".to_owned(), t("Zrzur Feather").into_owned(), Some(t("For one person").into_owned())),
-            ("Wings".to_owned(), t("Wings").into_owned(), Some(t("For a server or a team").into_owned())),
+            (
+                "Plus".to_owned(),
+                t("Zrzur Feather").into_owned(),
+                Some(t("For one person").into_owned()),
+            ),
+            (
+                "Wings".to_owned(),
+                t("Wings").into_owned(),
+                Some(t("For a server or a team").into_owned()),
+            ),
         ];
         let kind = if wings { "Wings" } else { "Plus" };
         let max = Self::max_wings(cx);
         let months = self.months.clone();
         let mut lines = vec![t("Gifts don't renew. Nothing more is charged later.").into_owned()];
         if !open {
-            lines.push(t("Purchases aren't open yet. Nothing can be bought or charged right now.").into_owned());
+            lines.push(
+                t("Purchases aren't open yet. Nothing can be bought or charged right now.")
+                    .into_owned(),
+            );
         }
         if plans.as_ref().is_some_and(|p| p.test_mode) {
             lines.push(t("Test mode: no real money is charged.").into_owned());
         }
-        let step = |id: &'static str, glyph: &'static str, disabled: bool, d: i32, cx: &mut Context<Self>| {
+        let step = |id: &'static str,
+                    glyph: &'static str,
+                    disabled: bool,
+                    d: i32,
+                    cx: &mut Context<Self>| {
             div()
                 .id(id)
                 .size(px(28.))
@@ -1983,56 +2575,102 @@ impl Render for GiftLinkBuy {
                 .child(icon(glyph, 14., p.fg_primary))
                 .when(disabled, |e| e.opacity(0.4))
                 .when(!disabled, |e| {
-                    e.cursor_pointer().on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.step(d, cx);
-                        cx.notify();
-                    }))
+                    e.cursor_pointer()
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.step(d, cx);
+                            cx.notify();
+                        }))
                 })
         };
         let body = v_flex()
             .w_full()
             .gap(px(8.))
             .child(small_label(&p, t("What is it?").into_owned()))
-            .child(choice_cards(&p, "gift-kind", kind, kinds, cx, |v: &mut Self, k| v.set_kind(k)))
+            .child(choice_cards(
+                &p,
+                "gift-kind",
+                kind,
+                kinds,
+                cx,
+                |v: &mut Self, k| v.set_kind(k),
+            ))
             .when(wings, |d| {
-                d.child(small_label(&p, t("How many Feathers?").into_owned())).child(
-                    hrow()
-                        .items_center()
-                        .gap(px(4.))
-                        .p(px(3.))
-                        .rounded(px(8.))
-                        .border_1()
-                        .border_color(parts::field_border())
-                        .child(step("wings-fewer", "minus", count <= 1, -1, cx))
-                        .child(div().min_w(px(28.)).text_center().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).child(digits(count as u64)))
-                        .child(step("wings-more", "plus", count >= max, 1, cx)),
-                )
+                d.child(small_label(&p, t("How many Feathers?").into_owned()))
+                    .child(
+                        hrow()
+                            .items_center()
+                            .gap(px(4.))
+                            .p(px(3.))
+                            .rounded(px(8.))
+                            .border_1()
+                            .border_color(parts::field_border())
+                            .child(step("wings-fewer", "minus", count <= 1, -1, cx))
+                            .child(
+                                div()
+                                    .min_w(px(28.))
+                                    .text_center()
+                                    .text_size(px(14.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(digits(count as u64)),
+                            )
+                            .child(step("wings-more", "plus", count >= max, 1, cx)),
+                    )
             })
             .child(small_label(&p, t("How long?").into_owned()))
-            .child(choice_cards(&p, "gift-length", &months, options, cx, |v: &mut Self, m| v.set_months(m)))
+            .child(choice_cards(
+                &p,
+                "gift-length",
+                &months,
+                options,
+                cx,
+                |v: &mut Self, m| v.set_months(m),
+            ))
             .child(small_label(&p, t("Note (optional)").into_owned()))
             .child(note_field(&p, window, cx, &self.note))
-            .child(summary().child(line(&p, false, t("Total, paid once").into_owned(), price_cell(&p, total.clone()))))
-            .child(pay_picker(&p, &self.pay, self.pending, false, cx, |v: &mut Self| &mut v.pay))
+            .child(summary().child(line(
+                &p,
+                false,
+                t("Total, paid once").into_owned(),
+                price_cell(&p, total.clone()),
+            )))
+            .child(pay_picker(
+                &p,
+                &self.pay,
+                self.pending,
+                false,
+                cx,
+                |v: &mut Self| &mut v.pay,
+            ))
             .child(notes(&p, lines));
         Frame::new("gift-link")
             .title(t("Buy a gift link").into_owned())
-            .description(t("Paid once. You get a link to send; whoever opens it first gets the gift.").into_owned())
+            .description(
+                t("Paid once. You get a link to send; whoever opens it first gets the gift.")
+                    .into_owned(),
+            )
             .error(self.error.clone())
             .disabled(self.pending)
             .child(body)
             .action(Action::cancel())
-            .action(Action::new(tf("Buy for {0}", &[arg(total)])).loading(self.pending).disabled(!open || !self.pay.consent).on_click(
-                move |window, cx| {
-                    let _ = me.update(cx, |v, cx| v.buy(window, cx));
-                },
-            ))
+            .action(
+                Action::new(tf("Buy for {0}", &[arg(total)]))
+                    .loading(self.pending)
+                    .disabled(!open || !self.pay.consent)
+                    .on_click(move |window, cx| {
+                        let _ = me.update(cx, |v, cx| v.buy(window, cx));
+                    }),
+            )
     }
 }
 
 /// The small framed buttons of the gift link window (`CopyButton`,
 /// `SendButton`: radius 6, field border, 13/600).
-fn small_button(p: &Palette, id: impl Into<gpui::ElementId>, label: String, h: f32) -> gpui::Stateful<gpui::Div> {
+fn small_button(
+    p: &Palette,
+    id: impl Into<gpui::ElementId>,
+    label: String,
+    h: f32,
+) -> gpui::Stateful<gpui::Div> {
     hrow()
         .id(id)
         .flex_none()
@@ -2054,7 +2692,12 @@ fn small_button(p: &Palette, id: impl Into<gpui::ElementId>, label: String, h: f
 
 /// A gift link opened from its address (`/gift/<code>`): the gift card in
 /// a small window (`gift_redeem`).
-pub fn open_gift_redeem(window: &mut Window, cx: &mut App, state: &Entity<AppState>, code: &str) -> Entity<GiftRedeem> {
+pub fn open_gift_redeem(
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+    code: &str,
+) -> Entity<GiftRedeem> {
     // (lane giftupd) one gift dialog: a second open of the same link (a
     // click that reached the chat card's link under it) changes nothing
     if OPEN_GIFT.with(|g| g.borrow().as_deref() == Some(code)) {
@@ -2065,7 +2708,10 @@ pub fn open_gift_redeem(window: &mut Window, cx: &mut App, state: &Entity<AppSta
     let view = cx.new(|cx| {
         // the sender's name and avatar arrive later (people queue)
         cx.observe(state, |_, _, cx| cx.notify()).detach();
-        GiftRedeem { state: state.clone(), code: code.to_owned() }
+        GiftRedeem {
+            state: state.clone(),
+            code: code.to_owned(),
+        }
     });
     OPEN_GIFT.with(|g| *g.borrow_mut() = Some(code.to_owned()));
     OPEN_GIFT_VIEW.with(|v| *v.borrow_mut() = Some(view.downgrade()));
@@ -2104,13 +2750,17 @@ pub fn open_move_supercharge(
     supercharge: &str,
     from_server: Option<String>,
 ) -> Entity<MoveSupercharge> {
-    let filter = cx.new(|cx| InputState::new(window, cx).placeholder(t("Search servers").into_owned()));
+    let filter =
+        cx.new(|cx| InputState::new(window, cx).placeholder(t("Search servers").into_owned()));
     let view = cx.new(|cx| {
-        let sub = cx.subscribe(&filter, |_: &mut MoveSupercharge, _, ev: &InputEvent, cx| {
-            if matches!(ev, InputEvent::Change) {
-                cx.notify()
-            }
-        });
+        let sub = cx.subscribe(
+            &filter,
+            |_: &mut MoveSupercharge, _, ev: &InputEvent, cx| {
+                if matches!(ev, InputEvent::Change) {
+                    cx.notify()
+                }
+            },
+        );
         MoveSupercharge {
             state: state.clone(),
             supercharge: supercharge.to_owned(),
@@ -2150,7 +2800,9 @@ impl MoveSupercharge {
     }
 
     fn give(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(server) = self.target.clone().filter(|_| !self.pending) else { return };
+        let Some(server) = self.target.clone().filter(|_| !self.pending) else {
+            return;
+        };
         self.pending = true;
         self.error = None;
         cx.notify();
@@ -2159,7 +2811,11 @@ impl MoveSupercharge {
             &self.state.clone(),
             window,
             cx,
-            move |api| async move { api.billing_supercharge::<v0::BillingOverview>(&body).await.map_err(api_err) },
+            move |api| async move {
+                api.billing_supercharge::<v0::BillingOverview>(&body)
+                    .await
+                    .map_err(api_err)
+            },
             |this: &mut Self, r, window, cx| {
                 this.pending = false;
                 match r {
@@ -2188,22 +2844,38 @@ impl Render for MoveSupercharge {
                 .filter(|v| Some(&v.id) != self.from_server.as_ref())
                 .filter(|v| q.is_empty() || v.name.to_lowercase().contains(&q))
                 .map(|v| {
-                    let icon = v.icon.as_ref().and_then(|f| crate::ui::avatar::file_url(s, f));
-                    (v.id.clone(), v.name.clone(), icon, v.supercharge.as_ref().map_or(0, |c| c.level))
+                    let icon = v
+                        .icon
+                        .as_ref()
+                        .and_then(|f| crate::ui::avatar::file_url(s, f));
+                    (
+                        v.id.clone(),
+                        v.name.clone(),
+                        icon,
+                        v.supercharge.as_ref().map_or(0, |c| c.level),
+                    )
                 })
                 .collect()
         };
         servers.sort_by_key(|(_, name, _, _)| name.to_lowercase());
         // (lane inputs) the app's one field look
-        let search = div().w_full().mb(px(8.)).child(crate::ui::kit::text_field::input_field(
-            "move-servers-search",
-            &self.filter,
-            crate::ui::kit::text_field::FieldLook::default().icon("magnifying-glass"),
-            false,
-            window,
-            cx,
-        ));
-        let mut list = v_flex().id("move-servers").w_full().gap(px(2.)).max_h(px(300.)).overflow_y_scroll();
+        let search = div()
+            .w_full()
+            .mb(px(8.))
+            .child(crate::ui::kit::text_field::input_field(
+                "move-servers-search",
+                &self.filter,
+                crate::ui::kit::text_field::FieldLook::default().icon("magnifying-glass"),
+                false,
+                window,
+                cx,
+            ));
+        let mut list = v_flex()
+            .id("move-servers")
+            .w_full()
+            .gap(px(2.))
+            .max_h(px(300.))
+            .overflow_y_scroll();
         if servers.is_empty() {
             list = list.child(empty(&p, t("No servers to show.").into_owned()));
         }
@@ -2250,15 +2922,27 @@ impl Render for MoveSupercharge {
         }
         let me = cx.entity().downgrade();
         Frame::new("move-supercharge")
-            .title(if self.from_server.is_some() { t("Move wing") } else { t("Give wing") }.into_owned())
+            .title(
+                if self.from_server.is_some() {
+                    t("Move wing")
+                } else {
+                    t("Give wing")
+                }
+                .into_owned(),
+            )
             .description(t("Pick a server you're in.").into_owned())
             .error(self.error.clone())
             .disabled(self.pending)
             .child(v_flex().w_full().child(search).child(list))
             .action(Action::cancel())
-            .action(Action::new(t("Give").into_owned()).loading(self.pending).disabled(self.target.is_none()).on_click(move |window, cx| {
-                let _ = me.update(cx, |v, cx| v.give(window, cx));
-            }))
+            .action(
+                Action::new(t("Give").into_owned())
+                    .loading(self.pending)
+                    .disabled(self.target.is_none())
+                    .on_click(move |window, cx| {
+                        let _ = me.update(cx, |v, cx| v.give(window, cx));
+                    }),
+            )
     }
 }
 
@@ -2281,7 +2965,9 @@ pub fn on_gateway(e: &zrzur_core::types::EventV1, state: &Entity<AppState>, cx: 
         return;
     }
     let st = state.read(cx);
-    let Some(me) = st.store.me.clone() else { return };
+    let Some(me) = st.store.me.clone() else {
+        return;
+    };
     let badges = st.store.users.get(&me).map_or(0, |u| u.badges as u64);
     let mut last = LAST_BADGES.lock().unwrap_or_else(|p| p.into_inner());
     let changed = last.as_ref() != Some(&(me.clone(), badges));
@@ -2297,7 +2983,13 @@ pub fn on_gateway(e: &zrzur_core::types::EventV1, state: &Entity<AppState>, cx: 
 /// `modal <name> [args]` for this lane: `plus-checkout`, `gift-plus [user]`,
 /// `gift-link [wings]`, `gift-redeem <code>`, `checkout-status <order>`,
 /// `move-wing <supercharge> [from-server]`, `billing-refresh`.
-pub fn dev_open(name: &str, args: &[&str], window: &mut Window, cx: &mut App, state: &Entity<AppState>) -> bool {
+pub fn dev_open(
+    name: &str,
+    args: &[&str],
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+) -> bool {
     let a = args.first().map(|s| s.to_string());
     match name {
         "plus-checkout" => {
@@ -2316,7 +3008,13 @@ pub fn dev_open(name: &str, args: &[&str], window: &mut Window, cx: &mut App, st
             open_checkout_status(window, cx, state, &a.unwrap_or_default(), None);
         }
         "move-wing" => {
-            open_move_supercharge(window, cx, state, &a.unwrap_or_default(), args.get(1).map(|s| s.to_string()));
+            open_move_supercharge(
+                window,
+                cx,
+                state,
+                &a.unwrap_or_default(),
+                args.get(1).map(|s| s.to_string()),
+            );
         }
         "billing-refresh" => refresh(state, cx),
         _ => return false,
@@ -2331,17 +3029,27 @@ mod tests {
     #[test]
     fn provider_urls() {
         assert!(is_provider_url("https://checkout.stripe.com/c/pay/cs_test"));
-        assert!(is_provider_url("https://www.paypal.com/checkoutnow?token=1"));
+        assert!(is_provider_url(
+            "https://www.paypal.com/checkoutnow?token=1"
+        ));
         assert!(!is_provider_url("http://checkout.stripe.com/x"));
-        assert!(!is_provider_url("https://checkout.stripe.com.evil.example/x"));
+        assert!(!is_provider_url(
+            "https://checkout.stripe.com.evil.example/x"
+        ));
         assert!(!is_provider_url("https://user@checkout.stripe.com/x"));
         assert!(!is_provider_url("https://checkout.stripe.com:444/x"));
-        assert!(!is_provider_url("https://evil.example/https://checkout.stripe.com"));
+        assert!(!is_provider_url(
+            "https://evil.example/https://checkout.stripe.com"
+        ));
     }
 
     #[test]
     fn a_month_is_a_calendar_month() {
-        let on = |from: &str, months| months_on(from.parse().unwrap(), months).format("%F").to_string();
+        let on = |from: &str, months| {
+            months_on(from.parse().unwrap(), months)
+                .format("%F")
+                .to_string()
+        };
         assert_eq!(on("2026-12-23T10:00:00Z", 1), "2027-01-23");
         assert_eq!(on("2027-01-31T10:00:00Z", 1), "2027-02-28");
         assert_eq!(on("2026-12-23T10:00:00Z", 12), "2027-12-23");

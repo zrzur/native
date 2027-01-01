@@ -8,8 +8,11 @@
 //! [`PermEditor::render`] draws it for that view, so the page can join
 //! its own form to the same save bar (the role editor's name and colour).
 
+use gpui::{
+    AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, div,
+    px,
+};
 use gpui::{InteractiveElement as _, StatefulInteractiveElement as _};
-use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, div, px};
 use gpui_component::{Icon, v_flex};
 use gpui_kit_assets::IconName as L;
 use serde_json::json;
@@ -26,14 +29,36 @@ use crate::ui::settings::parts::{self, Variant, hrow, row};
 /// `Props["type"]`: where these permissions live.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Target {
-    ServerDefault { server: String },
-    ServerRole { server: String, role: String },
-    ChannelDefault { channel: String },
-    ChannelRole { channel: String, role: String },
-    ChannelMember { channel: String, user: String },
-    Group { channel: String },
-    CategoryDefault { server: String, category: String },
-    CategoryRole { server: String, category: String, role: String },
+    ServerDefault {
+        server: String,
+    },
+    ServerRole {
+        server: String,
+        role: String,
+    },
+    ChannelDefault {
+        channel: String,
+    },
+    ChannelRole {
+        channel: String,
+        role: String,
+    },
+    ChannelMember {
+        channel: String,
+        user: String,
+    },
+    Group {
+        channel: String,
+    },
+    CategoryDefault {
+        server: String,
+        category: String,
+    },
+    CategoryRole {
+        server: String,
+        category: String,
+        role: String,
+    },
 }
 
 impl Target {
@@ -41,13 +66,17 @@ impl Target {
         !matches!(self, Target::ServerDefault { .. } | Target::Group { .. })
     }
     fn is_category(&self) -> bool {
-        matches!(self, Target::CategoryDefault { .. } | Target::CategoryRole { .. })
+        matches!(
+            self,
+            Target::CategoryDefault { .. } | Target::CategoryRole { .. }
+        )
     }
     fn channel(&self) -> Option<&str> {
         match self {
-            Target::ChannelDefault { channel } | Target::ChannelRole { channel, .. } | Target::ChannelMember { channel, .. } | Target::Group { channel } => {
-                Some(channel)
-            }
+            Target::ChannelDefault { channel }
+            | Target::ChannelRole { channel, .. }
+            | Target::ChannelMember { channel, .. }
+            | Target::Group { channel } => Some(channel),
             _ => None,
         }
     }
@@ -93,7 +122,18 @@ struct Entry {
 }
 
 const fn en(heading: &'static str, key: &'static str, bit: u64, title: &'static str) -> Entry {
-    Entry { heading, key, bit, title, server: None, text: None, group: None, any: None, category: None, role: None }
+    Entry {
+        heading,
+        key,
+        bit,
+        title,
+        server: None,
+        text: None,
+        group: None,
+        any: None,
+        category: None,
+        role: None,
+    }
 }
 
 macro_rules! e {
@@ -107,9 +147,28 @@ macro_rules! e {
 
 fn entries() -> Vec<Entry> {
     vec![
-        e!("Admin", "Administrator", 46, "Administrator", server = "Every right in every channel, private ones too, whatever their settings say. Only an administrator or the owner can give it."),
-        e!("", "ManageChannel", 0, "Manage channel", group = "Edit group name and description", any = "Edit and delete channel"),
-        e!("", "ManageServer", 1, "Manage server", server = "Edit the server's information and settings"),
+        e!(
+            "Admin",
+            "Administrator",
+            46,
+            "Administrator",
+            server = "Every right in every channel, private ones too, whatever their settings say. Only an administrator or the owner can give it."
+        ),
+        e!(
+            "",
+            "ManageChannel",
+            0,
+            "Manage channel",
+            group = "Edit group name and description",
+            any = "Edit and delete channel"
+        ),
+        e!(
+            "",
+            "ManageServer",
+            1,
+            "Manage server",
+            server = "Edit the server's information and settings"
+        ),
         e!(
             "",
             "ManagePermissions",
@@ -119,19 +178,97 @@ fn entries() -> Vec<Entry> {
             text = "Edit channel-specific role and default permissions",
             server = "Edit any permissions on the server"
         ),
-        e!("", "ManageRole", 3, "Manage roles", server = "Create and edit server roles"),
-        e!("", "ManageCustomisation", 4, "Manage customisation", server = "Create server emoji"),
-        e!("", "ManageStickers", 5, "Manage stickers", server = "Add and remove the server's stickers"),
-        e!("Members", "KickMembers", 6, "Kick members", server = "Kick lower-ranking members from the server"),
-        e!("", "BanMembers", 7, "Ban members", server = "Ban lower-ranking members from the server"),
-        e!("", "TimeoutMembers", 8, "Timeout members", server = "Temporarily prevent lower-ranking members from interacting"),
-        e!("", "AssignRoles", 9, "Assign roles", server = "Assign lower-ranked roles to lower-ranking members"),
-        e!("", "ManageJoinRequests", 42, "Manage join requests", server = "Approve or reject people who ask to join a private server"),
-        e!("", "ViewAuditLogs", 40, "View audit log", server = "See who changed what on the server"),
-        e!("", "ChangeNickname", 10, "Change nickname", server = "Change own nickname"),
-        e!("", "ManageNicknames", 11, "Manage nicknames", server = "Change other members' nicknames"),
-        e!("", "ChangeAvavar", 12, "Change avatar", server = "Change own avatar"),
-        e!("", "RemoveAvatars", 13, "Remove avatars", server = "Remove other members' avatars"),
+        e!(
+            "",
+            "ManageRole",
+            3,
+            "Manage roles",
+            server = "Create and edit server roles"
+        ),
+        e!(
+            "",
+            "ManageCustomisation",
+            4,
+            "Manage customisation",
+            server = "Create server emoji"
+        ),
+        e!(
+            "",
+            "ManageStickers",
+            5,
+            "Manage stickers",
+            server = "Add and remove the server's stickers"
+        ),
+        e!(
+            "Members",
+            "KickMembers",
+            6,
+            "Kick members",
+            server = "Kick lower-ranking members from the server"
+        ),
+        e!(
+            "",
+            "BanMembers",
+            7,
+            "Ban members",
+            server = "Ban lower-ranking members from the server"
+        ),
+        e!(
+            "",
+            "TimeoutMembers",
+            8,
+            "Timeout members",
+            server = "Temporarily prevent lower-ranking members from interacting"
+        ),
+        e!(
+            "",
+            "AssignRoles",
+            9,
+            "Assign roles",
+            server = "Assign lower-ranked roles to lower-ranking members"
+        ),
+        e!(
+            "",
+            "ManageJoinRequests",
+            42,
+            "Manage join requests",
+            server = "Approve or reject people who ask to join a private server"
+        ),
+        e!(
+            "",
+            "ViewAuditLogs",
+            40,
+            "View audit log",
+            server = "See who changed what on the server"
+        ),
+        e!(
+            "",
+            "ChangeNickname",
+            10,
+            "Change nickname",
+            server = "Change own nickname"
+        ),
+        e!(
+            "",
+            "ManageNicknames",
+            11,
+            "Manage nicknames",
+            server = "Change other members' nicknames"
+        ),
+        e!(
+            "",
+            "ChangeAvavar",
+            12,
+            "Change avatar",
+            server = "Change own avatar"
+        ),
+        e!(
+            "",
+            "RemoveAvatars",
+            13,
+            "Remove avatars",
+            server = "Remove other members' avatars"
+        ),
         e!(
             "Channels",
             "ViewChannel",
@@ -141,7 +278,14 @@ fn entries() -> Vec<Entry> {
             server = "Able to access channels on this server",
             role = "Allow: this role also sees private channels, unless a channel denies it. Default: only the channels everyone sees."
         ),
-        e!("", "ReadMessageHistory", 21, "Read message history", text = "Read past messages sent in channel", server = "Read past messages sent in channels"),
+        e!(
+            "",
+            "ReadMessageHistory",
+            21,
+            "Read message history",
+            text = "Read past messages sent in channel",
+            server = "Read past messages sent in channels"
+        ),
         e!(
             "",
             "SendMessage",
@@ -169,14 +313,64 @@ fn entries() -> Vec<Entry> {
             text = "Create and edit webhooks",
             server = "Create and edit webhooks"
         ),
-        e!("", "InviteOthers", 25, "Invite others", group = "Add new members to the group", any = "Create invites for others to use"),
-        e!("Messaging", "SendEmbeds", 26, "Send embeds", any = "Send embedded content such as link embeds or custom embeds"),
-        e!("", "UploadFiles", 27, "Upload files", any = "Send attachments to chat"),
-        e!("", "Masquerade", 28, "Masquerade", any = "Allow members to change name and avatar per-message"),
-        e!("", "React", 29, "React", any = "React to messages with emoji"),
-        e!("", "CreatePolls", 50, "Create polls", any = "Start a poll for others to vote on"),
-        e!("", "UseExternalEmojis", 41, "Use emojis from other servers", any = "Send and react with custom emojis from other servers"),
-        e!("", "BypassSlowmode", 39, "Bypass slowmode", server = "Bypasses slowmode in channels", text = "Bypasses slowmode in channels"),
+        e!(
+            "",
+            "InviteOthers",
+            25,
+            "Invite others",
+            group = "Add new members to the group",
+            any = "Create invites for others to use"
+        ),
+        e!(
+            "Messaging",
+            "SendEmbeds",
+            26,
+            "Send embeds",
+            any = "Send embedded content such as link embeds or custom embeds"
+        ),
+        e!(
+            "",
+            "UploadFiles",
+            27,
+            "Upload files",
+            any = "Send attachments to chat"
+        ),
+        e!(
+            "",
+            "Masquerade",
+            28,
+            "Masquerade",
+            any = "Allow members to change name and avatar per-message"
+        ),
+        e!(
+            "",
+            "React",
+            29,
+            "React",
+            any = "React to messages with emoji"
+        ),
+        e!(
+            "",
+            "CreatePolls",
+            50,
+            "Create polls",
+            any = "Start a poll for others to vote on"
+        ),
+        e!(
+            "",
+            "UseExternalEmojis",
+            41,
+            "Use emojis from other servers",
+            any = "Send and react with custom emojis from other servers"
+        ),
+        e!(
+            "",
+            "BypassSlowmode",
+            39,
+            "Bypass slowmode",
+            server = "Bypasses slowmode in channels",
+            text = "Bypasses slowmode in channels"
+        ),
         e!(
             "Threads and forums",
             "CreateThreads",
@@ -204,10 +398,38 @@ fn entries() -> Vec<Entry> {
             server = "Start posts in the forums of this server",
             category = "Start posts in the forums of this category"
         ),
-        e!("Voice", "Connect", 30, "Connect", text = "Connect to voice channel", server = "Connect to voice channel"),
-        e!("", "Speak", 31, "Speak", text = "Able to speak in voice call", server = "Able to speak in voice call"),
-        e!("", "Video", 32, "Video", text = "Share camera or screen in voice call", server = "Share camera or screen in voice call"),
-        e!("", "MuteMembers", 33, "Mute members", text = "Mute lower-ranking members in voice call", server = "Mute lower-ranking members in voice call"),
+        e!(
+            "Voice",
+            "Connect",
+            30,
+            "Connect",
+            text = "Connect to voice channel",
+            server = "Connect to voice channel"
+        ),
+        e!(
+            "",
+            "Speak",
+            31,
+            "Speak",
+            text = "Able to speak in voice call",
+            server = "Able to speak in voice call"
+        ),
+        e!(
+            "",
+            "Video",
+            32,
+            "Video",
+            text = "Share camera or screen in voice call",
+            server = "Share camera or screen in voice call"
+        ),
+        e!(
+            "",
+            "MuteMembers",
+            33,
+            "Mute members",
+            text = "Mute lower-ranking members in voice call",
+            server = "Mute lower-ranking members in voice call"
+        ),
         e!(
             "",
             "DeafenMembers",
@@ -216,8 +438,22 @@ fn entries() -> Vec<Entry> {
             text = "Deafen lower-ranking members in voice call",
             server = "Deafen lower-ranking members in voice call"
         ),
-        e!("", "MoveMembers", 35, "Move members", text = "Move members between voice channels", server = "Move members between voice channels"),
-        e!("", "Listen", 36, "Listen", text = "Hear other people and see their video", server = "Hear other people and see their video"),
+        e!(
+            "",
+            "MoveMembers",
+            35,
+            "Move members",
+            text = "Move members between voice channels",
+            server = "Move members between voice channels"
+        ),
+        e!(
+            "",
+            "Listen",
+            36,
+            "Listen",
+            text = "Hear other people and see their video",
+            server = "Hear other people and see their video"
+        ),
         e!(
             "",
             "UseSoundboard",
@@ -226,8 +462,20 @@ fn entries() -> Vec<Entry> {
             text = "Play the server's sounds in a voice call",
             server = "Play the server's sounds in a voice call"
         ),
-        e!("", "ManageSoundboard", 48, "Manage soundboard", server = "Add and remove the server's sounds"),
-        e!("", "ManageEvents", 49, "Manage events", server = "Plan events and change or cancel every event of the server"),
+        e!(
+            "",
+            "ManageSoundboard",
+            48,
+            "Manage soundboard",
+            server = "Add and remove the server's sounds"
+        ),
+        e!(
+            "",
+            "ManageEvents",
+            49,
+            "Manage events",
+            server = "Plan events and change or cancel every event of the server"
+        ),
         e!(
             "",
             "ManageTournaments",
@@ -235,13 +483,31 @@ fn entries() -> Vec<Entry> {
             "Manage tournaments",
             server = "Create, edit, seed and run tournaments, and approve or turn away players"
         ),
-        e!("Mentions", "MentionEveryone", 37, "Mention everyone", any = "Mention everyone and online members inside the server"),
-        e!("", "MentionRoles", 38, "Mention roles", any = "Mention specific roles"),
+        e!(
+            "Mentions",
+            "MentionEveryone",
+            37,
+            "Mention everyone",
+            any = "Mention everyone and online members inside the server"
+        ),
+        e!(
+            "",
+            "MentionRoles",
+            38,
+            "Mention roles",
+            any = "Mention specific roles"
+        ),
     ]
 }
 
 /// `dangerous.ts`
-const DANGEROUS: &[&str] = &["Administrator", "ManageServer", "ManagePermissions", "ManageRole", "BanMembers"];
+const DANGEROUS: &[&str] = &[
+    "Administrator",
+    "ManageServer",
+    "ManagePermissions",
+    "ManageRole",
+    "BanMembers",
+];
 
 fn is_dangerous(key: &str) -> bool {
     DANGEROUS.contains(&key)
@@ -274,52 +540,105 @@ pub struct PermEditor {
 impl PermEditor {
     pub fn new(target: Target, s: &AppState) -> Self {
         let base = Self::current(&target, s);
-        Self { target, base, value: base, pending: false, error: None }
+        Self {
+            target,
+            base,
+            value: base,
+            pending: false,
+            error: None,
+        }
     }
 
     /// `currentValue()`: the stored [allow, deny].
     fn current(target: &Target, s: &AppState) -> (u64, u64) {
         let store = &s.store;
         match target {
-            Target::ServerDefault { server } => (store.servers.get(server).map(|v| v.default_permissions as u64).unwrap_or(0), 0),
-            Target::ServerRole { server, role } => {
-                store.servers.get(server).and_then(|v| v.roles.get(role)).map(|r| (r.permissions.a as u64, r.permissions.d as u64)).unwrap_or((0, 0))
-            }
+            Target::ServerDefault { server } => (
+                store
+                    .servers
+                    .get(server)
+                    .map(|v| v.default_permissions as u64)
+                    .unwrap_or(0),
+                0,
+            ),
+            Target::ServerRole { server, role } => store
+                .servers
+                .get(server)
+                .and_then(|v| v.roles.get(role))
+                .map(|r| (r.permissions.a as u64, r.permissions.d as u64))
+                .unwrap_or((0, 0)),
             Target::ChannelDefault { channel } | Target::ChannelRole { channel, .. } => {
-                let Some(v0::Channel::TextChannel { server, default_permissions, role_permissions, permissions_synced, parent, .. }) =
-                    store.channels.get(channel)
+                let Some(v0::Channel::TextChannel {
+                    server,
+                    default_permissions,
+                    role_permissions,
+                    permissions_synced,
+                    parent,
+                    ..
+                }) = store.channels.get(channel)
                 else {
                     return (0, 0);
                 };
                 // synced with its category: the category's overrides
                 let category = if *permissions_synced {
-                    store.servers.get(server).and_then(|sv| sv.categories.as_ref()).and_then(|cats| {
-                        cats.iter().find(|c| parent.as_ref().map(|p| p == &c.id).unwrap_or_else(|| c.channels.contains(channel)))
-                    })
+                    store
+                        .servers
+                        .get(server)
+                        .and_then(|sv| sv.categories.as_ref())
+                        .and_then(|cats| {
+                            cats.iter().find(|c| {
+                                parent
+                                    .as_ref()
+                                    .map(|p| p == &c.id)
+                                    .unwrap_or_else(|| c.channels.contains(channel))
+                            })
+                        })
                 } else {
                     None
                 };
                 match (target, category) {
-                    (Target::ChannelDefault { .. }, Some(c)) => field(c.default_permissions.as_ref()),
-                    (Target::ChannelRole { role, .. }, Some(c)) => field(c.role_permissions.get(role)),
+                    (Target::ChannelDefault { .. }, Some(c)) => {
+                        field(c.default_permissions.as_ref())
+                    }
+                    (Target::ChannelRole { role, .. }, Some(c)) => {
+                        field(c.role_permissions.get(role))
+                    }
                     (Target::ChannelDefault { .. }, None) => field(default_permissions.as_ref()),
                     (Target::ChannelRole { role, .. }, None) => field(role_permissions.get(role)),
                     _ => (0, 0),
                 }
             }
             Target::ChannelMember { channel, user } => match store.channels.get(channel) {
-                Some(v0::Channel::TextChannel { member_permissions, .. }) => field(member_permissions.get(user)),
+                Some(v0::Channel::TextChannel {
+                    member_permissions, ..
+                }) => field(member_permissions.get(user)),
                 _ => (0, 0),
             },
             Target::Group { channel } => match store.channels.get(channel) {
-                Some(v0::Channel::Group { permissions, .. }) => (permissions.map(|p| p as u64).unwrap_or(*DEFAULT_PERMISSION_DIRECT_MESSAGE), 0),
+                Some(v0::Channel::Group { permissions, .. }) => (
+                    permissions
+                        .map(|p| p as u64)
+                        .unwrap_or(*DEFAULT_PERMISSION_DIRECT_MESSAGE),
+                    0,
+                ),
                 _ => (*DEFAULT_PERMISSION_DIRECT_MESSAGE, 0),
             },
-            Target::CategoryDefault { server, category } | Target::CategoryRole { server, category, .. } => {
-                let cat = store.servers.get(server).and_then(|sv| sv.categories.as_ref()).and_then(|c| c.iter().find(|c| &c.id == category));
+            Target::CategoryDefault { server, category }
+            | Target::CategoryRole {
+                server, category, ..
+            } => {
+                let cat = store
+                    .servers
+                    .get(server)
+                    .and_then(|sv| sv.categories.as_ref())
+                    .and_then(|c| c.iter().find(|c| &c.id == category));
                 match target {
-                    Target::CategoryDefault { .. } => field(cat.and_then(|c| c.default_permissions.as_ref())),
-                    Target::CategoryRole { role, .. } => field(cat.and_then(|c| c.role_permissions.get(role))),
+                    Target::CategoryDefault { .. } => {
+                        field(cat.and_then(|c| c.default_permissions.as_ref()))
+                    }
+                    Target::CategoryRole { role, .. } => {
+                        field(cat.and_then(|c| c.role_permissions.get(role)))
+                    }
                     _ => (0, 0),
                 }
             }
@@ -348,32 +667,56 @@ impl PermEditor {
     }
 
     /// `savePermissions()`: the API call for the edited value.
-    pub fn save_call(&self) -> impl FnOnce(zrzur_core::Api) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), zrzur_core::ApiError>> + Send>> {
+    pub fn save_call(
+        &self,
+    ) -> impl FnOnce(
+        zrzur_core::Api,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<(), zrzur_core::ApiError>> + Send>,
+    > {
         let target = self.target.clone();
         let (allow, deny) = self.value;
         move |api: zrzur_core::Api| {
             Box::pin(async move {
                 let ov = Override { allow, deny };
                 match target {
-                    Target::ServerDefault { server } => api.set_default_permissions(&server, allow).await.map(|_| ()),
-                    Target::ServerRole { server, role } => api.set_role_permissions(&server, &role, ov).await.map(|_| ()),
+                    Target::ServerDefault { server } => api
+                        .set_default_permissions(&server, allow)
+                        .await
+                        .map(|_| ()),
+                    Target::ServerRole { server, role } => api
+                        .set_role_permissions(&server, &role, ov)
+                        .await
+                        .map(|_| ()),
                     Target::ChannelDefault { channel } => {
                         let body = json!({ "permissions": { "allow": allow, "deny": deny } });
                         api.put_channel_default_permissions(&channel, &body).await
                     }
-                    Target::ChannelRole { channel, role } => api.set_channel_role_permissions(&channel, &role, ov).await.map(|_| ()),
-                    Target::ChannelMember { channel, user } => api.set_channel_member_permissions(&channel, &user, ov).await.map(|_| ()),
+                    Target::ChannelRole { channel, role } => api
+                        .set_channel_role_permissions(&channel, &role, ov)
+                        .await
+                        .map(|_| ()),
+                    Target::ChannelMember { channel, user } => api
+                        .set_channel_member_permissions(&channel, &user, ov)
+                        .await
+                        .map(|_| ()),
                     Target::Group { channel } => {
                         let body = json!({ "permissions": allow });
                         api.put_channel_default_permissions(&channel, &body).await
                     }
                     Target::CategoryDefault { server, category } => {
                         let body = json!({ "permissions": { "allow": allow, "deny": deny } });
-                        api.put_category_permissions(&server, &category, None, &body).await
+                        api.put_category_permissions(&server, &category, None, &body)
+                            .await
                     }
-                    Target::CategoryRole { server, category, role } => {
+                    Target::CategoryRole {
+                        server,
+                        category,
+                        role,
+                    } => {
                         let body = json!({ "permissions": { "allow": allow, "deny": deny } });
-                        api.put_category_permissions(&server, &category, Some(&role), &body).await
+                        api.put_category_permissions(&server, &category, Some(&role), &body)
+                            .await
                     }
                 }
             })
@@ -430,16 +773,21 @@ impl PermEditor {
     /// What the editor needs from the store, read before drawing.
     pub fn info(&self, s: &AppState) -> PermInfo {
         let (ctx, kind) = self.context(s);
-        PermInfo { ctx, kind, mine: self.mine(s) }
+        PermInfo {
+            ctx,
+            kind,
+            mine: self.mine(s),
+        }
     }
 
     /// Your own permission bits where these are set (`context.permission`).
     fn mine(&self, s: &AppState) -> u64 {
         let perms = Perms::new(&s.store);
         match &self.target {
-            Target::ServerDefault { server } | Target::ServerRole { server, .. } | Target::CategoryDefault { server, .. } | Target::CategoryRole { server, .. } => {
-                perms.server(server)
-            }
+            Target::ServerDefault { server }
+            | Target::ServerRole { server, .. }
+            | Target::CategoryDefault { server, .. }
+            | Target::CategoryRole { server, .. } => perms.server(server),
             other => perms.channel(other.channel().unwrap_or_default()),
         }
     }
@@ -467,7 +815,11 @@ impl PermEditor {
 
         if is_override {
             let item = |icon: L, colour: gpui::Hsla, label: String| {
-                hrow().gap(px(6.)).items_center().child(Icon::new(icon).size(px(14.)).text_color(colour)).child(label)
+                hrow()
+                    .gap(px(6.))
+                    .items_center()
+                    .child(Icon::new(icon).size(px(14.)).text_color(colour))
+                    .child(label)
             };
             col = col.child(
                 hrow()
@@ -477,7 +829,11 @@ impl PermEditor {
                     .text_size(px(12.))
                     .text_color(p.fg_muted)
                     .child(item(L::Check, success(), t("Allow").into_owned()))
-                    .child(item(L::Minus, parts::icon_muted(), t("Default (inherit)").into_owned()))
+                    .child(item(
+                        L::Minus,
+                        parts::icon_muted(),
+                        t("Default (inherit)").into_owned(),
+                    ))
                     .child(item(L::X, p.error, t("Deny").into_owned())),
             );
         }
@@ -494,12 +850,21 @@ impl PermEditor {
             );
         } else if is_admin_like(allow) {
             let mut sec = parts::untitled().row(
-                row(SharedString::from(format!("{id}-adminlike")), t("This can change almost anything in the server").into_owned())
-                    .icon(L::CircleAlert)
-                    .description(t("Manage server, permissions and roles together are close to full control.").into_owned()),
+                row(
+                    SharedString::from(format!("{id}-adminlike")),
+                    t("This can change almost anything in the server").into_owned(),
+                )
+                .icon(L::CircleAlert)
+                .description(
+                    t("Manage server, permissions and roles together are close to full control.")
+                        .into_owned(),
+                ),
             );
             let view = bits::VIEW_CHANNEL;
-            if matches!(self.target, Target::ServerRole { .. }) && allow & view != view && deny & view != view {
+            if matches!(self.target, Target::ServerRole { .. })
+                && allow & view != view
+                && deny & view != view
+            {
                 sec = sec.row(
                     row(SharedString::from(format!("{id}-private")), t("It doesn't see private channels yet").into_owned())
                         .icon(L::Lock)
@@ -527,7 +892,11 @@ impl PermEditor {
             }
         }
         for (heading, list) in groups.into_iter().filter(|g| !g.1.is_empty()) {
-            let mut sec = parts::section(if heading.is_empty() { String::new() } else { t(heading).into_owned() });
+            let mut sec = parts::section(if heading.is_empty() {
+                String::new()
+            } else {
+                t(heading).into_owned()
+            });
             for (e, desc) in list {
                 let bit = e.bit;
                 let have = mine & bit == bit;
@@ -535,11 +904,19 @@ impl PermEditor {
                 let mut description = v_flex().child(t(desc).into_owned());
                 if is_dangerous(e.key) && on {
                     description = description.child(
-                        div().mt(px(2.)).font_weight(FontWeight::SEMIBOLD).text_color(p.warning).child(crate::ui::dir_text::says(t("Powerful: give it only to people you trust."))),
+                        div()
+                            .mt(px(2.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(p.warning)
+                            .child(crate::ui::dir_text::says(t(
+                                "Powerful: give it only to people you trust.",
+                            ))),
                     );
                 }
                 let rid = SharedString::from(format!("{id}-perm-{}", e.key));
-                let mut r = row(rid, t(e.title).into_owned()).description_el(description).disabled(!have);
+                let mut r = row(rid, t(e.title).into_owned())
+                    .description_el(description)
+                    .disabled(!have);
                 if is_override {
                     let value = if on {
                         Tri::Allow
@@ -549,19 +926,25 @@ impl PermEditor {
                         Tri::Neutral
                     };
                     let entity = cx.entity().downgrade();
-                    r = r.control(override_switch(p, &format!("{id}-sw-{}", e.key), value, !have, move |target, _, cx| {
-                        let _ = entity.update(cx, |v, cx| {
-                            let ed = get(v);
-                            let (mut a, mut d) = (ed.value.0 & !bit, ed.value.1 & !bit);
-                            match target {
-                                Tri::Allow => a |= bit,
-                                Tri::Deny => d |= bit,
-                                Tri::Neutral => {}
-                            }
-                            ed.value = (a, d);
-                            cx.notify();
-                        });
-                    }));
+                    r = r.control(override_switch(
+                        p,
+                        &format!("{id}-sw-{}", e.key),
+                        value,
+                        !have,
+                        move |target, _, cx| {
+                            let _ = entity.update(cx, |v, cx| {
+                                let ed = get(v);
+                                let (mut a, mut d) = (ed.value.0 & !bit, ed.value.1 & !bit);
+                                match target {
+                                    Tri::Allow => a |= bit,
+                                    Tri::Deny => d |= bit,
+                                    Tri::Neutral => {}
+                                }
+                                ed.value = (a, d);
+                                cx.notify();
+                            });
+                        },
+                    ));
                 } else {
                     let entity = cx.entity().downgrade();
                     let flip = move |cx: &mut gpui::App| {
@@ -572,9 +955,15 @@ impl PermEditor {
                         });
                     };
                     let flip2 = flip.clone();
-                    r = r
-                        .on_click(move |_, cx| flip(cx))
-                        .control(parts::toggle(p, SharedString::from(format!("{id}-tg-{}", e.key)), on, move |_, _, cx| flip2(cx)).when_disabled(!have));
+                    r = r.on_click(move |_, cx| flip(cx)).control(
+                        parts::toggle(
+                            p,
+                            SharedString::from(format!("{id}-tg-{}", e.key)),
+                            on,
+                            move |_, _, cx| flip2(cx),
+                        )
+                        .when_disabled(!have),
+                    );
                 }
                 sec = sec.row(r);
             }
@@ -582,7 +971,10 @@ impl PermEditor {
         }
 
         let show = self.dirty() || extra_dirty;
-        let mut bar = SaveBar::new(show).saving(self.pending).error(self.error.clone()).can_save(!(extra_dirty && !extra_can_save));
+        let mut bar = SaveBar::new(show)
+            .saving(self.pending)
+            .error(self.error.clone())
+            .can_save(!(extra_dirty && !extra_can_save));
         if let Some(l) = save_label {
             bar = bar.label(l);
         }
@@ -616,7 +1008,12 @@ trait WhenDisabled {
 impl WhenDisabled for gpui::Stateful<gpui::Div> {
     fn when_disabled(self, off: bool) -> gpui::AnyElement {
         if off {
-            div().opacity(0.5).child(self).child(div().absolute().size_full().occlude()).relative().into_any_element()
+            div()
+                .opacity(0.5)
+                .child(self)
+                .child(div().absolute().size_full().occlude())
+                .relative()
+                .into_any_element()
         } else {
             self.into_any_element()
         }
@@ -639,13 +1036,18 @@ pub fn save<V: 'static>(
     ed.error = None;
     let call = ed.save_call();
     cx.notify();
-    crate::ui::api_call(state, cx, move |api| call(api), move |v: &mut V, r, cx| {
-        let ed = get(v);
-        ed.pending = false;
-        match r {
-            Ok(()) => ed.base = ed.value,
-            Err(e) => ed.error = Some(e),
-        }
-        cx.notify();
-    });
+    crate::ui::api_call(
+        state,
+        cx,
+        move |api| call(api),
+        move |v: &mut V, r, cx| {
+            let ed = get(v);
+            ed.pending = false;
+            match r {
+                Ok(()) => ed.base = ed.value,
+                Err(e) => ed.error = Some(e),
+            }
+            cx.notify();
+        },
+    );
 }

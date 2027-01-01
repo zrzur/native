@@ -38,8 +38,8 @@
 
 pub use zrzur_core as core;
 pub use zrzur_core::{
-    Api, ApiError, AppCore, Client, ClientBuilder, CoreEvent, Error, Event, Events, Result, Store, Token, block_on,
-    models, runtime,
+    Api, ApiError, AppCore, Client, ClientBuilder, CoreEvent, Error, Event, Events, Result, Store,
+    Token, block_on, models, runtime,
 };
 pub use zrzur_logic as logic;
 pub use zrzur_types as types;

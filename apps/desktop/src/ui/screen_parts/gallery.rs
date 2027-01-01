@@ -2,8 +2,9 @@
 //! chooses the places of a shortcuts widget. Two of the app's usual boxes.
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement,
-    Styled, Window, div, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder, px,
 };
 use gpui_component::{
     input::{InputEvent, InputState},
@@ -42,7 +43,12 @@ fn there(parts: &[Part], offer: &Offer) -> bool {
 }
 
 fn offers(s: &AppState) -> [Vec<Offer>; 2] {
-    let o = |kind, glyph, name: std::borrow::Cow<'static, str>| Offer { kind, glyph, name: name.into_owned(), path: None };
+    let o = |kind, glyph, name: std::borrow::Cow<'static, str>| Offer {
+        kind,
+        glyph,
+        name: name.into_owned(),
+        path: None,
+    };
     let widgets = vec![
         o("clock", "clock", t("Clock and date")),
         o("picture", "image", t("Picture")),
@@ -61,14 +67,20 @@ fn offers(s: &AppState) -> [Vec<Offer>; 2] {
         o("call", "waveform", t("The call")),
         o("stage", "monitor", t("Screen share")),
         o("callchat", "chat-centered-text", t("Call chat")),
-        Offer { path: Some("/video".into()), ..o("place", "play", t("Video")) },
+        Offer {
+            path: Some("/video".into()),
+            ..o("place", "play", t("Video"))
+        },
     ];
     let notes = s.store.channels.values().find_map(|c| match c {
         v0::Channel::SavedMessages { id, .. } => Some(id.clone()),
         _ => None,
     });
     if let Some(id) = notes {
-        parts.push(Offer { path: Some(format!("/channel/{id}")), ..o("place", "notebook", t("Saved notes")) });
+        parts.push(Offer {
+            path: Some(format!("/channel/{id}")),
+            ..o("place", "notebook", t("Saved notes"))
+        });
     }
     [widgets, parts]
 }
@@ -83,9 +95,17 @@ pub fn open(state: &Entity<AppState>, window: &mut Window, cx: &mut App) {
     frame::open(window, cx, Size::Px(474), false, view);
 }
 
-fn add(state: &Entity<AppState>, kind: &str, path: Option<String>, window: &mut Window, cx: &mut App) {
+fn add(
+    state: &Entity<AppState>,
+    kind: &str,
+    path: Option<String>,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let own = path.is_none();
-    let Some((parts, id)) = grid::add(&store::get().parts, kind, path, board::area().w) else { return };
+    let Some((parts, id)) = grid::add(&store::get().parts, kind, path, board::area().w) else {
+        return;
+    };
     arrange::commit(parts, cx);
     frame::close(window, cx);
     if own && matches!(kind, "place" | "picture" | "shortcuts") {
@@ -119,7 +139,10 @@ impl Render for Gallery {
                     let (st, kind, path) = (self.state.clone(), offer.kind, offer.path.clone());
                     line = line.child(
                         hrow()
-                            .id(SharedString::from(format!("add-{}-{}", offer.kind, offer.glyph)))
+                            .id(SharedString::from(format!(
+                                "add-{}-{}",
+                                offer.kind, offer.glyph
+                            )))
                             .flex_1()
                             .min_w_0()
                             .h(px(40.))
@@ -131,10 +154,19 @@ impl Render for Gallery {
                                 d.cursor_pointer()
                                     .hover(|d| d.bg(tok::nav_hover()))
                                     .active(|d| d.bg(tok::nav_selected()))
-                                    .on_click(move |_, window, cx| add(&st, kind, path.clone(), window, cx))
+                                    .on_click(move |_, window, cx| {
+                                        add(&st, kind, path.clone(), window, cx)
+                                    })
                             })
                             .child(icon(offer.glyph, 20., tok::fg_secondary()))
-                            .child(div().min_w_0().truncate().text_size(px(15.)).text_color(tok::fg_primary()).child(offer.name)),
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_size(px(15.))
+                                    .text_color(tok::fg_primary())
+                                    .child(offer.name),
+                            ),
                     );
                 }
                 rows = rows.child(line);
@@ -143,12 +175,25 @@ impl Render for Gallery {
                 v_flex()
                     .w_full()
                     .gap(px(4.))
-                    .child(hrow().px(px(10.)).child(div().text_size(px(12.)).font_weight(FontWeight::BOLD).text_color(tok::fg_muted()).child(title.into_owned())))
+                    .child(
+                        hrow().px(px(10.)).child(
+                            div()
+                                .text_size(px(12.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(tok::fg_muted())
+                                .child(title.into_owned()),
+                        ),
+                    )
                     .child(rows),
             );
         }
         let frame = Frame::new("parts-gallery").title(t("Add to your arrangement").into_owned());
-        if full { frame.description(t("It is full. Remove a part to add another.").into_owned()) } else { frame }.child(body)
+        if full {
+            frame.description(t("It is full. Remove a part to add another.").into_owned())
+        } else {
+            frame
+        }
+        .child(body)
     }
 }
 
@@ -166,9 +211,17 @@ struct Shortcuts {
 pub fn open_shortcuts(state: &Entity<AppState>, part: &str, window: &mut Window, cx: &mut App) {
     let (st, part) = (state.clone(), part.to_owned());
     let view = cx.new(|cx| {
-        let find = cx.new(|cx| InputState::new(window, cx).placeholder(t("Find a channel, a server or a conversation").into_owned()));
-        cx.subscribe(&find, |_, _, _: &InputEvent, cx| cx.notify()).detach();
-        Shortcuts { state: st, part, find }
+        let find = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(t("Find a channel, a server or a conversation").into_owned())
+        });
+        cx.subscribe(&find, |_, _, _: &InputEvent, cx| cx.notify())
+            .detach();
+        Shortcuts {
+            state: st,
+            part,
+            find,
+        }
     });
     // the choice is saved as it is made: remember what was there for Undo
     arrange::remember(store::get().parts);
@@ -178,7 +231,11 @@ pub fn open_shortcuts(state: &Entity<AppState>, part: &str, window: &mut Window,
 #[derive(Clone)]
 enum Line {
     Head(String),
-    Place { path: String, name: String, glyph: &'static str },
+    Place {
+        path: String,
+        name: String,
+        glyph: &'static str,
+    },
 }
 
 fn lines(s: &AppState, find: &str) -> Vec<Line> {
@@ -195,7 +252,11 @@ fn lines(s: &AppState, find: &str) -> Vec<Line> {
         .into_iter()
         .map(|path| {
             let l = crate::ui::tabs::label(s, path, false);
-            Line::Place { path: path.to_owned(), name: l.name, glyph: l.icon.unwrap_or("compass") }
+            Line::Place {
+                path: path.to_owned(),
+                name: l.name,
+                glyph: l.icon.unwrap_or("compass"),
+            }
         })
         .filter(|l| matches!(l, Line::Place { name, .. } if hit(name)))
         .collect();
@@ -208,7 +269,11 @@ fn lines(s: &AppState, find: &str) -> Vec<Line> {
         .map(|id| {
             let path = format!("/channel/{id}");
             let l = crate::ui::tabs::label(s, &path, false);
-            Line::Place { path, name: l.name, glyph: l.icon.unwrap_or("chat-circle") }
+            Line::Place {
+                path,
+                name: l.name,
+                glyph: l.icon.unwrap_or("chat-circle"),
+            }
         })
         .filter(|l| matches!(l, Line::Place { name, .. } if !name.is_empty() && hit(name)))
         .collect();
@@ -217,15 +282,34 @@ fn lines(s: &AppState, find: &str) -> Vec<Line> {
         let whole = hit(&server.name);
         let mut places = vec![];
         if whole {
-            places.push(Line::Place { path: format!("/server/{}", server.id), name: server.name.clone(), glyph: "house" });
+            places.push(Line::Place {
+                path: format!("/server/{}", server.id),
+                name: server.name.clone(),
+                glyph: "house",
+            });
         }
-        for id in s.store.server_layout(server).into_iter().flat_map(|(_, l)| l) {
-            if let Some(v0::Channel::TextChannel { name, parent: None, .. }) = s.store.channels.get(&id)
+        for id in s
+            .store
+            .server_layout(server)
+            .into_iter()
+            .flat_map(|(_, l)| l)
+        {
+            if let Some(v0::Channel::TextChannel {
+                name, parent: None, ..
+            }) = s.store.channels.get(&id)
                 && (whole || hit(name))
                 && zrzur_core::permissions::can(&s.store, &id, Permission::ViewChannel)
             {
-                let glyph = if crate::ui::voice_channel::is_voice(s, &id) { "speaker-high" } else { "hash" };
-                places.push(Line::Place { path: format!("/server/{}/channel/{id}", server.id), name: name.clone(), glyph });
+                let glyph = if crate::ui::voice_channel::is_voice(s, &id) {
+                    "speaker-high"
+                } else {
+                    "hash"
+                };
+                places.push(Line::Place {
+                    path: format!("/server/{}/channel/{id}", server.id),
+                    name: name.clone(),
+                    glyph,
+                });
             }
         }
         group(server.name.clone(), places, &mut out);
@@ -247,7 +331,12 @@ pub fn toggle(items: &mut Vec<String>, path: &str) {
 impl Render for Shortcuts {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let list = lines(self.state.read(cx), &self.find.read(cx).value());
-        let chosen = store::get().parts.into_iter().find(|p| p.id == self.part).map(|p| p.items).unwrap_or_default();
+        let chosen = store::get()
+            .parts
+            .into_iter()
+            .find(|p| p.id == self.part)
+            .map(|p| p.items)
+            .unwrap_or_default();
         let count = chosen.len();
         let part = self.part.clone();
         let view = cx.entity().downgrade();
@@ -262,7 +351,15 @@ impl Render for Shortcuts {
                             .px(px(10.))
                             .items_end()
                             .pb(px(4.))
-                            .child(div().min_w_0().truncate().text_size(px(12.)).font_weight(FontWeight::BOLD).text_color(tok::fg_muted()).child(crate::ui::dir_text::auto_one(&name)))
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_size(px(12.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(tok::fg_muted())
+                                    .child(crate::ui::dir_text::auto_one(&name)),
+                            )
                             .into_any_element(),
                         Line::Place { path, name, glyph } => {
                             use crate::ui::sidebar::Attention;
@@ -270,19 +367,41 @@ impl Render for Shortcuts {
                             let (part, view) = (part.clone(), view.clone());
                             // whose conversation it is: its own picture
                             let face = if path.starts_with("/channel/") {
-                                super::widgets::place_face(state.read(cx), &crate::ui::colors(cx), &path, 20.).0
+                                super::widgets::place_face(
+                                    state.read(cx),
+                                    &crate::ui::colors(cx),
+                                    &path,
+                                    20.,
+                                )
+                                .0
                             } else {
                                 icon(glyph, 18., tok::fg_muted()).into_any_element()
                             };
                             crate::ui::sidebar::menu_button(
                                 SharedString::from(format!("shortcut-pick-{path}")),
-                                if on { Attention::Selected } else { Attention::Normal },
-                                div().flex_none().w(px(20.)).flex().justify_center().child(face),
+                                if on {
+                                    Attention::Selected
+                                } else {
+                                    Attention::Normal
+                                },
+                                div()
+                                    .flex_none()
+                                    .w(px(20.))
+                                    .flex()
+                                    .justify_center()
+                                    .child(face),
                                 true,
                             )
                             .mx_0()
                             .w_full()
-                            .child(div().flex_1().min_w_0().truncate().when(crate::ui::is_rtl(), |d| d.text_right()).child(crate::ui::dir_text::auto_one(&name)))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .when(crate::ui::is_rtl(), |d| d.text_right())
+                                    .child(crate::ui::dir_text::auto_one(&name)),
+                            )
                             .on_click(move |_, _, cx| {
                                 store::change(|l| {
                                     if let Some(p) = l.parts.iter_mut().find(|p| p.id == part) {
@@ -301,18 +420,38 @@ impl Render for Shortcuts {
         let high = (f32::from(window.viewport_size().height) - 330.).clamp(160., 440.);
         Frame::new("shortcuts-box")
             .title(t("Shortcuts").into_owned())
-            .description(crate::ui::tf("{0} of {1} chosen", &[crate::ui::arg(count.to_string()), crate::ui::arg(MAX_SHORTCUTS.to_string())]))
+            .description(crate::ui::tf(
+                "{0} of {1} chosen",
+                &[
+                    crate::ui::arg(count.to_string()),
+                    crate::ui::arg(MAX_SHORTCUTS.to_string()),
+                ],
+            ))
             .show_close(false)
-            .action(Action::new(t("Done").into_owned()).on_click(|window, cx| frame::close(window, cx)))
-            .child(crate::ui::kit::TextField::new("shortcuts-find", &self.find).start_icon("magnifying-glass"))
-            .child(div().w_full().h(px(high)).pt(px(8.)).child(rows.size_full()))
+            .action(
+                Action::new(t("Done").into_owned()).on_click(|window, cx| frame::close(window, cx)),
+            )
+            .child(
+                crate::ui::kit::TextField::new("shortcuts-find", &self.find)
+                    .start_icon("magnifying-glass"),
+            )
+            .child(
+                div()
+                    .w_full()
+                    .h(px(high))
+                    .pt(px(8.))
+                    .child(rows.size_full()),
+            )
     }
 }
 
 /// `screen-parts gallery`, `screen-parts shut` (the open box), `screen-parts set <n>`
 #[cfg(debug_assertions)]
 pub fn dev(state: &Entity<AppState>, arg: &str, cx: &mut App) {
-    let part = arg.strip_prefix("set ").and_then(|n| n.trim().parse::<usize>().ok()).and_then(|n| store::get().parts.into_iter().nth(n));
+    let part = arg
+        .strip_prefix("set ")
+        .and_then(|n| n.trim().parse::<usize>().ok())
+        .and_then(|n| store::get().parts.into_iter().nth(n));
     let state = state.clone();
     for handle in cx.windows() {
         let (state, part) = (state.clone(), part.clone());
@@ -348,8 +487,17 @@ mod tests {
 
     #[test]
     fn one_of_each_but_places_and_pictures() {
-        let parts = vec![store::make("clock", 10., None), store::make("place", 10., Some("/video".into())), store::make("picture", 10., None)];
-        let o = |kind, path: Option<&str>| Offer { kind, glyph: "x", name: String::new(), path: path.map(str::to_owned) };
+        let parts = vec![
+            store::make("clock", 10., None),
+            store::make("place", 10., Some("/video".into())),
+            store::make("picture", 10., None),
+        ];
+        let o = |kind, path: Option<&str>| Offer {
+            kind,
+            glyph: "x",
+            name: String::new(),
+            path: path.map(str::to_owned),
+        };
         assert!(there(&parts, &o("clock", None)));
         assert!(there(&parts, &o("place", Some("/video"))));
         assert!(!there(&parts, &o("place", None)));

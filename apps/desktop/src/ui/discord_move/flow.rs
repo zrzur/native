@@ -15,9 +15,9 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, AppContext, ClipboardItem, Context, Entity, FontWeight, InteractiveElement, IntoElement,
-    ObjectFit, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, StyledImage, Subscription,
-    Task, Window, div, img, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, ClipboardItem, Context, Entity, FontWeight, InteractiveElement,
+    IntoElement, ObjectFit, ParentElement, Render, SharedString, StatefulInteractiveElement,
+    Styled, StyledImage, Subscription, Task, Window, div, img, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     input::{InputEvent, InputState, TextareaState},
@@ -26,8 +26,9 @@ use gpui_component::{
 use serde_json::Value;
 use zrzur_core::routes_dmove::DISCORD_MOVE_ORIGIN as ORIGIN;
 use zrzur_core::types::discord_move::{
-    DataDiscordMoveBuild, DiscordAnnounceChannel, DiscordGuild, DiscordGuildRole, DiscordMove, DiscordMoveChoice,
-    DiscordMoveGroup, DiscordMoveItem, DiscordMoveLink, DiscordMovePreview, DiscordMoveSkip, DiscordMoveState,
+    DataDiscordMoveBuild, DiscordAnnounceChannel, DiscordGuild, DiscordGuildRole, DiscordMove,
+    DiscordMoveChoice, DiscordMoveGroup, DiscordMoveItem, DiscordMoveLink, DiscordMovePreview,
+    DiscordMoveSkip, DiscordMoveState,
 };
 use zrzur_i18n::{t, t_args};
 
@@ -120,10 +121,17 @@ pub fn fault_of(e: &zrzur_core::ApiError) -> Fault {
         if v.get("type").is_some_and(Value::is_string) {
             Some(v.clone())
         } else {
-            v.as_object()?.values().find(|x| x.get("type").is_some_and(Value::is_string)).cloned()
+            v.as_object()?
+                .values()
+                .find(|x| x.get("type").is_some_and(Value::is_string))
+                .cloned()
         }
     });
-    let ty = found.as_ref().and_then(|v| v.get("type")).and_then(Value::as_str).unwrap_or("");
+    let ty = found
+        .as_ref()
+        .and_then(|v| v.get("type"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
     let kind = match ty {
         "FeatureDisabled" => Failure::Disabled,
         "LinkedSignInFailed" => Failure::LinkFailed,
@@ -140,9 +148,22 @@ pub fn fault_of(e: &zrzur_core::ApiError) -> Fault {
         "NotFound" => Failure::NotFound,
         _ => Failure::Other,
     };
-    let active = found.as_ref().and_then(|v| v.get("id")).and_then(Value::as_str).map(str::to_owned);
-    let resets_at = found.as_ref().and_then(|v| v.get("resets_at")).and_then(Value::as_i64).filter(|t| *t > 0);
-    Fault { kind, text: crate::ui::modals::error_message(e), active, resets_at }
+    let active = found
+        .as_ref()
+        .and_then(|v| v.get("id"))
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let resets_at = found
+        .as_ref()
+        .and_then(|v| v.get("resets_at"))
+        .and_then(Value::as_i64)
+        .filter(|t| *t > 0);
+    Fault {
+        kind,
+        text: crate::ui::modals::error_message(e),
+        active,
+        resets_at,
+    }
 }
 
 /// `failureText`
@@ -179,32 +200,67 @@ fn creation_limit(at: Option<i64>) -> String {
                 &[arg(format!("\u{2068}{when}\u{2069}"))],
             )
         }
-        None => t("You have made as many new servers as you can for now. Try again later.").into_owned(),
+        None => {
+            t("You have made as many new servers as you can for now. Try again later.").into_owned()
+        }
     }
 }
 
 // ------------------------------------------------------- discordMove.ts
 
 /// `READ_PHASES`, `BUILD_PHASES`
-const READ_PHASES: [&str; 6] = ["guild", "channels", "onboarding", "welcome", "automod", "events"];
-const BUILD_PHASES: [&str; 8] =
-    ["structure", "look", "emoji", "stickers", "rules", "events_build", "automod_build", "carry_over"];
+const READ_PHASES: [&str; 6] = [
+    "guild",
+    "channels",
+    "onboarding",
+    "welcome",
+    "automod",
+    "events",
+];
+const BUILD_PHASES: [&str; 8] = [
+    "structure",
+    "look",
+    "emoji",
+    "stickers",
+    "rules",
+    "events_build",
+    "automod_build",
+    "carry_over",
+];
 
 /// `overallProgress`: 0..1
 pub fn overall_progress(m: &DiscordMove) -> f32 {
-    if matches!(m.state, DiscordMoveState::Announcing | DiscordMoveState::Done) {
+    if matches!(
+        m.state,
+        DiscordMoveState::Announcing | DiscordMoveState::Done
+    ) {
         return 1.;
     }
-    let phases: &[&str] = if m.state == DiscordMoveState::Building { &BUILD_PHASES } else { &READ_PHASES };
-    let Some(index) = phases.iter().position(|p| Some(*p) == m.phase.as_deref()) else { return 0. };
-    let part = if m.progress.total > 0 { (m.progress.done as f32 / m.progress.total as f32).min(1.) } else { 0. };
+    let phases: &[&str] = if m.state == DiscordMoveState::Building {
+        &BUILD_PHASES
+    } else {
+        &READ_PHASES
+    };
+    let Some(index) = phases.iter().position(|p| Some(*p) == m.phase.as_deref()) else {
+        return 0.;
+    };
+    let part = if m.progress.total > 0 {
+        (m.progress.done as f32 / m.progress.total as f32).min(1.)
+    } else {
+        0.
+    };
     ((index as f32 + part) / phases.len() as f32).min(1.)
 }
 
 /// `phaseStates`: (phase, 0 done / 1 now / 2 next)
 fn phase_states(m: &DiscordMove) -> Vec<(&'static str, u8)> {
-    let finished = matches!(m.state, DiscordMoveState::Announcing | DiscordMoveState::Done);
-    let index = BUILD_PHASES.iter().position(|p| Some(*p) == m.phase.as_deref());
+    let finished = matches!(
+        m.state,
+        DiscordMoveState::Announcing | DiscordMoveState::Done
+    );
+    let index = BUILD_PHASES
+        .iter()
+        .position(|p| Some(*p) == m.phase.as_deref());
     BUILD_PHASES
         .iter()
         .enumerate()
@@ -257,20 +313,32 @@ pub fn trim_structure(structure: &Value, skip: &BTreeSet<String>) -> Value {
         list.and_then(Value::as_array)
             .map(|l| {
                 l.iter()
-                    .filter(|c| !c.get("key").and_then(Value::as_str).is_some_and(|k| skip.contains(k)))
+                    .filter(|c| {
+                        !c.get("key")
+                            .and_then(Value::as_str)
+                            .is_some_and(|k| skip.contains(k))
+                    })
                     .map(keep_rights)
                     .collect()
             })
             .unwrap_or_default()
     };
     let mut out = structure.clone();
-    let Some(obj) = out.as_object_mut() else { return out };
-    obj.insert("channels".into(), Value::Array(channels(structure.get("channels"))));
+    let Some(obj) = out.as_object_mut() else {
+        return out;
+    };
+    obj.insert(
+        "channels".into(),
+        Value::Array(channels(structure.get("channels"))),
+    );
     if let Some(cats) = structure.get("categories").and_then(Value::as_array) {
         let kept: Vec<Value> = cats
             .iter()
             .filter_map(|cat| {
-                let had = cat.get("channels").and_then(Value::as_array).is_some_and(|l| !l.is_empty());
+                let had = cat
+                    .get("channels")
+                    .and_then(Value::as_array)
+                    .is_some_and(|l| !l.is_empty());
                 let mut c = keep_rights(cat);
                 let left = channels(cat.get("channels"));
                 let empty = left.is_empty();
@@ -285,12 +353,20 @@ pub fn trim_structure(structure: &Value, skip: &BTreeSet<String>) -> Value {
     if let Some(roles) = structure.get("roles").and_then(Value::as_array) {
         let kept: Vec<Value> = roles
             .iter()
-            .filter(|r| !r.get("key").and_then(Value::as_str).is_some_and(|k| skip.contains(k)))
+            .filter(|r| {
+                !r.get("key")
+                    .and_then(Value::as_str)
+                    .is_some_and(|k| skip.contains(k))
+            })
             .cloned()
             .collect();
         obj.insert("roles".into(), Value::Array(kept));
     }
-    if structure.get("system_channel").and_then(Value::as_str).is_some_and(|k| skip.contains(k)) {
+    if structure
+        .get("system_channel")
+        .and_then(Value::as_str)
+        .is_some_and(|k| skip.contains(k))
+    {
         obj.insert("system_channel".into(), Value::Null);
     }
     out
@@ -338,17 +414,45 @@ fn default_choices(p: &DiscordMovePreview, manage_server: bool, carry_over: bool
 }
 
 /// `buildRequest`
-pub fn build_request(p: &DiscordMovePreview, c: &Choices, name: &str, into: Option<String>) -> DataDiscordMoveBuild {
+pub fn build_request(
+    p: &DiscordMovePreview,
+    c: &Choices,
+    name: &str,
+    into: Option<String>,
+) -> DataDiscordMoveBuild {
     let structure = trim_structure(&p.structure, &c.skip);
     let roles: BTreeSet<String> = structure
         .get("roles")
         .and_then(Value::as_array)
-        .map(|l| l.iter().filter_map(|r| r.get("key").and_then(Value::as_str).map(str::to_owned)).collect())
+        .map(|l| {
+            l.iter()
+                .filter_map(|r| r.get("key").and_then(Value::as_str).map(str::to_owned))
+                .collect()
+        })
         .unwrap_or_default();
-    let held: BTreeSet<&str> = p.groups.roles.items.iter().filter(|i| i.held_back).map(|i| i.id.as_str()).collect();
-    let moderation: BTreeSet<&str> = p.groups.roles.items.iter().filter(|i| i.moderation).map(|i| i.id.as_str()).collect();
-    let skipped =
-        |g: &DiscordMoveGroup| g.items.iter().map(|i| i.id.clone()).filter(|id| c.skip.contains(id)).collect::<Vec<_>>();
+    let held: BTreeSet<&str> = p
+        .groups
+        .roles
+        .items
+        .iter()
+        .filter(|i| i.held_back)
+        .map(|i| i.id.as_str())
+        .collect();
+    let moderation: BTreeSet<&str> = p
+        .groups
+        .roles
+        .items
+        .iter()
+        .filter(|i| i.moderation)
+        .map(|i| i.id.as_str())
+        .collect();
+    let skipped = |g: &DiscordMoveGroup| {
+        g.items
+            .iter()
+            .map(|i| i.id.clone())
+            .filter(|id| c.skip.contains(id))
+            .collect::<Vec<_>>()
+    };
     DataDiscordMoveBuild {
         name: name.trim().to_owned(),
         structure,
@@ -366,8 +470,20 @@ pub fn build_request(p: &DiscordMovePreview, c: &Choices, name: &str, into: Opti
             events: skipped(&p.groups.events),
         },
         carry_over: c.carry_over,
-        no_carry: c.no_carry.iter().filter(|k| roles.contains(*k) && !held.contains(k.as_str())).cloned().collect(),
-        carry: c.carry.iter().filter(|k| roles.contains(*k) && !held.contains(k.as_str()) && moderation.contains(k.as_str())).cloned().collect(),
+        no_carry: c
+            .no_carry
+            .iter()
+            .filter(|k| roles.contains(*k) && !held.contains(k.as_str()))
+            .cloned()
+            .collect(),
+        carry: c
+            .carry
+            .iter()
+            .filter(|k| {
+                roles.contains(*k) && !held.contains(k.as_str()) && moderation.contains(k.as_str())
+            })
+            .cloned()
+            .collect(),
         into,
     }
 }
@@ -376,7 +492,10 @@ pub fn build_request(p: &DiscordMovePreview, c: &Choices, name: &str, into: Opti
 fn skipped_groups(m: &DiscordMove) -> Vec<(String, String, Vec<String>)> {
     let mut out: Vec<(String, String, Vec<String>)> = vec![];
     for s in m.result.iter().flat_map(|r| r.skipped.iter()) {
-        match out.iter_mut().find(|(k, r, _)| *k == s.kind && *r == s.reason) {
+        match out
+            .iter_mut()
+            .find(|(k, r, _)| *k == s.kind && *r == s.reason)
+        {
             Some(g) => g.2.push(s.name.clone()),
             None => out.push((s.kind.clone(), s.reason.clone(), vec![s.name.clone()])),
         }
@@ -403,13 +522,20 @@ fn isolate(s: &str) -> String {
 /// A name on its own (`<Bidi>` in a flex item): its own direction, at the
 /// start of the line, cut with an ellipsis
 fn name_el(s: &str) -> AnyElement {
-    hrow().min_w_0().child(crate::ui::dir_text::says_one(s)).into_any_element()
+    hrow()
+        .min_w_0()
+        .child(crate::ui::dir_text::says_one(s))
+        .into_any_element()
 }
 
 /// A rich msgid (`… <0>link</0> …`) split around its one tag
 fn split_rich(s: &str) -> (String, String, String) {
     match (s.find("<0>"), s.find("</0>")) {
-        (Some(a), Some(b)) if b > a => (s[..a].to_owned(), s[a + 3..b].to_owned(), s[b + 4..].to_owned()),
+        (Some(a), Some(b)) if b > a => (
+            s[..a].to_owned(),
+            s[a + 3..b].to_owned(),
+            s[b + 4..].to_owned(),
+        ),
         _ => (s.to_owned(), String::new(), String::new()),
     }
 }
@@ -475,7 +601,8 @@ pub fn page(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> Enti
 
 /// The page and its window, if it was made
 pub fn current() -> Option<(Entity<MovePage>, Option<gpui::AnyWindowHandle>)> {
-    PAGE.with(|p| p.borrow().clone()).map(|p| (p, WINDOW.with(|w| w.get())))
+    PAGE.with(|p| p.borrow().clone())
+        .map(|p| (p, WINDOW.with(|w| w.get())))
 }
 
 /// Runs an API call off the UI thread; the error keeps its kind.
@@ -488,13 +615,20 @@ fn run<T, Fut>(
     T: Send + 'static,
     Fut: std::future::Future<Output = Result<T, zrzur_core::ApiError>> + Send + 'static,
 {
-    let Some(api) = this.state.read(cx).api.clone() else { return };
+    let Some(api) = this.state.read(cx).api.clone() else {
+        return;
+    };
     let fut = call(api);
     cx.spawn(async move |this, cx| {
         let result = match crate::runtime::run(fut).await {
             Ok(Ok(v)) => Ok(v),
             Ok(Err(e)) => Err(fault_of(&e)),
-            Err(e) => Err(Fault { kind: Failure::Other, text: e.to_string(), active: None, resets_at: None }),
+            Err(e) => Err(Fault {
+                kind: Failure::Other,
+                text: e.to_string(),
+                active: None,
+                resets_at: None,
+            }),
         };
         let _ = this.update(cx, |view, cx| {
             done(view, result, cx);
@@ -507,20 +641,27 @@ fn run<T, Fut>(
 impl MovePage {
     fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let name = cx.new(|cx| InputState::new(window, cx));
-        let text =
-            cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).auto_grow(4, 8));
+        let text = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .spell_checker(crate::ui::spellcheck::checker())
+                .auto_grow(4, 8)
+        });
         let subs = vec![
-            cx.subscribe_in(&name, window, |_: &mut Self, input, ev: &InputEvent, window, cx| {
-                if let InputEvent::Change = ev {
-                    // `maxlength`
-                    let v = input.read(cx).value().to_string();
-                    if v.chars().count() > NAME_LIMIT {
-                        let cut: String = v.chars().take(NAME_LIMIT).collect();
-                        input.update(cx, |s, cx| s.set_value(cut, window, cx));
+            cx.subscribe_in(
+                &name,
+                window,
+                |_: &mut Self, input, ev: &InputEvent, window, cx| {
+                    if let InputEvent::Change = ev {
+                        // `maxlength`
+                        let v = input.read(cx).value().to_string();
+                        if v.chars().count() > NAME_LIMIT {
+                            let cut: String = v.chars().take(NAME_LIMIT).collect();
+                            input.update(cx, |s, cx| s.set_value(cut, window, cx));
+                        }
+                        cx.notify();
                     }
-                    cx.notify();
-                }
-            }),
+                },
+            ),
             cx.observe(&text, |_, _, cx| cx.notify()),
         ];
         let mut this = Self {
@@ -566,24 +707,33 @@ impl MovePage {
         if self.demo {
             return;
         }
-        run(self, cx, |api| async move { api.discord_moves().await }, |this, r, cx| {
-            // canned data took over meanwhile
-            if this.demo {
-                return;
-            }
-            match r {
-                Ok(list) => {
-                    if let Some(open) = list.into_iter().find(|m| m.state.open()) {
-                        this.show_move(open, cx);
-                        return;
-                    }
+        run(
+            self,
+            cx,
+            |api| async move { api.discord_moves().await },
+            |this, r, cx| {
+                // canned data took over meanwhile
+                if this.demo {
+                    return;
                 }
-                // not switched on here: the page says so itself
-                Err(f) if matches!(f.kind, Failure::NotFound | Failure::Disabled) => {}
-                Err(f) => this.fail(f),
-            }
-            this.stage = if this.link.is_some() { Stage::Pick } else { Stage::Intro };
-        });
+                match r {
+                    Ok(list) => {
+                        if let Some(open) = list.into_iter().find(|m| m.state.open()) {
+                            this.show_move(open, cx);
+                            return;
+                        }
+                    }
+                    // not switched on here: the page says so itself
+                    Err(f) if matches!(f.kind, Failure::NotFound | Failure::Disabled) => {}
+                    Err(f) => this.fail(f),
+                }
+                this.stage = if this.link.is_some() {
+                    Stage::Pick
+                } else {
+                    Stage::Intro
+                };
+            },
+        );
     }
 
     /// The page opened again from an entry point: where the move is now
@@ -608,15 +758,21 @@ impl MovePage {
             return;
         }
         let id = id.to_owned();
-        run(self, cx, move |api| async move { api.discord_move(&id).await }, |this, r, cx| match r {
-            Ok(m) => this.show_move(m, cx),
-            Err(f) => this.fail(f),
-        });
+        run(
+            self,
+            cx,
+            move |api| async move { api.discord_move(&id).await },
+            |this, r, cx| match r {
+                Ok(m) => this.show_move(m, cx),
+                Err(f) => this.fail(f),
+            },
+        );
     }
 
     /// `showMove`: from the list, a return, a look or an event
     pub(super) fn show_move(&mut self, next: DiscordMove, cx: &mut Context<Self>) {
-        let entered = self.mv.as_ref().map(|m| (m.id.clone(), m.state)) != Some((next.id.clone(), next.state));
+        let entered = self.mv.as_ref().map(|m| (m.id.clone(), m.state))
+            != Some((next.id.clone(), next.state));
         let next = merge_move(self.mv.as_ref(), next);
         let id = next.id.clone();
         let state = next.state;
@@ -661,7 +817,10 @@ impl MovePage {
     /// The slow look every 5 s while the move reads or builds
     fn slow_look(&mut self, cx: &mut Context<Self>) {
         let running = self.mv.as_ref().filter(|m| {
-            matches!(m.state, DiscordMoveState::Queued | DiscordMoveState::Reading | DiscordMoveState::Building)
+            matches!(
+                m.state,
+                DiscordMoveState::Queued | DiscordMoveState::Reading | DiscordMoveState::Building
+            )
         });
         let Some(m) = running.filter(|_| !self.demo) else {
             self.looking = None;
@@ -681,12 +840,17 @@ impl MovePage {
                             return false;
                         }
                         let id = id.clone();
-                        run(this, cx, move |api| async move { api.discord_move(&id).await }, |this, r, cx| {
-                            // the next look tries again
-                            if let Ok(m) = r {
-                                this.show_move(m, cx);
-                            }
-                        });
+                        run(
+                            this,
+                            cx,
+                            move |api| async move { api.discord_move(&id).await },
+                            |this, r, cx| {
+                                // the next look tries again
+                                if let Ok(m) = r {
+                                    this.show_move(m, cx);
+                                }
+                            },
+                        );
                         true
                     })
                     .unwrap_or(false);
@@ -708,31 +872,47 @@ impl MovePage {
         self.failure = None;
         self.notice = None;
         cx.notify();
-        run(self, cx, |api| async move { api.discord_move_link_start(ORIGIN).await }, |this, r, cx| {
-            this.busy = false;
-            match r {
-                Ok(url) if safe_url(&url) => {
-                    super::started(false, &url);
-                    super::open_discord(&url, cx);
+        run(
+            self,
+            cx,
+            |api| async move { api.discord_move_link_start(ORIGIN).await },
+            |this, r, cx| {
+                this.busy = false;
+                match r {
+                    Ok(url) if safe_url(&url) => {
+                        super::started(false, &url);
+                        super::open_discord(&url, cx);
+                    }
+                    Ok(_) => this.fail(Fault {
+                        kind: Failure::Other,
+                        text: t("That did not work.").into_owned(),
+                        active: None,
+                        resets_at: None,
+                    }),
+                    Err(f) => this.fail(f),
                 }
-                Ok(_) => this.fail(Fault {
-                    kind: Failure::Other,
-                    text: t("That did not work.").into_owned(),
-                    active: None,
-                    resets_at: None,
-                }),
-                Err(f) => this.fail(f),
-            }
-        });
+            },
+        );
     }
 
     /// `signInReturned`
     pub(super) fn sign_in_returned(&mut self, query: &[(String, String)], cx: &mut Context<Self>) {
-        let get = |k: &str| query.iter().find(|(key, _)| key == k).map(|(_, v)| v.clone()).unwrap_or_default();
+        let get = |k: &str| {
+            query
+                .iter()
+                .find(|(key, _)| key == k)
+                .map(|(_, v)| v.clone())
+                .unwrap_or_default()
+        };
         let (code, state) = (get("code"), get("state"));
         if query.iter().any(|(k, _)| k == "error") || code.is_empty() || state.is_empty() {
-            self.notice = Some(t("The Discord sign-in was cancelled. Nothing was read.").into_owned());
-            self.stage = if self.link.is_some() { Stage::Pick } else { Stage::Intro };
+            self.notice =
+                Some(t("The Discord sign-in was cancelled. Nothing was read.").into_owned());
+            self.stage = if self.link.is_some() {
+                Stage::Pick
+            } else {
+                Stage::Intro
+            };
             cx.notify();
             return;
         }
@@ -745,19 +925,24 @@ impl MovePage {
         self.busy = true;
         self.stage = Stage::Loading;
         cx.notify();
-        run(self, cx, move |api| async move { api.discord_move_link_finish(&code, &state).await }, |this, r, _| {
-            this.busy = false;
-            match r {
-                Ok(link) => {
-                    this.link = Some(link);
-                    this.stage = Stage::Pick;
+        run(
+            self,
+            cx,
+            move |api| async move { api.discord_move_link_finish(&code, &state).await },
+            |this, r, _| {
+                this.busy = false;
+                match r {
+                    Ok(link) => {
+                        this.link = Some(link);
+                        this.stage = Stage::Pick;
+                    }
+                    Err(f) => {
+                        this.fail(f);
+                        this.stage = Stage::Intro;
+                    }
                 }
-                Err(f) => {
-                    this.fail(f);
-                    this.stage = Stage::Intro;
-                }
-            }
-        });
+            },
+        );
     }
 
     /// `pickGuild`: start the move, then Discord's page to add the bot
@@ -776,31 +961,42 @@ impl MovePage {
         self.busy = true;
         cx.notify();
         let manage = self.automod;
-        run(self, cx, move |api| async move { api.discord_move_create(&guild, ORIGIN, manage).await }, |this, r, cx| {
-            this.busy = false;
-            match r {
-                Ok(made) => {
-                    let url = made.bot_url.clone();
-                    this.pending = Some((made.discord_move.id.clone(), url.clone()));
-                    this.show_move(made.discord_move, cx);
-                    if safe_url(&url) {
-                        super::started(true, &url);
-                        super::open_discord(&url, cx);
+        run(
+            self,
+            cx,
+            move |api| async move { api.discord_move_create(&guild, ORIGIN, manage).await },
+            |this, r, cx| {
+                this.busy = false;
+                match r {
+                    Ok(made) => {
+                        let url = made.bot_url.clone();
+                        this.pending = Some((made.discord_move.id.clone(), url.clone()));
+                        this.show_move(made.discord_move, cx);
+                        if safe_url(&url) {
+                            super::started(true, &url);
+                            super::open_discord(&url, cx);
+                        }
                     }
+                    // one open move at a time: carry on with the one already there
+                    Err(f) if f.active.is_some() => {
+                        let id = f.active.clone().unwrap_or_default();
+                        this.fetch(&id, cx);
+                    }
+                    Err(f) => this.fail(f),
                 }
-                // one open move at a time: carry on with the one already there
-                Err(f) if f.active.is_some() => {
-                    let id = f.active.clone().unwrap_or_default();
-                    this.fetch(&id, cx);
-                }
-                Err(f) => this.fail(f),
-            }
-        });
+            },
+        );
     }
 
     /// `botReturned`
     pub(super) fn bot_returned(&mut self, query: &[(String, String)], cx: &mut Context<Self>) {
-        let get = |k: &str| query.iter().find(|(key, _)| key == k).map(|(_, v)| v.clone()).unwrap_or_default();
+        let get = |k: &str| {
+            query
+                .iter()
+                .find(|(key, _)| key == k)
+                .map(|(_, v)| v.clone())
+                .unwrap_or_default()
+        };
         let (code, state, guild) = (get("code"), get("state"), get("guild_id"));
         let denied = query.iter().any(|(k, _)| k == "error") || code.is_empty() || state.is_empty();
         if self.demo {
@@ -829,17 +1025,22 @@ impl MovePage {
                     .find(|m| Some(&m.id) == pending.as_ref())
                     .or_else(|| {
                         list.iter().find(|m| {
-                            m.state == DiscordMoveState::AwaitingBot && (guild.is_empty() || m.guild_id == guild)
+                            m.state == DiscordMoveState::AwaitingBot
+                                && (guild.is_empty() || m.guild_id == guild)
                         })
                     })
                     .cloned();
-                let Some(target) = target else { return Ok((None, false)) };
+                let Some(target) = target else {
+                    return Ok((None, false));
+                };
                 if denied {
                     // said no at Discord: this move ends, nothing was read
                     let _ = api.discord_move_cancel(&target.id).await;
                     return Ok((None, true));
                 }
-                api.discord_move_bot(&target.id, &code, &state, &guild).await.map(|m| (Some(m), false))
+                api.discord_move_bot(&target.id, &code, &state, &guild)
+                    .await
+                    .map(|m| (Some(m), false))
             },
             |this, r, cx| {
                 this.busy = false;
@@ -851,7 +1052,8 @@ impl MovePage {
                     Ok((None, cancelled)) => {
                         if cancelled {
                             this.pending = None;
-                            this.notice = Some(t("The bot was not added, so nothing was read.").into_owned());
+                            this.notice =
+                                Some(t("The bot was not added, so nothing was read.").into_owned());
                         }
                         this.mv = None;
                         this.begin(cx);
@@ -863,48 +1065,72 @@ impl MovePage {
     }
 
     /// `act`: a call on the move on screen that answers with the move
-    fn act<Fut>(&mut self, cx: &mut Context<Self>, call: impl FnOnce(zrzur_core::Api, String) -> Fut + 'static)
-    where
-        Fut: std::future::Future<Output = Result<DiscordMove, zrzur_core::ApiError>> + Send + 'static,
+    fn act<Fut>(
+        &mut self,
+        cx: &mut Context<Self>,
+        call: impl FnOnce(zrzur_core::Api, String) -> Fut + 'static,
+    ) where
+        Fut: std::future::Future<Output = Result<DiscordMove, zrzur_core::ApiError>>
+            + Send
+            + 'static,
     {
-        let Some(id) = self.mv.as_ref().map(|m| m.id.clone()) else { return };
+        let Some(id) = self.mv.as_ref().map(|m| m.id.clone()) else {
+            return;
+        };
         if self.busy {
             return;
         }
         self.busy = true;
         self.failure = None;
         cx.notify();
-        run(self, cx, move |api| call(api, id), |this, r, cx| {
-            this.busy = false;
-            match r {
-                Ok(m) => this.show_move(m, cx),
-                Err(f) => this.fail(f),
-            }
-        });
+        run(
+            self,
+            cx,
+            move |api| call(api, id),
+            |this, r, cx| {
+                this.busy = false;
+                match r {
+                    Ok(m) => this.show_move(m, cx),
+                    Err(f) => this.fail(f),
+                }
+            },
+        );
     }
 
     fn cancel(&mut self, cx: &mut Context<Self>) {
         if self.demo {
             return self.demo_state("cancelled", cx);
         }
-        self.act(cx, |api, id| async move { api.discord_move_cancel(&id).await });
+        self.act(
+            cx,
+            |api, id| async move { api.discord_move_cancel(&id).await },
+        );
     }
 
     fn build(&mut self, cx: &mut Context<Self>) {
-        let Some(p) = self.mv.as_ref().and_then(|m| m.preview.clone()) else { return };
-        let Some(c) = self.choices.clone() else { return };
+        let Some(p) = self.mv.as_ref().and_then(|m| m.preview.clone()) else {
+            return;
+        };
+        let Some(c) = self.choices.clone() else {
+            return;
+        };
         let body = build_request(&p, &c, &self.name.read(cx).value(), self.into.clone());
         if self.demo {
             return self.demo_state("building", cx);
         }
-        self.act(cx, move |api, id| async move { api.discord_move_build(&id, &body).await });
+        self.act(cx, move |api, id| async move {
+            api.discord_move_build(&id, &body).await
+        });
     }
 
     fn resume(&mut self, cx: &mut Context<Self>) {
         if self.demo {
             return self.demo_state("building", cx);
         }
-        self.act(cx, |api, id| async move { api.discord_move_resume(&id).await });
+        self.act(
+            cx,
+            |api, id| async move { api.discord_move_resume(&id).await },
+        );
     }
 
     fn finish(&mut self, cx: &mut Context<Self>) {
@@ -912,20 +1138,31 @@ impl MovePage {
         if self.demo {
             return self.demo_state("done", cx);
         }
-        self.act(cx, |api, id| async move { api.discord_move_finish(&id).await });
+        self.act(
+            cx,
+            |api, id| async move { api.discord_move_finish(&id).await },
+        );
     }
 
     fn announce(&mut self, cx: &mut Context<Self>) {
-        let Some(channel) = self.channel.clone() else { return };
+        let Some(channel) = self.channel.clone() else {
+            return;
+        };
         let text = self.text.read(cx).value().trim().to_owned();
         if text.is_empty() {
             return;
         }
-        self.posted_in = self.channels.as_ref().and_then(|l| l.iter().find(|c| c.id == channel)).map(|c| c.name.clone());
+        self.posted_in = self
+            .channels
+            .as_ref()
+            .and_then(|l| l.iter().find(|c| c.id == channel))
+            .map(|c| c.name.clone());
         if self.demo {
             return self.demo_state("done", cx);
         }
-        self.act(cx, move |api, id| async move { api.discord_move_announce(&id, &channel, &text).await });
+        self.act(cx, move |api, id| async move {
+            api.discord_move_announce(&id, &channel, &text).await
+        });
     }
 
     fn demo_state(&mut self, state: &str, cx: &mut Context<Self>) {
@@ -946,13 +1183,19 @@ impl MovePage {
         self.invite = None;
         self.invite_asked = false;
         self.posted_in = None;
-        self.stage = if self.link.is_some() { Stage::Pick } else { Stage::Intro };
+        self.stage = if self.link.is_some() {
+            Stage::Pick
+        } else {
+            Stage::Intro
+        };
         cx.notify();
     }
 
     /// The channels the bot may post in, then the invite and the message
     fn load_announce(&mut self, cx: &mut Context<Self>) {
-        let Some(id) = self.mv.as_ref().map(|m| m.id.clone()) else { return };
+        let Some(id) = self.mv.as_ref().map(|m| m.id.clone()) else {
+            return;
+        };
         if self.demo {
             let list = super::demo::channels();
             self.channel = list.first().map(|c| c.id.clone());
@@ -961,16 +1204,25 @@ impl MovePage {
             self.fill_text(self.invite.clone(), cx);
             return;
         }
-        run(self, cx, move |api| async move { api.discord_move_channels(&id).await }, |this, r, _| match r {
-            Ok(list) => {
-                this.channel = list.iter().find(|c| c.kind == "announcement").or(list.first()).map(|c| c.id.clone());
-                this.channels = Some(list);
-            }
-            Err(f) => {
-                this.channels = Some(vec![]);
-                this.fail(f);
-            }
-        });
+        run(
+            self,
+            cx,
+            move |api| async move { api.discord_move_channels(&id).await },
+            |this, r, _| match r {
+                Ok(list) => {
+                    this.channel = list
+                        .iter()
+                        .find(|c| c.kind == "announcement")
+                        .or(list.first())
+                        .map(|c| c.id.clone());
+                    this.channels = Some(list);
+                }
+                Err(f) => {
+                    this.channels = Some(vec![]);
+                    this.fail(f);
+                }
+            },
+        );
         self.load_invite(cx);
     }
 
@@ -980,8 +1232,14 @@ impl MovePage {
             return;
         }
         self.invite_asked = true;
-        let server = self.mv.as_ref().and_then(|m| m.server.clone().or(m.result.as_ref().map(|r| r.server.clone())));
-        let channel = server.as_deref().and_then(|s| first_text_channel(&self.state, s, cx));
+        let server = self.mv.as_ref().and_then(|m| {
+            m.server
+                .clone()
+                .or(m.result.as_ref().map(|r| r.server.clone()))
+        });
+        let channel = server
+            .as_deref()
+            .and_then(|s| first_text_channel(&self.state, s, cx));
         let Some(channel) = channel else {
             self.fill_text(None, cx);
             return;
@@ -989,11 +1247,15 @@ impl MovePage {
         run(
             self,
             cx,
-            move |api| async move { api.create_invite_with(&channel, &serde_json::json!({ "never_expires": true })).await },
+            move |api| async move {
+                api.create_invite_with(&channel, &serde_json::json!({ "never_expires": true }))
+                    .await
+            },
             |this, r, cx| {
                 let code = match r {
                     Ok(
-                        zrzur_core::models::Invite::Server { code, .. } | zrzur_core::models::Invite::Group { code, .. },
+                        zrzur_core::models::Invite::Server { code, .. }
+                        | zrzur_core::models::Invite::Group { code, .. },
                     ) => Some(code),
                     _ => None,
                 };
@@ -1009,7 +1271,8 @@ impl MovePage {
                 "We are moving to Zrzur! The channels, roles and emoji are already there. Join us here: {link}",
                 &[("link", arg(link))],
             ),
-            None => t("We are moving to Zrzur! The channels, roles and emoji are already there.").into_owned(),
+            None => t("We are moving to Zrzur! The channels, roles and emoji are already there.")
+                .into_owned(),
         };
         self.pending_text = Some(text);
         cx.notify();
@@ -1030,7 +1293,11 @@ impl MovePage {
     }
 
     fn open_server(&mut self, cx: &mut Context<Self>) {
-        let server = self.mv.as_ref().and_then(|m| m.server.clone().or(m.result.as_ref().map(|r| r.server.clone())));
+        let server = self.mv.as_ref().and_then(|m| {
+            m.server
+                .clone()
+                .or(m.result.as_ref().map(|r| r.server.clone()))
+        });
         if let Some(server) = server.filter(|s| !s.is_empty()) {
             self.state.update(cx, |s, cx| s.open_server(&server, cx));
         }
@@ -1042,11 +1309,15 @@ impl MovePage {
             "open" => self.open = super::demo::group_key(arg),
             "agree" => self.agreed = !self.agreed,
             "return" => {
-                let q: Vec<(String, String)> = url::form_urlencoded::parse(arg.as_bytes()).into_owned().collect();
+                let q: Vec<(String, String)> = url::form_urlencoded::parse(arg.as_bytes())
+                    .into_owned()
+                    .collect();
                 self.sign_in_returned(&q, cx);
             }
             "bot-return" => {
-                let q: Vec<(String, String)> = url::form_urlencoded::parse(arg.as_bytes()).into_owned().collect();
+                let q: Vec<(String, String)> = url::form_urlencoded::parse(arg.as_bytes())
+                    .into_owned()
+                    .collect();
                 self.bot_returned(&q, cx);
             }
             step => super::demo::stage(self, step, cx),
@@ -1065,7 +1336,12 @@ fn first_text_channel(state: &Entity<AppState>, server: &str, cx: &App) -> Optio
     let srv = s.store.servers.get(server)?;
     srv.channels
         .iter()
-        .find(|c| matches!(s.store.channels.get(c.as_str()), Some(zrzur_core::models::Channel::TextChannel { .. })))
+        .find(|c| {
+            matches!(
+                s.store.channels.get(c.as_str()),
+                Some(zrzur_core::models::Channel::TextChannel { .. })
+            )
+        })
         .cloned()
 }
 
@@ -1111,18 +1387,34 @@ fn boxed() -> gpui::Div {
 
 /// `Actions`: at the end, wrapping, gap 8, buttons 44 high
 fn actions(buttons: Vec<gpui::Stateful<gpui::Div>>) -> gpui::Div {
-    hrow().w_full().map(crate::ui::kit::justify_row_end).flex_wrap().gap(px(8.)).children(buttons.into_iter().map(|b| b.min_h(px(44.))))
+    hrow()
+        .w_full()
+        .map(crate::ui::kit::justify_row_end)
+        .flex_wrap()
+        .gap(px(8.))
+        .children(buttons.into_iter().map(|b| b.min_h(px(44.))))
 }
 
 /// `Button size="md"`
-fn button(id: &'static str, label: String, variant: Variant, disabled: bool, cx: &App) -> gpui::Stateful<gpui::Div> {
+fn button(
+    id: &'static str,
+    label: String,
+    variant: Variant,
+    disabled: bool,
+    cx: &App,
+) -> gpui::Stateful<gpui::Div> {
     let p = colors(cx);
     parts::button(&p, id, label, variant).when(disabled, |d| d.opacity(0.5).cursor_default())
 }
 
 /// `StateDot`: 8 px, never a check mark
 fn state_dot(c: gpui::Hsla) -> gpui::Div {
-    div().mx(px(6.)).size(px(8.)).flex_none().rounded_full().bg(c)
+    div()
+        .mx(px(6.))
+        .size(px(8.))
+        .flex_none()
+        .rounded_full()
+        .bg(c)
 }
 
 /// A settings row the web draws with its own parts (`Line`, an item of a
@@ -1144,12 +1436,27 @@ fn row_el(
         .min_h(px(52.))
         .py(px(12.))
         .px(px(16.))
-        .when(indent, |d| if is_rtl() { d.pr(px(40.)) } else { d.pl(px(40.)) })
+        .when(indent, |d| {
+            if is_rtl() {
+                d.pr(px(40.))
+            } else {
+                d.pl(px(40.))
+            }
+        })
         .gap(px(12.))
         .items_center()
         .when(disabled, |d| d.opacity(0.5))
         .when_some(icon_el, |d, i| {
-            d.child(div().flex_none().min_w(px(20.)).h(px(24.)).flex().items_center().justify_center().child(i))
+            d.child(
+                div()
+                    .flex_none()
+                    .min_w(px(20.))
+                    .h(px(24.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(i),
+            )
         })
         .child(
             div()
@@ -1166,7 +1473,11 @@ fn row_el(
 }
 
 /// `Line`: a small coloured dot, then the words
-fn line(id: impl Into<gpui::ElementId>, tone: gpui::Hsla, s: impl AsRef<str>) -> gpui::Stateful<gpui::Div> {
+fn line(
+    id: impl Into<gpui::ElementId>,
+    tone: gpui::Hsla,
+    s: impl AsRef<str>,
+) -> gpui::Stateful<gpui::Div> {
     row_el(
         id,
         Some(state_dot(tone).into_any_element()),
@@ -1181,7 +1492,12 @@ fn line(id: impl Into<gpui::ElementId>, tone: gpui::Hsla, s: impl AsRef<str>) ->
 
 /// `GuildPicture`: through Zrzur's own proxy, or the first letter
 fn guild_picture(state: &Entity<AppState>, name: &str, url: Option<&str>, cx: &App) -> AnyElement {
-    let initial = name.trim().chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_else(|| "?".into());
+    let initial = name
+        .trim()
+        .chars()
+        .next()
+        .map(|c| c.to_uppercase().to_string())
+        .unwrap_or_else(|| "?".into());
     let letter = move || {
         div()
             .size(px(40.))
@@ -1251,7 +1567,12 @@ fn loading(cx: &App) -> gpui::Div {
         .flex()
         .items_center()
         .justify_center()
-        .child(crate::ui::kit::progress::spinner("dm-loading", 28., tok::accent(), cx))
+        .child(crate::ui::kit::progress::spinner(
+            "dm-loading",
+            28.,
+            tok::accent(),
+            cx,
+        ))
 }
 
 /// Which switch of the preview changes
@@ -1298,9 +1619,22 @@ impl MovePage {
 
     fn head(&self) -> gpui::Div {
         let now = self.step_index();
-        let labels = [t("Sign in"), t("Pick a server"), t("Add the bot"), t("Check"), t("Build"), t("Done")];
-        let steps = hrow().w_full().flex_wrap().gap_x(px(16.)).gap_y(px(6.)).text_size(px(13.)).line_height(px(20.)).children(
-            labels.into_iter().enumerate().map(|(i, l)| {
+        let labels = [
+            t("Sign in"),
+            t("Pick a server"),
+            t("Add the bot"),
+            t("Check"),
+            t("Build"),
+            t("Done"),
+        ];
+        let steps = hrow()
+            .w_full()
+            .flex_wrap()
+            .gap_x(px(16.))
+            .gap_y(px(6.))
+            .text_size(px(13.))
+            .line_height(px(20.))
+            .children(labels.into_iter().enumerate().map(|(i, l)| {
                 let (c, w) = if i < now {
                     (tok::fg_secondary(), FontWeight::NORMAL)
                 } else if i == now {
@@ -1308,9 +1642,14 @@ impl MovePage {
                 } else {
                     (tok::fg_muted(), FontWeight::NORMAL)
                 };
-                hrow().items_center().gap(px(6.)).text_color(c).font_weight(w).child(div().size(px(6.)).rounded_full().bg(c)).child(l.into_owned())
-            }),
-        );
+                hrow()
+                    .items_center()
+                    .gap(px(6.))
+                    .text_color(c)
+                    .font_weight(w)
+                    .child(div().size(px(6.)).rounded_full().bg(c))
+                    .child(l.into_owned())
+            }));
         v_flex()
             .w_full()
             .gap(px(12.))
@@ -1322,7 +1661,9 @@ impl MovePage {
                     .line_height(px(30.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(tok::fg_primary())
-                    .child(crate::ui::dir_text::says(t("Move your server from Discord"))),
+                    .child(crate::ui::dir_text::says(t(
+                        "Move your server from Discord",
+                    ))),
             )
             .child(steps)
     }
@@ -1365,17 +1706,23 @@ impl MovePage {
 
     fn pick(&self, link: &DiscordMoveLink, cx: &mut Context<Self>) -> gpui::Div {
         let p = colors(cx);
-        let (before, _, after) = split_rich(&t("Signed in to Discord as <0>{0}</0>. Pick the server to move."));
+        let (before, _, after) = split_rich(&t(
+            "Signed in to Discord as <0>{0}</0>. Pick the server to move.",
+        ));
         let who = isolate(&link.discord_user.name);
         let lead_line = div()
             .w_full()
             .text_size(px(15.))
             .line_height(px(22.))
             .text_color(tok::fg_secondary())
-            .child(crate::ui::dir_text::says_wrap(format!("{before}{who}{after}")));
+            .child(crate::ui::dir_text::says_wrap(format!(
+                "{before}{who}{after}"
+            )));
         let mut col = stack().child(lead_line);
         if link.guilds.is_empty() {
-            col = col.child(fine(t("No server you own or run as an administrator was found on this Discord account.")));
+            col = col.child(fine(t(
+                "No server you own or run as an administrator was found on this Discord account.",
+            )));
         } else {
             let mut list = v_flex().w_full().gap(px(8.));
             for g in &link.guilds {
@@ -1384,7 +1731,10 @@ impl MovePage {
             col = col.child(list);
         }
         if link.hidden > 0 {
-            col = col.child(fine(tf("Servers where you are only a member are not listed: {0}", &[(link.hidden as i64).into()])));
+            col = col.child(fine(tf(
+                "Servers where you are only a member are not listed: {0}",
+                &[(link.hidden as i64).into()],
+            )));
         }
         let automod = self.automod;
         let busy = self.busy;
@@ -1448,7 +1798,12 @@ impl MovePage {
                     .hover(move |d| d.bg(tok::card_bg_hover()).border_color(hover_border))
                     .on_click(cx.listener(move |this, _, _, cx| this.pick_guild(id.clone(), cx)))
             })
-            .child(guild_picture(&self.state, &g.name, g.icon_url.as_deref(), cx))
+            .child(guild_picture(
+                &self.state,
+                &g.name,
+                g.icon_url.as_deref(),
+                cx,
+            ))
             .child(div().flex_1().min_w_0().child(name_el(&g.name)))
             .child(parts::status(
                 &p,
@@ -1459,16 +1814,34 @@ impl MovePage {
                 .into_owned(),
                 None,
             ))
-            .child(icon(if is_rtl() { "caret-left" } else { "caret-right" }, 16., tok::icon_muted()))
+            .child(icon(
+                if is_rtl() {
+                    "caret-left"
+                } else {
+                    "caret-right"
+                },
+                16.,
+                tok::icon_muted(),
+            ))
             .into_any_element()
     }
 
-    fn move_view(&mut self, m: &DiscordMove, window: &mut Window, cx: &mut Context<Self>) -> gpui::Div {
+    fn move_view(
+        &mut self,
+        m: &DiscordMove,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
         let head = hrow()
             .w_full()
             .items_center()
             .gap(px(12.))
-            .child(guild_picture(&self.state, &m.guild_name, m.guild_icon_url.as_deref(), cx))
+            .child(guild_picture(
+                &self.state,
+                &m.guild_name,
+                m.guild_icon_url.as_deref(),
+                cx,
+            ))
             .child(
                 v_flex()
                     .min_w_0()
@@ -1481,20 +1854,30 @@ impl MovePage {
                             .text_color(tok::fg_primary())
                             .child(name_el(&m.guild_name)),
                     )
-                    .child(div().text_size(px(13.)).line_height(px(18.)).text_color(tok::fg_muted()).child(
-                        crate::ui::dir_text::says(match m.role {
-                            DiscordGuildRole::Owner => t("On Discord, you are the owner"),
-                            DiscordGuildRole::Admin => t("On Discord, you are an administrator"),
-                        }),
-                    )),
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .line_height(px(18.))
+                            .text_color(tok::fg_muted())
+                            .child(crate::ui::dir_text::says(match m.role {
+                                DiscordGuildRole::Owner => t("On Discord, you are the owner"),
+                                DiscordGuildRole::Admin => {
+                                    t("On Discord, you are an administrator")
+                                }
+                            })),
+                    ),
             );
         let body: AnyElement = match step_of(m.state) {
             Step::Bot => self.bot_step(cx).into_any_element(),
             Step::Reading => stack()
                 .child(self.working(m, t("Reading your server…").into_owned(), window, cx))
-                .child(actions(vec![self.cancel_button(t("Cancel the move").into_owned(), cx)]))
+                .child(actions(vec![
+                    self.cancel_button(t("Cancel the move").into_owned(), cx),
+                ]))
                 .into_any_element(),
-            Step::Preview if m.preview.is_some() => self.preview_step(m, window, cx).into_any_element(),
+            Step::Preview if m.preview.is_some() => {
+                self.preview_step(m, window, cx).into_any_element()
+            }
             Step::Preview => loading(cx).into_any_element(),
             Step::Building => self.build_step(m, window, cx).into_any_element(),
             Step::Announce => self.announce_step(m, window, cx).into_any_element(),
@@ -1523,11 +1906,13 @@ impl MovePage {
     }
 
     fn cancel_button(&self, label: String, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
-        button("dm-cancel", label, Variant::Text, self.busy, cx).on_click(cx.listener(|this, _, _, cx| {
-            if !this.busy {
-                this.cancel(cx)
-            }
-        }))
+        button("dm-cancel", label, Variant::Text, self.busy, cx).on_click(cx.listener(
+            |this, _, _, cx| {
+                if !this.busy {
+                    this.cancel(cx)
+                }
+            },
+        ))
     }
 
     fn bot_step(&self, cx: &mut Context<Self>) -> gpui::Div {
@@ -1538,24 +1923,34 @@ impl MovePage {
             .map(|(_, u)| u.clone());
         let busy = self.busy;
         let next = match url {
-            Some(url) => button("dm-add-bot", t("Add the bot on Discord").into_owned(), Variant::Filled, busy, cx).on_click(
-                cx.listener(move |this, _, _, cx| {
-                    if !this.busy && !this.demo && safe_url(&url) {
-                        super::started(true, &url);
-                        super::open_discord(&url, cx);
-                    }
-                }),
-            ),
+            Some(url) => button(
+                "dm-add-bot",
+                t("Add the bot on Discord").into_owned(),
+                Variant::Filled,
+                busy,
+                cx,
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if !this.busy && !this.demo && safe_url(&url) {
+                    super::started(true, &url);
+                    super::open_discord(&url, cx);
+                }
+            })),
             // the bot address is gone (another device, a restart): this move
             // ends and a new one starts
-            None => button("dm-again", t("Start again").into_owned(), Variant::Filled, busy, cx).on_click(cx.listener(
-                |this, _, _, cx| {
-                    if !this.busy {
-                        this.cancel(cx);
-                        this.start_again(cx);
-                    }
-                },
-            )),
+            None => button(
+                "dm-again",
+                t("Start again").into_owned(),
+                Variant::Filled,
+                busy,
+                cx,
+            )
+            .on_click(cx.listener(|this, _, _, cx| {
+                if !this.busy {
+                    this.cancel(cx);
+                    this.start_again(cx);
+                }
+            })),
         };
         stack()
             .child(lead(t("Add the Zrzur bot to your Discord server. Discord shows what it may do; it only reads the server.")))
@@ -1563,11 +1958,24 @@ impl MovePage {
     }
 
     /// `Working`: progress of reading or building, with the step it is on
-    fn working(&self, m: &DiscordMove, title: String, window: &mut Window, cx: &mut App) -> AnyElement {
+    fn working(
+        &self,
+        m: &DiscordMove,
+        title: String,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
         let p = colors(cx);
         let value = (overall_progress(m) * 100.).round();
         // `transition: width 0.4s ease`
-        let shown = presence::tween(("dm-meter", m.state as usize), value / 100., 400, Curve::Ease, window, cx);
+        let shown = presence::tween(
+            ("dm-meter", m.state as usize),
+            value / 100.,
+            400,
+            Curve::Ease,
+            window,
+            cx,
+        );
         let mut small = hrow()
             .gap(px(4.))
             .text_size(px(13.))
@@ -1577,7 +1985,10 @@ impl MovePage {
         if m.progress.total > 1 {
             small = small.child("·").child(crate::ui::dir_text::says(tf(
                 "{0} of {1}",
-                &[(m.progress.done as i64).into(), (m.progress.total as i64).into()],
+                &[
+                    (m.progress.done as i64).into(),
+                    (m.progress.total as i64).into(),
+                ],
             )));
         }
         parts::untitled()
@@ -1594,8 +2005,15 @@ impl MovePage {
                             .gap(px(12.))
                             .text_size(px(15.))
                             .text_color(tok::fg_primary())
-                            .child(div().font_weight(FontWeight::BOLD).child(crate::ui::dir_text::says(title)))
-                            .child(crate::ui::dir_text::says(tf("{0}%", &[(value as i64).into()]))),
+                            .child(
+                                div()
+                                    .font_weight(FontWeight::BOLD)
+                                    .child(crate::ui::dir_text::says(title)),
+                            )
+                            .child(crate::ui::dir_text::says(tf(
+                                "{0}%",
+                                &[(value as i64).into()],
+                            ))),
                     )
                     .child(
                         div()
@@ -1606,7 +2024,13 @@ impl MovePage {
                             .overflow_hidden()
                             .flex()
                             .when(is_rtl(), |d| d.flex_row_reverse())
-                            .child(div().h_full().w(gpui::relative(shown)).rounded(px(999.)).bg(tok::accent())),
+                            .child(
+                                div()
+                                    .h_full()
+                                    .w(gpui::relative(shown))
+                                    .rounded(px(999.))
+                                    .bg(tok::accent()),
+                            ),
                     )
                     .child(small),
             )
@@ -1614,7 +2038,13 @@ impl MovePage {
     }
 
     /// A switch of the preview
-    fn switch(&self, id: SharedString, on: bool, which: Switch, cx: &mut Context<Self>) -> AnyElement {
+    fn switch(
+        &self,
+        id: SharedString,
+        on: bool,
+        which: Switch,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let p = colors(cx);
         let w = cx.entity().downgrade();
         parts::toggle(&p, id, on, move |value, _, cx| {
@@ -1629,7 +2059,14 @@ impl MovePage {
     }
 
     /// A switch for one item, in `skip`, `no_carry` or `carry`
-    fn item_switch(&self, id: SharedString, key: String, which: ItemSet, on: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn item_switch(
+        &self,
+        id: SharedString,
+        key: String,
+        which: ItemSet,
+        on: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let p = colors(cx);
         let w = cx.entity().downgrade();
         parts::toggle(&p, id, on, move |value, _, cx| {
@@ -1667,7 +2104,10 @@ impl MovePage {
         cx: &mut Context<Self>,
     ) -> parts::Row {
         let count_text = match total.filter(|t| *t != count) {
-            Some(total) => tf("{0} of {1}", &[(count as i64).into(), (total as i64).into()]),
+            Some(total) => tf(
+                "{0} of {1}",
+                &[(count as i64).into(), (total as i64).into()],
+            ),
             None => zrzur_i18n::current().format_number(count as i64),
         };
         let mut row = parts::row(SharedString::from(format!("dm-group-{id}")), title)
@@ -1730,19 +2170,38 @@ impl MovePage {
         roles: bool,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let Some(c) = self.choices.clone() else { return vec![] };
+        let Some(c) = self.choices.clone() else {
+            return vec![];
+        };
         let p = colors(cx);
         items
             .iter()
             .map(|it| {
                 let on = !c.skip.contains(&it.id);
                 let lead_el = if roles {
-                    div().size(px(12.)).rounded_full().bg(colours.get(&it.id).copied().unwrap_or(tok::fg_muted())).into_any_element()
+                    div()
+                        .size(px(12.))
+                        .rounded_full()
+                        .bg(colours.get(&it.id).copied().unwrap_or(tok::fg_muted()))
+                        .into_any_element()
                 } else {
-                    icon(channel_icon(it.kind.as_deref()), 18., tok::icon_neutral()).into_any_element()
+                    icon(channel_icon(it.kind.as_deref()), 18., tok::icon_neutral())
+                        .into_any_element()
                 };
-                let held = it.held_back.then(|| parts::status(&p, t("Control held back").into_owned(), Some(tok::warning())));
-                let toggle = self.item_switch(SharedString::from(format!("dm-item-t-{}", it.id)), it.id.clone(), ItemSet::Skip, on, cx);
+                let held = it.held_back.then(|| {
+                    parts::status(
+                        &p,
+                        t("Control held back").into_owned(),
+                        Some(tok::warning()),
+                    )
+                });
+                let toggle = self.item_switch(
+                    SharedString::from(format!("dm-item-t-{}", it.id)),
+                    it.id.clone(),
+                    ItemSet::Skip,
+                    on,
+                    cx,
+                );
                 row_el(
                     SharedString::from(format!("dm-item-{group}-{}", it.id)),
                     Some(lead_el),
@@ -1758,15 +2217,27 @@ impl MovePage {
             .collect()
     }
 
-    fn preview_step(&mut self, m: &DiscordMove, window: &mut Window, cx: &mut Context<Self>) -> gpui::Div {
-        let Some(pv) = m.preview.clone() else { return loading(cx) };
-        let Some(c) = self.choices.clone() else { return loading(cx) };
+    fn preview_step(
+        &mut self,
+        m: &DiscordMove,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        let Some(pv) = m.preview.clone() else {
+            return loading(cx);
+        };
+        let Some(c) = self.choices.clone() else {
+            return loading(cx);
+        };
         let p = colors(cx);
         let g = &pv.groups;
         let busy = self.busy;
         let has = |w: &str| pv.warnings.iter().any(|x| x == w);
         let name = self.name.read(cx).value().trim().to_owned();
-        let can_build = !busy && !name.is_empty() && self.agreed && moving_count(&g.channels, &c.skip, true) > 0;
+        let can_build = !busy
+            && !name.is_empty()
+            && self.agreed
+            && moving_count(&g.channels, &c.skip, true) > 0;
         let colours: std::collections::HashMap<String, gpui::Hsla> = pv
             .structure
             .get("roles")
@@ -1823,21 +2294,26 @@ impl MovePage {
                 moving_count(&g.emoji, &c.skip, c.emoji),
                 Some(g.emoji.count),
                 Some((c.emoji, Switch::Emoji)),
-                has("emoji_over_limit").then(|| t("More than this server holds here: the first ones move.").into_owned()),
+                has("emoji_over_limit").then(|| {
+                    t("More than this server holds here: the first ones move.").into_owned()
+                }),
                 false,
                 cx,
             ))
-            .row(self.group_row(
-                "stickers",
-                "image",
-                t("Stickers").into_owned(),
-                moving_count(&g.stickers, &c.skip, c.stickers),
-                Some(g.stickers.count),
-                Some((c.stickers, Switch::Stickers)),
-                has("lottie_stickers_skipped").then(|| t("Animated Lottie stickers can't move.").into_owned()),
-                false,
-                cx,
-            ))
+            .row(
+                self.group_row(
+                    "stickers",
+                    "image",
+                    t("Stickers").into_owned(),
+                    moving_count(&g.stickers, &c.skip, c.stickers),
+                    Some(g.stickers.count),
+                    Some((c.stickers, Switch::Stickers)),
+                    has("lottie_stickers_skipped")
+                        .then(|| t("Animated Lottie stickers can't move.").into_owned()),
+                    false,
+                    cx,
+                ),
+            )
             .row(self.group_row(
                 "events",
                 "calendar",
@@ -1853,7 +2329,14 @@ impl MovePage {
                 "look",
                 "palette",
                 t("Icon, banner and description").into_owned(),
-                if c.look { [g.look.icon, g.look.banner, g.look.description].iter().filter(|x| **x).count() as u32 } else { 0 },
+                if c.look {
+                    [g.look.icon, g.look.banner, g.look.description]
+                        .iter()
+                        .filter(|x| **x)
+                        .count() as u32
+                } else {
+                    0
+                },
                 None,
                 Some((c.look, Switch::Look)),
                 None,
@@ -1864,7 +2347,11 @@ impl MovePage {
                 "welcome",
                 "sign-in",
                 t("Rules channel and welcome questions").into_owned(),
-                if c.welcome { u32::from(g.welcome.rules_channel.is_some()) + g.welcome.onboarding_questions } else { 0 },
+                if c.welcome {
+                    u32::from(g.welcome.rules_channel.is_some()) + g.welcome.onboarding_questions
+                } else {
+                    0
+                },
                 None,
                 Some((c.welcome, Switch::Welcome)),
                 None,
@@ -1920,17 +2407,36 @@ impl MovePage {
                     .control(self.switch("dm-carry-toggle".into(), c.carry_over, Switch::Carry, cx)),
             );
         if c.carry_over {
-            for r in g.roles.items.iter().filter(|r| !r.held_back && !c.skip.contains(&r.id)) {
+            for r in g
+                .roles
+                .items
+                .iter()
+                .filter(|r| !r.held_back && !c.skip.contains(&r.id))
+            {
                 let (which, on) = if r.moderation {
                     (ItemSet::Carry, c.carry.contains(&r.id))
                 } else {
                     (ItemSet::NoCarry, !c.no_carry.contains(&r.id))
                 };
-                let toggle = self.item_switch(SharedString::from(format!("dm-carry-t-{}", r.id)), r.id.clone(), which, on, cx);
-                let moderation = r.moderation.then(|| parts::status(&p, t("Moderation").into_owned(), None));
+                let toggle = self.item_switch(
+                    SharedString::from(format!("dm-carry-t-{}", r.id)),
+                    r.id.clone(),
+                    which,
+                    on,
+                    cx,
+                );
+                let moderation = r
+                    .moderation
+                    .then(|| parts::status(&p, t("Moderation").into_owned(), None));
                 members = members.child(row_el(
                     SharedString::from(format!("dm-carry-{}", r.id)),
-                    Some(div().size(px(12.)).rounded_full().bg(colours.get(&r.id).copied().unwrap_or(tok::fg_muted())).into_any_element()),
+                    Some(
+                        div()
+                            .size(px(12.))
+                            .rounded_full()
+                            .bg(colours.get(&r.id).copied().unwrap_or(tok::fg_muted()))
+                            .into_any_element(),
+                    ),
                     name_el(&r.name),
                     FontWeight::NORMAL,
                     moderation,
@@ -1943,14 +2449,24 @@ impl MovePage {
 
         // can't move
         let report = &pv.report;
-        let held: Vec<String> = g.roles.items.iter().filter(|r| r.held_back).map(|r| r.name.clone()).collect();
+        let held: Vec<String> = g
+            .roles
+            .items
+            .iter()
+            .filter(|r| r.held_back)
+            .map(|r| r.name.clone())
+            .collect();
         let strs = |k: &str| -> Vec<String> {
             report
                 .get(k)
                 .and_then(Value::as_array)
                 .map(|l| {
                     l.iter()
-                        .filter_map(|x| x.as_str().map(str::to_owned).or_else(|| x.get("name")?.as_str().map(str::to_owned)))
+                        .filter_map(|x| {
+                            x.as_str()
+                                .map(str::to_owned)
+                                .or_else(|| x.get("name")?.as_str().map(str::to_owned))
+                        })
                         .collect()
                 })
                 .unwrap_or_default()
@@ -1969,7 +2485,10 @@ impl MovePage {
             wont = wont.child(line(
                 "dm-w-kind",
                 tok::warning(),
-                tf("Channels of a kind Zrzur can't build: {0}", &[arg(listed(&skipped_channels))]),
+                tf(
+                    "Channels of a kind Zrzur can't build: {0}",
+                    &[arg(listed(&skipped_channels))],
+                ),
             ));
         }
         if num("over_limit_channels") + num("over_limit_roles") > 0 {
@@ -1978,31 +2497,58 @@ impl MovePage {
                 tok::warning(),
                 tf(
                     "Beyond what one server holds here and left out: {0} channels, {1} roles",
-                    &[num("over_limit_channels").into(), num("over_limit_roles").into()],
+                    &[
+                        num("over_limit_channels").into(),
+                        num("over_limit_roles").into(),
+                    ],
                 ),
             ));
         }
         if has("stage_channels_as_voice") {
-            wont = wont.child(line("dm-w-stage", tok::fg_muted(), t("Stage channels become voice channels.")));
+            wont = wont.child(line(
+                "dm-w-stage",
+                tok::fg_muted(),
+                t("Stage channels become voice channels."),
+            ));
         }
         if has("member_overwrites_dropped") {
-            wont = wont.child(line("dm-w-member", tok::fg_muted(), t("Permissions set for single members are left out.")));
+            wont = wont.child(line(
+                "dm-w-member",
+                tok::fg_muted(),
+                t("Permissions set for single members are left out."),
+            ));
         }
         if has("welcome_screen_not_readable") {
-            wont = wont.child(line("dm-w-welcome", tok::fg_muted(), t("The welcome screen could not be read.")));
+            wont = wont.child(line(
+                "dm-w-welcome",
+                tok::fg_muted(),
+                t("The welcome screen could not be read."),
+            ));
         }
-        let unmatched = report.get("unmatched_permissions").and_then(Value::as_array).map(Vec::len).unwrap_or(0);
+        let unmatched = report
+            .get("unmatched_permissions")
+            .and_then(Value::as_array)
+            .map(Vec::len)
+            .unwrap_or(0);
         if unmatched > 0 {
             wont = wont.child(line(
                 "dm-w-perm",
                 tok::fg_muted(),
-                tf("Kinds of permission Zrzur has no match for: {0}", &[(unmatched as i64).into()]),
+                tf(
+                    "Kinds of permission Zrzur has no match for: {0}",
+                    &[(unmatched as i64).into()],
+                ),
             ));
         }
-        wont = wont.child(line("dm-w-never", tok::fg_muted(), t("Messages, members, bans, invites, webhooks, bots and nicknames")));
+        wont = wont.child(line(
+            "dm-w-never",
+            tok::fg_muted(),
+            t("Messages, members, bans, invites, webhooks, bots and nicknames"),
+        ));
 
         // "I agree to Zrzur's rules for server owners"
-        let (before, link, after) = split_rich(&t("I agree to <0>Zrzur's rules for server owners</0>"));
+        let (before, link, after) =
+            split_rich(&t("I agree to <0>Zrzur's rules for server owners</0>"));
         let w = cx.entity().downgrade();
         let agree_title = hrow()
             .flex_wrap()
@@ -2020,7 +2566,9 @@ impl MovePage {
                     })
                     .child(crate::ui::dir_text::says(link)),
             )
-            .when(!after.trim().is_empty(), |d| d.child(crate::ui::dir_text::says(after)))
+            .when(!after.trim().is_empty(), |d| {
+                d.child(crate::ui::dir_text::says(after))
+            })
             .into_any_element();
         let agree = row_el(
             "dm-agree",
@@ -2042,25 +2590,43 @@ impl MovePage {
         );
 
         stack()
-            .child(lead(t("Nothing is built yet. Check what moves, then build.")))
-            .child(frame::text_field(window, cx, Some(t("Server name").into_owned().into()), &self.name, Some(NAME_LIMIT)))
+            .child(lead(t(
+                "Nothing is built yet. Check what moves, then build.",
+            )))
+            .child(frame::text_field(
+                window,
+                cx,
+                Some(t("Server name").into_owned().into()),
+                &self.name,
+                Some(NAME_LIMIT),
+            ))
             .child(moves.render(&p))
             .child(members.render(&p))
             .child(wont.render(&p))
             .child(parts::untitled().child(agree).render(&p))
             .child(actions(vec![
                 self.cancel_button(t("Cancel the move").into_owned(), cx),
-                button("dm-build", t("Build the server").into_owned(), Variant::Filled, !can_build, cx).on_click(cx.listener(
-                    move |this, _, _, cx| {
-                        if can_build {
-                            this.build(cx)
-                        }
-                    },
-                )),
+                button(
+                    "dm-build",
+                    t("Build the server").into_owned(),
+                    Variant::Filled,
+                    !can_build,
+                    cx,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if can_build {
+                        this.build(cx)
+                    }
+                })),
             ]))
     }
 
-    fn build_step(&self, m: &DiscordMove, window: &mut Window, cx: &mut Context<Self>) -> gpui::Div {
+    fn build_step(
+        &self,
+        m: &DiscordMove,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
         let p = colors(cx);
         let mut phases = parts::untitled();
         for (phase, s) in phase_states(m) {
@@ -2083,8 +2649,13 @@ impl MovePage {
         stack()
             .child(self.working(m, t("Building your server…").into_owned(), window, cx))
             .child(phases.render(&p))
-            .child(fine(t("You can leave this page: the move goes on, and it is here when you come back.")))
-            .child(actions(vec![self.cancel_button(t("Cancel and remove what was built").into_owned(), cx)]))
+            .child(fine(t(
+                "You can leave this page: the move goes on, and it is here when you come back.",
+            )))
+            .child(actions(vec![self.cancel_button(
+                t("Cancel and remove what was built").into_owned(),
+                cx,
+            )]))
     }
 
     /// `Built`: what was built, in numbers
@@ -2098,7 +2669,11 @@ impl MovePage {
                 tok::success(),
                 tf(
                     "Categories: {0} · Channels: {1} · Roles: {2}",
-                    &[n("categories").into(), n("channels").into(), n("roles").into()],
+                    &[
+                        n("categories").into(),
+                        n("channels").into(),
+                        n("roles").into(),
+                    ],
                 ),
             ));
         }
@@ -2108,11 +2683,19 @@ impl MovePage {
                 tok::success(),
                 tf(
                     "Emoji: {0} · Stickers: {1} · Events: {2}",
-                    &[(r.emoji as i64).into(), (r.stickers as i64).into(), (r.events as i64).into()],
+                    &[
+                        (r.emoji as i64).into(),
+                        (r.stickers as i64).into(),
+                        (r.events as i64).into(),
+                    ],
                 ),
             ));
             if r.automod_rules > 0 {
-                sec = sec.child(line("dm-b-automod", tok::success(), tf("AutoMod rules: {0}", &[(r.automod_rules as i64).into()])));
+                sec = sec.child(line(
+                    "dm-b-automod",
+                    tok::success(),
+                    tf("AutoMod rules: {0}", &[(r.automod_rules as i64).into()]),
+                ));
             }
             for (i, (kind, reason, names)) in skipped_groups(m).into_iter().enumerate() {
                 // the icon and banner have no name of their own
@@ -2133,7 +2716,13 @@ impl MovePage {
     }
 
     /// `CopyField`
-    fn copy_field(&self, id: &'static str, label: String, value: String, cx: &mut Context<Self>) -> gpui::Div {
+    fn copy_field(
+        &self,
+        id: &'static str,
+        label: String,
+        value: String,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
         let p = colors(cx);
         let copied = self.copied == Some(id);
         let v = value.clone();
@@ -2171,14 +2760,24 @@ impl MovePage {
                             .child(div().w_full().truncate().child(value)),
                     )
                     .child(
-                        parts::button(&p, id, if copied { t("Copied") } else { t("Copy") }.into_owned(), Variant::Tonal)
-                            .min_h(px(44.))
-                            .on_click(cx.listener(move |this, _, _, cx| this.copy(id, v.clone(), cx))),
+                        parts::button(
+                            &p,
+                            id,
+                            if copied { t("Copied") } else { t("Copy") }.into_owned(),
+                            Variant::Tonal,
+                        )
+                        .min_h(px(44.))
+                        .on_click(cx.listener(move |this, _, _, cx| this.copy(id, v.clone(), cx))),
                     ),
             )
     }
 
-    fn announce_step(&mut self, m: &DiscordMove, window: &mut Window, cx: &mut Context<Self>) -> gpui::Div {
+    fn announce_step(
+        &mut self,
+        m: &DiscordMove,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
         let p = colors(cx);
         let busy = self.busy;
         let mut col = stack()
@@ -2187,13 +2786,21 @@ impl MovePage {
             )))
             .child(self.built(m, cx));
         if let Some(invite) = self.invite.clone() {
-            col = col.child(self.copy_field("dm-invite", t("Invite link").into_owned(), invite, cx));
+            col =
+                col.child(self.copy_field("dm-invite", t("Invite link").into_owned(), invite, cx));
         }
         match &self.channels {
             Some(list) if !list.is_empty() => {
                 let chosen = self.channel.clone();
-                let label = list.iter().find(|c| Some(&c.id) == chosen.as_ref()).map(channel_label).unwrap_or_default();
-                let entries: Vec<(String, String)> = list.iter().map(|c| (c.id.clone(), channel_label(c))).collect();
+                let label = list
+                    .iter()
+                    .find(|c| Some(&c.id) == chosen.as_ref())
+                    .map(channel_label)
+                    .unwrap_or_default();
+                let entries: Vec<(String, String)> = list
+                    .iter()
+                    .map(|c| (c.id.clone(), channel_label(c)))
+                    .collect();
                 let weak = cx.entity().downgrade();
                 col = col.child(frame::select_field(
                     &p,
@@ -2205,14 +2812,16 @@ impl MovePage {
                         for (id, label) in entries.clone() {
                             let w = weak.clone();
                             let checked = chosen.as_deref() == Some(id.as_str());
-                            menu = menu.item(crate::ui::kit::select::SelectItem::new(label).checked(checked).on_click(
-                                move |_, _, cx| {
-                                    let _ = w.update(cx, |v, cx| {
-                                        v.channel = Some(id.clone());
-                                        cx.notify();
-                                    });
-                                },
-                            ));
+                            menu = menu.item(
+                                crate::ui::kit::select::SelectItem::new(label)
+                                    .checked(checked)
+                                    .on_click(move |_, _, cx| {
+                                        let _ = w.update(cx, |v, cx| {
+                                            v.channel = Some(id.clone());
+                                            cx.notify();
+                                        });
+                                    }),
+                            );
                         }
                         menu
                     },
@@ -2225,7 +2834,10 @@ impl MovePage {
         }
         let focused = gpui::Focusable::focus_handle(self.text.read(cx), cx).is_focused(window);
         let text = self.text.read(cx).value().trim().to_owned();
-        let ok = !busy && self.channel.is_some() && !text.is_empty() && text.chars().count() <= ANNOUNCE_LIMIT;
+        let ok = !busy
+            && self.channel.is_some()
+            && !text.is_empty()
+            && text.chars().count() <= ANNOUNCE_LIMIT;
         col.child(
             v_flex()
                 .w_full()
@@ -2236,48 +2848,78 @@ impl MovePage {
                         .text_size(px(13.))
                         .line_height(px(18.))
                         .font_weight(FontWeight::MEDIUM)
-                        .text_color(if focused { p.fg_primary } else { p.fg_secondary })
+                        .text_color(if focused {
+                            p.fg_primary
+                        } else {
+                            p.fg_secondary
+                        })
                         .child(t("Your message").into_owned()),
                 )
-                .child(
-                    crate::ui::kit::text_field::textarea_field("dm-message", &self.text, crate::ui::kit::text_field::FieldLook::default().height(96.), window, cx),
-                ),
+                .child(crate::ui::kit::text_field::textarea_field(
+                    "dm-message",
+                    &self.text,
+                    crate::ui::kit::text_field::FieldLook::default().height(96.),
+                    window,
+                    cx,
+                )),
         )
-        .child(fine(t("Posted with every mention switched off, so nobody is pinged.")))
+        .child(fine(t(
+            "Posted with every mention switched off, so nobody is pinged.",
+        )))
         .child(actions(vec![
-            button("dm-self", t("I'll post it myself").into_owned(), Variant::Text, busy, cx).on_click(cx.listener(
-                |this, _, _, cx| {
-                    if !this.busy {
-                        this.finish(cx)
-                    }
-                },
-            )),
-            button("dm-announce", t("Post in Discord").into_owned(), Variant::Filled, !ok, cx).on_click(cx.listener(
-                move |this, _, _, cx| {
-                    if ok {
-                        this.announce(cx)
-                    }
-                },
-            )),
+            button(
+                "dm-self",
+                t("I'll post it myself").into_owned(),
+                Variant::Text,
+                busy,
+                cx,
+            )
+            .on_click(cx.listener(|this, _, _, cx| {
+                if !this.busy {
+                    this.finish(cx)
+                }
+            })),
+            button(
+                "dm-announce",
+                t("Post in Discord").into_owned(),
+                Variant::Filled,
+                !ok,
+                cx,
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if ok {
+                    this.announce(cx)
+                }
+            })),
         ]))
     }
 
     fn done_step(&mut self, m: &DiscordMove, cx: &mut Context<Self>) -> gpui::Div {
         let p = colors(cx);
-        let mut col = stack().child(lead(t("Your server has moved. Welcome to Zrzur!"))).child(self.built(m, cx));
+        let mut col = stack()
+            .child(lead(t("Your server has moved. Welcome to Zrzur!")))
+            .child(self.built(m, cx));
         if let Some(name) = self.posted_in.clone() {
             col = col.child(
                 parts::untitled()
                     .child(line(
                         "dm-posted",
                         tok::success(),
-                        tf("Your message was posted in #{0} on Discord. The bot has left.", &[arg(isolate(&name))]),
+                        tf(
+                            "Your message was posted in #{0} on Discord. The bot has left.",
+                            &[arg(isolate(&name))],
+                        ),
                     ))
                     .render(&p),
             );
         }
         if let Some(invite) = self.invite.clone() {
-            col = col.child(self.copy_field("dm-share", t("Share this invite").into_owned(), invite, cx));
+            col = col.child(self.copy_field(
+                "dm-share",
+                t("Share this invite").into_owned(),
+                invite,
+                cx,
+            ));
         }
         col = col.child(fine(t(
             "Members get their roles back when they link Discord in Settings › Connections. You can change that in Server settings › Discord.",
@@ -2286,8 +2928,14 @@ impl MovePage {
         let mut buttons = vec![];
         if has_server {
             buttons.push(
-                button("dm-go", t("Go to the server").into_owned(), Variant::Filled, false, cx)
-                    .on_click(cx.listener(|this, _, _, cx| this.open_server(cx))),
+                button(
+                    "dm-go",
+                    t("Go to the server").into_owned(),
+                    Variant::Filled,
+                    false,
+                    cx,
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.open_server(cx))),
             );
         }
         col.child(actions(buttons))
@@ -2296,35 +2944,57 @@ impl MovePage {
     fn failed_step(&self, m: &DiscordMove, cx: &mut Context<Self>) -> gpui::Div {
         let p = colors(cx);
         let e = m.error.clone();
-        let text: std::borrow::Cow<'static, str> = match e.as_ref().map(|e| e.code.as_str()).unwrap_or("") {
-            "server_creation_limit" => creation_limit(e.as_ref().and_then(|e| e.resets_at)).into(),
-            "rate_limited" => t("Discord asked Zrzur to slow down."),
-            "discord_unavailable" => t("Discord did not answer."),
-            "bot_removed" | "discord_forbidden" => t("The bot can't read the server any more. Was it removed?"),
-            "server_limit" => t("You can't make another server right now."),
-            "expired" => t("The move waited too long and ran out."),
-            _ => t("Something went wrong while moving."),
-        };
+        let text: std::borrow::Cow<'static, str> =
+            match e.as_ref().map(|e| e.code.as_str()).unwrap_or("") {
+                "server_creation_limit" => {
+                    creation_limit(e.as_ref().and_then(|e| e.resets_at)).into()
+                }
+                "rate_limited" => t("Discord asked Zrzur to slow down."),
+                "discord_unavailable" => t("Discord did not answer."),
+                "bot_removed" | "discord_forbidden" => {
+                    t("The bot can't read the server any more. Was it removed?")
+                }
+                "server_limit" => t("You can't make another server right now."),
+                "expired" => t("The move waited too long and ran out."),
+                _ => t("Something went wrong while moving."),
+            };
         let resumable = e.as_ref().is_some_and(|e| e.resumable);
-        let mut col = stack().child(parts::untitled().child(line("dm-failed", tok::warning(), text)).render(&p));
+        let mut col = stack().child(
+            parts::untitled()
+                .child(line("dm-failed", tok::warning(), text))
+                .render(&p),
+        );
         if resumable {
-            col = col.child(fine(t("Nothing done so far is lost: it goes on from where it stopped.")));
+            col = col.child(fine(t(
+                "Nothing done so far is lost: it goes on from where it stopped.",
+            )));
         }
         let buttons = if resumable {
             vec![
                 self.cancel_button(t("Cancel the move").into_owned(), cx),
-                button("dm-resume", t("Try again").into_owned(), Variant::Filled, self.busy, cx).on_click(cx.listener(
-                    |this, _, _, cx| {
-                        if !this.busy {
-                            this.resume(cx)
-                        }
-                    },
-                )),
+                button(
+                    "dm-resume",
+                    t("Try again").into_owned(),
+                    Variant::Filled,
+                    self.busy,
+                    cx,
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    if !this.busy {
+                        this.resume(cx)
+                    }
+                })),
             ]
         } else {
             vec![
-                button("dm-again", t("Start again").into_owned(), Variant::Filled, false, cx)
-                    .on_click(cx.listener(|this, _, _, cx| this.start_again(cx))),
+                button(
+                    "dm-again",
+                    t("Start again").into_owned(),
+                    Variant::Filled,
+                    false,
+                    cx,
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.start_again(cx))),
             ]
         };
         col.child(actions(buttons))
@@ -2342,7 +3012,10 @@ impl Render for MovePage {
         }
         let available = super::available(&self.state, cx) || self.demo;
         let content: AnyElement = if !available && self.stage != Stage::Loading {
-            fine(t("Moving a server from Discord is not switched on here yet.")).into_any_element()
+            fine(t(
+                "Moving a server from Discord is not switched on here yet.",
+            ))
+            .into_any_element()
         } else {
             match self.stage {
                 Stage::Loading => loading(cx).into_any_element(),
@@ -2368,20 +3041,41 @@ impl Render for MovePage {
         );
         let failure = self.failure.as_ref().map(failure_text);
         // `Base` / `Page`
-        div().id("discord-move-page").size_full().min_h_0().overflow_y_scroll().bg(tok::bg_page()).child(
-            hrow().w_full().justify_center().px(px(16.)).py(px(32.)).child(
-                v_flex()
+        div()
+            .id("discord-move-page")
+            .size_full()
+            .min_h_0()
+            .overflow_y_scroll()
+            .bg(tok::bg_page())
+            .child(
+                hrow()
                     .w_full()
-                    .max_w(px(640.))
-                    .gap(px(16.))
-                    .child(self.head())
-                    .when_some(self.notice.clone(), |d, n| {
-                        d.child(boxed().text_color(tok::fg_secondary()).child(crate::ui::dir_text::says_wrap(n)))
-                    })
-                    .child(content)
-                    .when_some(failure, |d, f| d.child(boxed().text_color(tok::danger()).child(crate::ui::dir_text::says_wrap(f)))),
-            ),
-        )
+                    .justify_center()
+                    .px(px(16.))
+                    .py(px(32.))
+                    .child(
+                        v_flex()
+                            .w_full()
+                            .max_w(px(640.))
+                            .gap(px(16.))
+                            .child(self.head())
+                            .when_some(self.notice.clone(), |d, n| {
+                                d.child(
+                                    boxed()
+                                        .text_color(tok::fg_secondary())
+                                        .child(crate::ui::dir_text::says_wrap(n)),
+                                )
+                            })
+                            .child(content)
+                            .when_some(failure, |d, f| {
+                                d.child(
+                                    boxed()
+                                        .text_color(tok::danger())
+                                        .child(crate::ui::dir_text::says_wrap(f)),
+                                )
+                            }),
+                    ),
+            )
     }
 }
 
@@ -2423,11 +3117,17 @@ mod tests {
         assert!(build_request(&p, &c, "S", None).carry.is_empty());
         c.carry.extend(["mod", "boss", "fan"].map(String::from));
         // a held-back role never carries; a role that is not a moderation one needs no switch
-        assert_eq!(build_request(&p, &c, "S", None).carry, vec!["mod".to_owned()]);
+        assert_eq!(
+            build_request(&p, &c, "S", None).carry,
+            vec!["mod".to_owned()]
+        );
     }
 
     #[test]
     fn splits_a_rich_line() {
-        assert_eq!(split_rich("a <0>b</0> c"), ("a ".into(), "b".into(), " c".into()));
+        assert_eq!(
+            split_rich("a <0>b</0> c"),
+            ("a ".into(), "b".into(), " c".into())
+        );
     }
 }

@@ -21,11 +21,36 @@ pub struct Builtin {
 }
 
 pub const BUILTINS: [Builtin; 5] = [
-    Builtin { name: "shrug", face: Some("¯\\_(ツ)_/¯"), sent_face: Some("¯\\\\\\_(ツ)\\_/¯"), needs_text: false },
-    Builtin { name: "tableflip", face: Some("(╯°□°)╯︵ ┻━┻"), sent_face: Some("(╯°□°)╯︵ ┻━┻"), needs_text: false },
-    Builtin { name: "unflip", face: Some("┬─┬ノ( º _ ºノ)"), sent_face: Some("┬─┬ノ( º \\_ ºノ)"), needs_text: false },
-    Builtin { name: "me", face: None, sent_face: None, needs_text: true },
-    Builtin { name: "spoiler", face: None, sent_face: None, needs_text: true },
+    Builtin {
+        name: "shrug",
+        face: Some("¯\\_(ツ)_/¯"),
+        sent_face: Some("¯\\\\\\_(ツ)\\_/¯"),
+        needs_text: false,
+    },
+    Builtin {
+        name: "tableflip",
+        face: Some("(╯°□°)╯︵ ┻━┻"),
+        sent_face: Some("(╯°□°)╯︵ ┻━┻"),
+        needs_text: false,
+    },
+    Builtin {
+        name: "unflip",
+        face: Some("┬─┬ノ( º _ ºノ)"),
+        sent_face: Some("┬─┬ノ( º \\_ ºノ)"),
+        needs_text: false,
+    },
+    Builtin {
+        name: "me",
+        face: None,
+        sent_face: None,
+        needs_text: true,
+    },
+    Builtin {
+        name: "spoiler",
+        face: None,
+        sent_face: None,
+        needs_text: true,
+    },
 ];
 
 impl Builtin {
@@ -42,12 +67,19 @@ impl Builtin {
     /// The line under its name in the picker (`builtinText`).
     pub fn description(&self) -> String {
         match (self.name, self.face) {
-            ("me", _) => zrzur_i18n::t("Sends your message in italics, as something you do.").into_owned(),
-            ("spoiler", _) => zrzur_i18n::t("Hides your message until someone clicks it.").into_owned(),
+            ("me", _) => {
+                zrzur_i18n::t("Sends your message in italics, as something you do.").into_owned()
+            }
+            ("spoiler", _) => {
+                zrzur_i18n::t("Hides your message until someone clicks it.").into_owned()
+            }
             // the face isolated left to right (LRI … PDI)
             (_, face) => zrzur_i18n::t_args(
                 "Adds {face} to your message.",
-                &[("face", crate::ui::arg(format!("\u{2066}{}\u{2069}", face.unwrap_or_default())))],
+                &[(
+                    "face",
+                    crate::ui::arg(format!("\u{2066}{}\u{2069}", face.unwrap_or_default())),
+                )],
             ),
         }
     }
@@ -65,7 +97,11 @@ impl Builtin {
 /// `builtinMatches`: the commands whose name starts with what is typed.
 pub fn matches(query: &str) -> Vec<Builtin> {
     let q = query.to_lowercase();
-    BUILTINS.iter().copied().filter(|b| b.name.starts_with(&q)).collect()
+    BUILTINS
+        .iter()
+        .copied()
+        .filter(|b| b.name.starts_with(&q))
+        .collect()
 }
 
 /// `builtinCommand`: the command a draft starts with (`/shrug`, `/me waves`).
@@ -96,7 +132,10 @@ mod tests {
     fn the_web_texts() {
         assert_eq!(apply("/shrug").as_deref(), Some("¯\\\\\\_(ツ)\\_/¯"));
         assert_eq!(apply("/shrug ok").as_deref(), Some("ok ¯\\\\\\_(ツ)\\_/¯"));
-        assert_eq!(apply("/tableflip  now ").as_deref(), Some("now (╯°□°)╯︵ ┻━┻"));
+        assert_eq!(
+            apply("/tableflip  now ").as_deref(),
+            Some("now (╯°□°)╯︵ ┻━┻")
+        );
         assert_eq!(apply("/unflip").as_deref(), Some("┬─┬ノ( º \\_ ºノ)"));
         assert_eq!(apply("/me waves").as_deref(), Some("_waves_"));
         assert_eq!(apply("/spoiler the end").as_deref(), Some("||the end||"));

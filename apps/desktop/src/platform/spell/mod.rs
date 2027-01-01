@@ -22,11 +22,14 @@ mod windows;
 /// This system's checker, or one that checks nothing.
 pub fn system() -> Box<dyn SpellEngine> {
     #[cfg(windows)]
-    let found: Option<Box<dyn SpellEngine>> = windows::Engine::new().map(|e| Box::new(e) as Box<dyn SpellEngine>);
+    let found: Option<Box<dyn SpellEngine>> =
+        windows::Engine::new().map(|e| Box::new(e) as Box<dyn SpellEngine>);
     #[cfg(target_os = "macos")]
-    let found: Option<Box<dyn SpellEngine>> = macos::Engine::new().map(|e| Box::new(e) as Box<dyn SpellEngine>);
+    let found: Option<Box<dyn SpellEngine>> =
+        macos::Engine::new().map(|e| Box::new(e) as Box<dyn SpellEngine>);
     #[cfg(target_os = "linux")]
-    let found: Option<Box<dyn SpellEngine>> = linux::Engine::new().map(|e| Box::new(e) as Box<dyn SpellEngine>);
+    let found: Option<Box<dyn SpellEngine>> =
+        linux::Engine::new().map(|e| Box::new(e) as Box<dyn SpellEngine>);
     #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     let found: Option<Box<dyn SpellEngine>> = None;
     match found {

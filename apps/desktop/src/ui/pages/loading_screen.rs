@@ -21,8 +21,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, Hsla, InteractiveElement as _, IntoElement, ParentElement, Styled, Transformation,
-    Window, div, px, size, svg,
+    AnyElement, App, Hsla, InteractiveElement as _, IntoElement, ParentElement, Styled,
+    Transformation, Window, div, px, size, svg,
 };
 
 use crate::ui::kit::motion;
@@ -100,7 +100,9 @@ pub fn covering() -> bool {
     if DONE.load(Ordering::Relaxed) {
         return false;
     }
-    READY.get().is_none_or(|at| at.elapsed() < Duration::from_millis(motion::slow(SETTLE)))
+    READY
+        .get()
+        .is_none_or(|at| at.elapsed() < Duration::from_millis(motion::slow(SETTLE)))
 }
 
 /// The cover over the ready app's body: put it last in a `relative()` body.

@@ -8,8 +8,9 @@
 //! [`super::open_card`]. Esc or a click outside closes it.
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Edges, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement, Pixels,
-    Point, Render, Styled, Window, anchored, div, prelude::FluentBuilder as _, px,
+    AnyElement, App, AppContext, Context, Edges, Entity, FocusHandle, InteractiveElement,
+    IntoElement, ParentElement, Pixels, Point, Render, Styled, Window, anchored, div,
+    prelude::FluentBuilder as _, px,
 };
 
 use super::ProfileView;
@@ -28,7 +29,11 @@ fn host(cx: &mut App) -> Entity<CardHost> {
     if let Some(h) = cx.try_global::<HostGlobal>() {
         return h.0.clone();
     }
-    let h = cx.new(|cx| CardHost { open: None, focus: cx.focus_handle(), anchor: gpui::Anchor::TopLeft });
+    let h = cx.new(|cx| CardHost {
+        open: None,
+        focus: cx.focus_handle(),
+        anchor: gpui::Anchor::TopLeft,
+    });
     cx.set_global(HostGlobal(h.clone()));
     h
 }
@@ -38,7 +43,13 @@ pub fn overlay(cx: &mut App) -> Entity<CardHost> {
     host(cx)
 }
 
-pub(super) fn show(view: Entity<ProfileView>, at: Point<Pixels>, anchor: gpui::Anchor, window: &mut Window, cx: &mut App) {
+pub(super) fn show(
+    view: Entity<ProfileView>,
+    at: Point<Pixels>,
+    anchor: gpui::Anchor,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let h = host(cx);
     h.update(cx, |host, cx| {
         host.anchor = anchor;
@@ -64,7 +75,8 @@ pub fn close(cx: &mut App) {
 
 /// Whether a card is open
 pub fn is_open(cx: &App) -> bool {
-    cx.try_global::<HostGlobal>().is_some_and(|h| h.0.read(cx).open.is_some())
+    cx.try_global::<HostGlobal>()
+        .is_some_and(|h| h.0.read(cx).open.is_some())
 }
 
 impl Render for CardHost {
@@ -86,7 +98,12 @@ impl Render for CardHost {
         // (`framePadding`); 8 px without a frame
         let (x, top, bottom) = view.read(cx).frame_room(cx);
         let edge = |room: f32| px(if room > 0. { room + 12. } else { 8. });
-        let margin = Edges { top: edge(top), bottom: edge(bottom), left: edge(x), right: edge(x) };
+        let margin = Edges {
+            top: edge(top),
+            bottom: edge(bottom),
+            left: edge(x),
+            right: edge(x),
+        };
         let card: AnyElement = frame
             .apply(div())
             .id("user-card")
@@ -108,8 +125,15 @@ impl Render for CardHost {
                 cx.notify();
             }))
             .child(view)
-            .when(leaving, |d| d.child(div().absolute().top_0().left_0().size_full().occlude()))
+            .when(leaving, |d| {
+                d.child(div().absolute().top_0().left_0().size_full().occlude())
+            })
             .into_any_element();
-        anchored().anchor(self.anchor).position(at).snap_to_window_with_margin(margin).child(card).into_any_element()
+        anchored()
+            .anchor(self.anchor)
+            .position(at)
+            .snap_to_window_with_margin(margin)
+            .child(card)
+            .into_any_element()
     }
 }

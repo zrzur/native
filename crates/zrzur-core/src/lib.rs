@@ -70,13 +70,13 @@ pub mod patch;
 pub mod permissions;
 pub mod platform;
 // lane select: spell checking behind one trait, per-OS engines in the apps
-pub mod platform_spell;
-pub mod routes;
-pub mod routes_setx;
-pub mod routes_pagesx;
 pub mod errors;
 pub mod links;
 pub mod net_policy;
+pub mod platform_spell;
+pub mod routes;
+pub mod routes_pagesx;
+pub mod routes_setx;
 // a self-hosted server's address, as typed on the sign-in screen (0087)
 pub mod own_server;
 pub mod revoke;
@@ -85,11 +85,11 @@ pub mod codec;
 // (security M1) chats known to be encrypted: no plain send or call there
 pub mod known_encrypted;
 pub mod routes_core;
+pub mod routes_gaps;
+pub mod routes_privacy;
 pub mod routes_room_apps;
 pub mod routes_routes;
-pub mod routes_privacy;
 pub mod routes_studio;
-pub mod routes_gaps;
 // (lane dmove) Move your server from Discord (proposal 0047)
 pub mod routes_dmove;
 // lane passkey: passkey sign-in and the account's passkeys
@@ -102,20 +102,20 @@ pub mod store;
 pub mod stores;
 
 pub use api::{Api, ApiError};
-pub use runtime::{block_on, runtime};
 pub use client::{Client, ClientBuilder, Error, Event, Events, Result, Token};
-pub use session::{AppCore, CoreEvent};
 pub use routes::InstanceConfig;
+pub use runtime::{block_on, runtime};
+pub use session::{AppCore, CoreEvent};
 pub use store::{Changes, Store};
 pub use zrzur_types as types;
-pub use zrzur_types::models;
 /// A bot embed's live progress bar (proposal 0050)
 pub use zrzur_types::embed_progress;
+pub use zrzur_types::models;
 /// Role name styles (proposal 0052)
 pub use zrzur_types::role_name_style;
+pub use zrzur_types::room_activity;
 /// Activities of bots (proposal 0067)
 pub use zrzur_types::room_app;
-pub use zrzur_types::room_activity;
 pub use zrzur_types::thread_extra;
 
 /// The names most programs need: `use zrzur_core::prelude::*;`.

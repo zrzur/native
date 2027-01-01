@@ -77,14 +77,20 @@ fn list_file(paths: &dyn Paths) -> PathBuf {
 }
 
 fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 /// Read-modify-write of the list happens under this lock.
 static LIST: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
 fn load(paths: &dyn Paths) -> Vec<Pending> {
-    std::fs::read(list_file(paths)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    std::fs::read(list_file(paths))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
 }
 
 fn save(paths: &dyn Paths, list: &[Pending]) {
@@ -112,7 +118,13 @@ pub fn pending(paths: &dyn Paths) -> Vec<Pending> {
 
 /// Writes a sign-out down before anything else happens to the token.
 /// False when the token could not be kept (then only this run retries).
-pub fn add(paths: &dyn Paths, secure: &dyn SecureStore, api: &str, session_id: &str, token: &str) -> bool {
+pub fn add(
+    paths: &dyn Paths,
+    secure: &dyn SecureStore,
+    api: &str,
+    session_id: &str,
+    token: &str,
+) -> bool {
     if session_id.is_empty() {
         return false;
     }
@@ -123,7 +135,11 @@ pub fn add(paths: &dyn Paths, secure: &dyn SecureStore, api: &str, session_id: &
     let _g = LIST.lock();
     let mut list = load(paths);
     list.retain(|p| p.session_id != session_id);
-    list.push(Pending { api: api.to_owned(), session_id: session_id.to_owned(), since: now() });
+    list.push(Pending {
+        api: api.to_owned(),
+        session_id: session_id.to_owned(),
+        since: now(),
+    });
     while list.len() > MAX_PENDING {
         let old = list.remove(0);
         let _ = secure.delete(&token_entry(&old.session_id));
@@ -148,9 +164,22 @@ pub fn remove(paths: &dyn Paths, secure: &dyn SecureStore, session_id: &str) {
 /// ([`add`]), then tried now and again after 5 s, 30 s, 2 min, 10 min and
 /// 30 min while the answer says "later" ([`verdict`]). Crossed off on a
 /// final answer; otherwise it stays for [`retry_all`].
-pub fn end_on_server(paths: Arc<dyn Paths>, secure: Arc<dyn SecureStore>, api: Api, session_id: &str) {
-    let Some(token) = api.token().map(str::to_owned) else { return };
-    let kept = add(paths.as_ref(), secure.as_ref(), api.base(), session_id, &token);
+pub fn end_on_server(
+    paths: Arc<dyn Paths>,
+    secure: Arc<dyn SecureStore>,
+    api: Api,
+    session_id: &str,
+) {
+    let Some(token) = api.token().map(str::to_owned) else {
+        return;
+    };
+    let kept = add(
+        paths.as_ref(),
+        secure.as_ref(),
+        api.base(),
+        session_id,
+        &token,
+    );
     let session_id = session_id.to_owned();
     let _guard = runtime::runtime().enter();
     runtime::spawn(async move {
@@ -223,7 +252,10 @@ mod tests {
     use crate::platform::{FixedPaths, MemorySecureStore};
 
     fn server(status: u16) -> ApiError {
-        ApiError::Status { status, body: String::new() }
+        ApiError::Status {
+            status,
+            body: String::new(),
+        }
     }
 
     #[test]
@@ -233,7 +265,10 @@ mod tests {
         assert_eq!(verdict(&Err(server(429))), Verdict::Retry);
         assert_eq!(verdict(&Err(server(500))), Verdict::Retry);
         assert_eq!(verdict(&Err(server(503))), Verdict::Retry);
-        assert_eq!(verdict(&Err(ApiError::Network("offline".into()))), Verdict::Retry);
+        assert_eq!(
+            verdict(&Err(ApiError::Network("offline".into()))),
+            Verdict::Retry
+        );
         assert_eq!(verdict(&Err(server(404))), Verdict::Done);
     }
 
@@ -246,7 +281,12 @@ mod tests {
         assert!(add(&paths, &secure, "https://api.zrzur.com", "S2", "T2"));
         assert!(add(&paths, &secure, "https://api.zrzur.com", "S1", "T1"));
         let list = pending(&paths);
-        assert_eq!(list.iter().map(|p| p.session_id.as_str()).collect::<Vec<_>>(), ["S2", "S1"]);
+        assert_eq!(
+            list.iter()
+                .map(|p| p.session_id.as_str())
+                .collect::<Vec<_>>(),
+            ["S2", "S1"]
+        );
         // the token is in the credential store, never in the file
         let file = std::fs::read_to_string(dir.join("pending-signouts.json")).unwrap();
         assert!(!file.contains("T1") && !file.contains("T2"));
@@ -270,16 +310,24 @@ mod tests {
         let hits2 = hits.clone();
         tokio::spawn(async move {
             loop {
-                let Ok((mut s, _)) = listener.accept().await else { return };
+                let Ok((mut s, _)) = listener.accept().await else {
+                    return;
+                };
                 let mut buf = vec![0u8; 4096];
                 let _ = s.read(&mut buf).await;
                 let n = hits2.fetch_add(1, Ordering::SeqCst);
-                let status = if n == 0 { "503 Service Unavailable" } else { "401 Unauthorized" };
-                let reply = format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                let status = if n == 0 {
+                    "503 Service Unavailable"
+                } else {
+                    "401 Unauthorized"
+                };
+                let reply =
+                    format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
                 let _ = s.write_all(reply.as_bytes()).await;
             }
         });
-        let dir = std::env::temp_dir().join(format!("zrzur-core-revoke-net-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("zrzur-core-revoke-net-{}", std::process::id()));
         let paths = FixedPaths(dir.clone());
         let secure = MemorySecureStore::default();
         let api = format!("http://127.0.0.1:{port}");

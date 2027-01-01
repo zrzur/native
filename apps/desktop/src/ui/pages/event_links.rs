@@ -14,8 +14,9 @@
 use std::collections::HashMap;
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder, px,
 };
 use gpui_component::{Icon, v_flex};
 use gpui_kit_assets::IconName as L;
@@ -25,10 +26,10 @@ use zrzur_core::routes_core::EventAction;
 use zrzur_i18n::{t, t_args, t_ctx};
 
 use super::super::home_kit::{self as kit, tok};
-use crate::ui::kit::hrow;
 use super::super::settings::parts::{self, Variant};
 use super::events::{self, js};
 use crate::state::{AppState, Route};
+use crate::ui::kit::hrow;
 
 /// Where an event link points (`OwnLink` of kind `event`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,28 +40,45 @@ pub struct EventLink {
 }
 
 fn plain_host(host: &str) -> String {
-    host.to_ascii_lowercase().trim_end_matches('.').trim_start_matches("www.").to_owned()
+    host.to_ascii_lowercase()
+        .trim_end_matches('.')
+        .trim_start_matches("www.")
+        .to_owned()
 }
 
 fn hosts_of(origins: &[String]) -> Vec<String> {
-    origins.iter().filter_map(|o| Url::parse(o).ok()).filter_map(|u| u.host_str().map(plain_host)).collect()
+    origins
+        .iter()
+        .filter_map(|o| Url::parse(o).ok())
+        .filter_map(|u| u.host_str().map(plain_host))
+        .collect()
 }
 
 /// A ULID (`RE_BOT_ID`).
 fn is_ulid(s: &str) -> bool {
-    s.len() == 26 && s.chars().all(|c| c.is_ascii_digit() || (c.is_ascii_uppercase() && !matches!(c, 'I' | 'L' | 'O' | 'U')))
+    s.len() == 26
+        && s.chars().all(|c| {
+            c.is_ascii_digit() || (c.is_ascii_uppercase() && !matches!(c, 'I' | 'L' | 'O' | 'U'))
+        })
 }
 
 /// `isSharePath`: `name-code` or `code`, the code 8 letters of the
 /// share alphabet, at most 60 long.
 pub fn is_share_path(path: &str) -> bool {
     let code = path.rsplit('-').next().unwrap_or("");
-    path.chars().count() <= 60 && code.len() == 8 && code.chars().all(|c| "23456789bcdfghjkmnpqrstvwxyz".contains(c))
+    path.chars().count() <= 60
+        && code.len() == 8
+        && code
+            .chars()
+            .all(|c| "23456789bcdfghjkmnpqrstvwxyz".contains(c))
 }
 
 /// `isInvitationCode`: 16 letters of the same alphabet.
 pub fn is_invitation_code(code: &str) -> bool {
-    code.len() == 16 && code.chars().all(|c| "23456789bcdfghjkmnpqrstvwxyz".contains(c))
+    code.len() == 16
+        && code
+            .chars()
+            .all(|c| "23456789bcdfghjkmnpqrstvwxyz".contains(c))
 }
 
 fn decode(raw: &str) -> Option<String> {
@@ -84,23 +102,49 @@ fn decode(raw: &str) -> Option<String> {
 /// or a share link `/e/<name>-<code>` on the short or an app origin.
 /// Lookalike hosts stay normal links.
 pub fn own_event_link(url: &Url) -> Option<EventLink> {
-    if !matches!(url.scheme(), "https" | "http") || !url.username().is_empty() || url.password().is_some() {
+    if !matches!(url.scheme(), "https" | "http")
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
         return None;
     }
     let host = plain_host(url.host_str()?);
     let segments: Vec<&str> = url.path().split('/').filter(|s| !s.is_empty()).collect();
     let trailing = url.path().ends_with('/') && url.path() != "/";
-    let short = hosts_of(&["https://zrzur.cc".to_owned(), crate::ui::modals::invite_origin()]);
-    let app = hosts_of(&["https://app.zrzur.com".to_owned(), "https://beta.zrzur.com".to_owned(), crate::ui::modals::app_origin()]);
-    let share = |raw: &str| decode(raw).filter(|s| is_share_path(s)).map(|s| EventLink { server: None, id: None, share: Some(s) });
+    let short = hosts_of(&[
+        "https://zrzur.cc".to_owned(),
+        crate::ui::modals::invite_origin(),
+    ]);
+    let app = hosts_of(&[
+        "https://app.zrzur.com".to_owned(),
+        "https://beta.zrzur.com".to_owned(),
+        crate::ui::modals::app_origin(),
+    ]);
+    let share = |raw: &str| {
+        decode(raw).filter(|s| is_share_path(s)).map(|s| EventLink {
+            server: None,
+            id: None,
+            share: Some(s),
+        })
+    };
     if short.contains(&host) && segments.len() == 2 && segments[0] == "e" && !trailing {
         if let Some(l) = share(segments[1]) {
             return Some(l);
         }
     }
     // (fixP) the place form on the short domain too (zrzur.cc/server/…/events/…)
-    if short.contains(&host) && segments.len() == 4 && segments[0] == "server" && segments[2] == "events" && is_ulid(segments[1]) && is_ulid(segments[3]) {
-        return Some(EventLink { server: Some(segments[1].to_owned()), id: Some(segments[3].to_owned()), share: None });
+    if short.contains(&host)
+        && segments.len() == 4
+        && segments[0] == "server"
+        && segments[2] == "events"
+        && is_ulid(segments[1])
+        && is_ulid(segments[3])
+    {
+        return Some(EventLink {
+            server: Some(segments[1].to_owned()),
+            id: Some(segments[3].to_owned()),
+            share: None,
+        });
     }
     if !app.contains(&host) {
         return None;
@@ -113,8 +157,17 @@ pub fn own_event_link(url: &Url) -> Option<EventLink> {
         }
         rest = &rest[2.min(rest.len())..];
     }
-    if rest.len() == 4 && rest[0] == "server" && rest[2] == "events" && is_ulid(rest[1]) && is_ulid(rest[3]) {
-        return Some(EventLink { server: Some(rest[1].to_owned()), id: Some(rest[3].to_owned()), share: None });
+    if rest.len() == 4
+        && rest[0] == "server"
+        && rest[2] == "events"
+        && is_ulid(rest[1])
+        && is_ulid(rest[3])
+    {
+        return Some(EventLink {
+            server: Some(rest[1].to_owned()),
+            id: Some(rest[3].to_owned()),
+            share: None,
+        });
     }
     if rest.len() == 2 && rest[0] == "e" {
         return share(rest[1]);
@@ -125,8 +178,13 @@ pub fn own_event_link(url: &Url) -> Option<EventLink> {
 /// Opens what an event link points at in the app.
 pub fn open_event_link(state: &Entity<AppState>, link: &EventLink, cx: &mut App) {
     let route = match (&link.server, &link.id, &link.share) {
-        (Some(s), Some(e), _) => Route::ServerEvents { server: s.clone(), event: Some(e.clone()) },
-        (_, _, Some(share)) => Route::EventLink { path: share.clone() },
+        (Some(s), Some(e), _) => Route::ServerEvents {
+            server: s.clone(),
+            event: Some(e.clone()),
+        },
+        (_, _, Some(share)) => Route::EventLink {
+            path: share.clone(),
+        },
         _ => return,
     };
     state.update(cx, |s, cx| s.navigate(route, cx));
@@ -176,9 +234,13 @@ fn from_event(s: &AppState, v: &Value) -> Shown {
     let server = js(v, "server").unwrap_or_default().to_owned();
     let server_name = s.store.servers.get(&server).map(|sv| sv.name.clone());
     let place = if events::place_type(v) == "External" {
-        v.get("place").and_then(|p| js(p, "location")).map(str::to_owned)
+        v.get("place")
+            .and_then(|p| js(p, "location"))
+            .map(str::to_owned)
     } else {
-        events::place_channel(v).map(|c| crate::ui::chat::channel_name(s, c)).filter(|n| !n.is_empty())
+        events::place_channel(v)
+            .map(|c| crate::ui::chat::channel_name(s, c))
+            .filter(|n| !n.is_empty())
     };
     Shown {
         title: js(v, "title").unwrap_or_default().to_owned(),
@@ -225,7 +287,9 @@ fn ensure_preview(state: &Entity<AppState>, link: &EventLink, cx: &mut App) {
     cache.update(cx, |c, _| {
         c.previews.insert(key.clone(), Load::Loading);
     });
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     // (lane core) the event itself, or the share link's event
     let which = match (&link.server, &link.id, &link.share) {
         (Some(s), Some(e), _) => (Some((s.clone(), e.clone())), String::new()),
@@ -278,7 +342,10 @@ fn ensure_preview(state: &Entity<AppState>, link: &EventLink, cx: &mut App) {
 /// observes [`previews_entity`] (or just redraws) to see a load finish.
 pub fn event_link_card(state: &Entity<AppState>, link: &EventLink, cx: &mut App) -> AnyElement {
     // an event the app already knows shows as it is now
-    let kept = link.id.as_ref().and_then(|id| events::shared_store(cx).read(cx).get(id).cloned());
+    let kept = link
+        .id
+        .as_ref()
+        .and_then(|id| events::shared_store(cx).read(cx).get(id).cloned());
     let shown = match kept {
         Some(v) => Some(from_event(state.read(cx), &v)),
         None => {
@@ -295,7 +362,9 @@ pub fn event_link_card(state: &Entity<AppState>, link: &EventLink, cx: &mut App)
         }
     };
     let Some(ev) = shown else {
-        return card_base().child(line(t("Loading…").into_owned())).into_any_element();
+        return card_base()
+            .child(line(t("Loading…").into_owned()))
+            .into_any_element();
     };
     full_card(state, link, &ev, cx)
 }
@@ -317,21 +386,29 @@ fn full_card(state: &Entity<AppState>, link: &EventLink, ev: &Shown, cx: &mut Ap
     let over = ev.status == "Completed" || ev.status == "Cancelled";
     let (when, ink) = match ev.status.as_str() {
         "Active" => (t("Happening now").into_owned(), tok::success()),
-        "Cancelled" => (t("This event was called off.").into_owned(), tok::fg_muted()),
+        "Cancelled" => (
+            t("This event was called off.").into_owned(),
+            tok::fg_muted(),
+        ),
         "Completed" => (t("Ended").into_owned(), tok::fg_muted()),
         _ => (card_when(v), tok::fg_primary()),
     };
     // what only the event itself says (a share link's preview does not)
     let interested = v.get("interested_count").and_then(Value::as_u64);
     let creator = js(v, "creator").map(|c| crate::ui::avatar::user_avatar(s, c, js(v, "server")));
-    let about = js(v, "description").map(crate::ui::discover_parts::plain_description).filter(|d| !d.trim().is_empty());
+    let about = js(v, "description")
+        .map(crate::ui::discover_parts::plain_description)
+        .filter(|d| !d.trim().is_empty());
     let server_icon = ev
         .target
         .as_ref()
         .and_then(|(id, _)| s.store.servers.get(id))
         .and_then(|sv| sv.icon.as_ref())
         .and_then(|f| crate::ui::avatar::file_url(s, f));
-    let cover = v.get("cover").is_some_and(|c| !c.is_null()).then(|| super::event_side::event_cover(s, v, CARD_RADIUS - 1.));
+    let cover = v
+        .get("cover")
+        .is_some_and(|c| !c.is_null())
+        .then(|| super::event_side::event_cover(s, v, CARD_RADIUS - 1.));
     let server_name = ev.server_name.clone().unwrap_or_default();
     let place = ev.place.clone().filter(|n| !n.is_empty());
     let place_icon = match events::place_type(v) {
@@ -344,8 +421,23 @@ fn full_card(state: &Entity<AppState>, link: &EventLink, ev: &Shown, cx: &mut Ap
         .w_full()
         .gap(px(8.))
         .items_center()
-        .child(Icon::new(L::Calendar).size(px(18.)).flex_none().text_color(if over { tok::fg_muted() } else { tok::accent() }))
-        .child(kit::start(div()).flex_1().min_w_0().truncate().text_size(px(14.)).line_height(px(20.)).font_weight(FontWeight::SEMIBOLD).text_color(ink).child(when))
+        .child(
+            Icon::new(L::Calendar)
+                .size(px(18.))
+                .flex_none()
+                .text_color(if over { tok::fg_muted() } else { tok::accent() }),
+        )
+        .child(
+            kit::start(div())
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .text_size(px(14.))
+                .line_height(px(20.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(ink)
+                .child(when),
+        )
         .children(creator.map(|url| crate::ui::avatar::avatar(url, 20., &p, None)))
         .when_some(interested, |d, n| {
             d.child(
@@ -361,7 +453,11 @@ fn full_card(state: &Entity<AppState>, link: &EventLink, ev: &Shown, cx: &mut Ap
                     .line_height(px(16.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(tok::fg_primary())
-                    .child(Icon::new(L::Users).size(px(12.)).text_color(tok::fg_secondary()))
+                    .child(
+                        Icon::new(L::Users)
+                            .size(px(12.))
+                            .text_color(tok::fg_secondary()),
+                    )
                     .child(n.to_string()),
             )
         });
@@ -369,13 +465,26 @@ fn full_card(state: &Entity<AppState>, link: &EventLink, ev: &Shown, cx: &mut Ap
         .w_full()
         .gap(px(12.))
         .items_center()
-        .child(crate::ui::frame::server_icon(server_icon, &server_name, 40.))
+        .child(crate::ui::frame::server_icon(
+            server_icon,
+            &server_name,
+            40.,
+        ))
         .child(
             v_flex()
                 .flex_1()
                 .min_w_0()
                 .gap(px(2.))
-                .child(kit::start(div()).w_full().truncate().text_size(px(14.)).line_height(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(server_name.clone()))
+                .child(
+                    kit::start(div())
+                        .w_full()
+                        .truncate()
+                        .text_size(px(14.))
+                        .line_height(px(18.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(tok::fg_primary())
+                        .child(server_name.clone()),
+                )
                 .when_some(place, |d, name| {
                     d.child(
                         hrow()
@@ -383,8 +492,22 @@ fn full_card(state: &Entity<AppState>, link: &EventLink, ev: &Shown, cx: &mut Ap
                             .min_w_0()
                             .gap(px(4.))
                             .items_center()
-                            .child(Icon::new(place_icon).size(px(12.)).flex_none().text_color(tok::fg_secondary()))
-                            .child(kit::start(div()).flex_1().min_w_0().truncate().text_size(px(12.)).line_height(px(16.)).text_color(tok::fg_secondary()).child(name)),
+                            .child(
+                                Icon::new(place_icon)
+                                    .size(px(12.))
+                                    .flex_none()
+                                    .text_color(tok::fg_secondary()),
+                            )
+                            .child(
+                                kit::start(div())
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_size(px(12.))
+                                    .line_height(px(16.))
+                                    .text_color(tok::fg_secondary())
+                                    .child(name),
+                            ),
                     )
                 }),
         )
@@ -393,7 +516,10 @@ fn full_card(state: &Entity<AppState>, link: &EventLink, ev: &Shown, cx: &mut Ap
     let st = state.clone();
     let route = card_route(link, ev);
     v_flex()
-        .id(SharedString::from(format!("event-link-card-{}", key_of(link))))
+        .id(SharedString::from(format!(
+            "event-link-card-{}",
+            key_of(link)
+        )))
         .w_full()
         .max_w(px(CARD_W))
         .my(px(4.))
@@ -418,7 +544,13 @@ fn full_card(state: &Entity<AppState>, link: &EventLink, ev: &Shown, cx: &mut Ap
                     .overflow_hidden()
                     .border_b_1()
                     .border_color(tok::card_border())
-                    .child(div().w_full().h(px(COVER_H + CARD_RADIUS)).flex_none().child(el)),
+                    .child(
+                        div()
+                            .w_full()
+                            .h(px(COVER_H + CARD_RADIUS))
+                            .flex_none()
+                            .child(el),
+                    ),
             )
         })
         .child(
@@ -431,9 +563,25 @@ fn full_card(state: &Entity<AppState>, link: &EventLink, ev: &Shown, cx: &mut Ap
                     v_flex()
                         .w_full()
                         .gap(px(6.))
-                        .child(kit::auto_dir(&ev.title).w_full().text_size(px(20.)).line_height(px(26.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::header_primary()))
+                        .child(
+                            kit::auto_dir(&ev.title)
+                                .w_full()
+                                .text_size(px(20.))
+                                .line_height(px(26.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(tok::header_primary()),
+                        )
                         .when_some(about, |d, words| {
-                            d.child(kit::start(div()).w_full().text_size(px(14.)).line_height(px(20.)).text_color(tok::fg_secondary()).text_ellipsis().line_clamp(3).child(words))
+                            d.child(
+                                kit::start(div())
+                                    .w_full()
+                                    .text_size(px(14.))
+                                    .line_height(px(20.))
+                                    .text_color(tok::fg_secondary())
+                                    .text_ellipsis()
+                                    .line_clamp(3)
+                                    .child(words),
+                            )
                         }),
                 )
                 .child(foot),
@@ -444,7 +592,10 @@ fn full_card(state: &Entity<AppState>, link: &EventLink, ev: &Shown, cx: &mut Ap
 /// Where the card leads: the event, or the share link's page.
 fn card_route(link: &EventLink, ev: &Shown) -> Option<Route> {
     match (&ev.target, &link.share) {
-        (Some((s, e)), _) => Some(Route::ServerEvents { server: s.clone(), event: Some(e.clone()) }),
+        (Some((s, e)), _) => Some(Route::ServerEvents {
+            server: s.clone(),
+            event: Some(e.clone()),
+        }),
         (None, Some(sh)) => Some(Route::EventLink { path: sh.clone() }),
         _ => None,
     }
@@ -453,7 +604,10 @@ fn card_route(link: &EventLink, ev: &Shown) -> Option<Route> {
 /// "Today, 23:00", "Tomorrow, 9:00", else the day and the time.
 fn card_when(v: &Value) -> String {
     let start = events::starts_ms(v);
-    let (day, today) = (events::local(start).date_naive(), events::local(events::now_ms()).date_naive());
+    let (day, today) = (
+        events::local(start).date_naive(),
+        events::local(events::now_ms()).date_naive(),
+    );
     let time = events::fmt(start, "%H:%M");
     if day == today {
         t_args("Today, {time}", &[("time", kit::s(time))])
@@ -470,37 +624,67 @@ fn card_button(state: &Entity<AppState>, link: &EventLink, ev: &Shown, cx: &mut 
     let p = crate::ui::colors(cx);
     let id = |part: &str| SharedString::from(format!("event-link-{part}-{}", key_of(link)));
     if let (Some((server, event)), "Scheduled") = (&ev.target, ev.status.as_str()) {
-        let mine = events::shared_store(cx).read(cx).answer_of(event).map(|a| a.answer.clone());
+        let mine = events::shared_store(cx)
+            .read(cx)
+            .answer_of(event)
+            .map(|a| a.answer.clone());
         let on = matches!(mine.as_deref(), Some("Going" | "Maybe"));
-        let label = if mine.as_deref() == Some("Going") { t_ctx("event answer", "Going") } else { t("Interested") };
+        let label = if mine.as_deref() == Some("Going") {
+            t_ctx("event answer", "Going")
+        } else {
+            t("Interested")
+        };
         let (st, server, event) = (state.clone(), server.clone(), event.clone());
-        return parts::icon_button(&p, id("answer"), L::Bell, label.into_owned(), if on { Variant::Filled } else { Variant::Tonal })
-            .flex_none()
-            .on_click(move |_, _, cx| {
-                cx.stop_propagation();
-                set_interested(&st, server.clone(), event.clone(), !on, cx);
-            })
-            .into_any_element();
-    }
-    let (st, route) = (state.clone(), card_route(link, ev));
-    parts::button(&p, id("view"), t("View event").into_owned(), if ev.status == "Active" { Variant::Filled } else { Variant::Tonal })
+        return parts::icon_button(
+            &p,
+            id("answer"),
+            L::Bell,
+            label.into_owned(),
+            if on { Variant::Filled } else { Variant::Tonal },
+        )
         .flex_none()
         .on_click(move |_, _, cx| {
             cx.stop_propagation();
-            if let Some(route) = route.clone() {
-                st.update(cx, |s, cx| s.navigate(route, cx));
-            }
+            set_interested(&st, server.clone(), event.clone(), !on, cx);
         })
-        .into_any_element()
+        .into_any_element();
+    }
+    let (st, route) = (state.clone(), card_route(link, ev));
+    parts::button(
+        &p,
+        id("view"),
+        t("View event").into_owned(),
+        if ev.status == "Active" {
+            Variant::Filled
+        } else {
+            Variant::Tonal
+        },
+    )
+    .flex_none()
+    .on_click(move |_, _, cx| {
+        cx.stop_propagation();
+        if let Some(route) = route.clone() {
+            st.update(cx, |s, cx| s.navigate(route, cx));
+        }
+    })
+    .into_any_element()
 }
 
 /// The answer shows at once and goes back when the server refuses it.
 fn set_interested(state: &Entity<AppState>, server: String, event: String, on: bool, cx: &mut App) {
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     let store = events::shared_store(cx);
     let before = store.read(cx).answer_of(&event).cloned();
     store.update(cx, |s, cx| {
-        s.set_answer(&event, on.then(|| events::Rsvp { answer: "Maybe".to_owned(), ..Default::default() }));
+        s.set_answer(
+            &event,
+            on.then(|| events::Rsvp {
+                answer: "Maybe".to_owned(),
+                ..Default::default()
+            }),
+        );
         cx.notify();
     });
     cx.refresh_windows();
@@ -508,7 +692,11 @@ fn set_interested(state: &Entity<AppState>, server: String, event: String, on: b
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
         let id = event.clone();
         let result = crate::runtime::run(async move {
-            let action = if on { EventAction::Answer("Maybe".to_owned()) } else { EventAction::Unanswer };
+            let action = if on {
+                EventAction::Answer("Maybe".to_owned())
+            } else {
+                EventAction::Unanswer
+            };
             api.event_action(&server, &id, &action).await
         })
         .await;
@@ -567,7 +755,14 @@ fn line(text: String) -> gpui::Div {
 }
 
 fn line_el(e: AnyElement) -> gpui::Div {
-    div().text_size(px(13.)).line_height(px(18.)).text_color(tok::fg_muted()).overflow_hidden().text_ellipsis().whitespace_nowrap().child(e)
+    div()
+        .text_size(px(13.))
+        .line_height(px(18.))
+        .text_color(tok::fg_muted())
+        .overflow_hidden()
+        .text_ellipsis()
+        .whitespace_nowrap()
+        .child(e)
 }
 
 // ----------------------------------------------------------- the pages
@@ -588,16 +783,32 @@ pub fn ticket_stub(v: &Value, quiet: bool) -> AnyElement {
         .when(crate::ui::is_rtl(), |d| d.border_l_2())
         .border_dashed()
         .border_color(tok::border_strong())
-        .child(div().text_size(px(13.)).line_height(px(18.)).text_color(tok::fg_secondary()).child(events::fmt(ms, "%a")))
+        .child(
+            div()
+                .text_size(px(13.))
+                .line_height(px(18.))
+                .text_color(tok::fg_secondary())
+                .child(events::fmt(ms, "%a")),
+        )
         .child(
             div()
                 .text_size(px(28.))
                 .line_height(px(36.))
                 .font_weight(FontWeight::BOLD)
-                .text_color(if quiet { tok::fg_secondary() } else { tok::header_primary() })
+                .text_color(if quiet {
+                    tok::fg_secondary()
+                } else {
+                    tok::header_primary()
+                })
                 .child(day),
         )
-        .child(div().text_size(px(13.)).line_height(px(18.)).text_color(tok::fg_secondary()).child(month))
+        .child(
+            div()
+                .text_size(px(13.))
+                .line_height(px(18.))
+                .text_color(tok::fg_secondary())
+                .child(month),
+        )
         .into_any_element()
 }
 
@@ -620,7 +831,14 @@ pub struct LinkPage {
 
 impl LinkPage {
     pub fn new(state: Entity<AppState>, _window: &mut Window, _cx: &mut Context<Self>) -> Self {
-        Self { state, asked: None, preview: None, missing: false, problem: None, busy: false }
+        Self {
+            state,
+            asked: None,
+            preview: None,
+            missing: false,
+            problem: None,
+            busy: false,
+        }
     }
 
     fn load_share(&mut self, path: String, cx: &mut Context<Self>) {
@@ -630,22 +848,29 @@ impl LinkPage {
             self.missing = true;
             return;
         }
-        kit::load(&self.state, cx, move |api| async move { api.event_invite(&path).await }, |this: &mut Self, r, cx| {
-            match r {
-                // a member goes straight to the event
-                Ok(found) if js(&found, "server").is_some() && js(&found, "event").is_some() => {
-                    let route = Route::ServerEvents {
-                        server: js(&found, "server").unwrap_or_default().to_owned(),
-                        event: js(&found, "event").map(str::to_owned),
-                    };
-                    let st = this.state.clone();
-                    cx.defer(move |cx| st.update(cx, |s, cx| s.navigate(route, cx)));
+        kit::load(
+            &self.state,
+            cx,
+            move |api| async move { api.event_invite(&path).await },
+            |this: &mut Self, r, cx| {
+                match r {
+                    // a member goes straight to the event
+                    Ok(found)
+                        if js(&found, "server").is_some() && js(&found, "event").is_some() =>
+                    {
+                        let route = Route::ServerEvents {
+                            server: js(&found, "server").unwrap_or_default().to_owned(),
+                            event: js(&found, "event").map(str::to_owned),
+                        };
+                        let st = this.state.clone();
+                        cx.defer(move |cx| st.update(cx, |s, cx| s.navigate(route, cx)));
+                    }
+                    Ok(found) => this.preview = Some(found),
+                    Err(_) => this.missing = true,
                 }
-                Ok(found) => this.preview = Some(found),
-                Err(_) => this.missing = true,
-            }
-            cx.notify();
-        });
+                cx.notify();
+            },
+        );
     }
 
     fn accept(&mut self, code: String, cx: &mut Context<Self>) {
@@ -653,34 +878,45 @@ impl LinkPage {
             return;
         }
         self.busy = true;
-        let Some(api) = self.state.read(cx).api.clone() else { return };
-        cx.spawn(async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            let r = crate::runtime::run(async move { api.use_event_invite(&code).await }).await;
-            let _ = this.update(cx, |this, cx| {
-                this.busy = false;
-                match r {
-                    Ok(Ok(found)) => {
-                        let route = Route::ServerEvents {
-                            server: js(&found, "server").unwrap_or_default().to_owned(),
-                            event: js(&found, "event").map(str::to_owned),
-                        };
-                        this.state.update(cx, |s, cx| s.navigate(route, cx));
+        let Some(api) = self.state.read(cx).api.clone() else {
+            return;
+        };
+        cx.spawn(
+            async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+                let r = crate::runtime::run(async move { api.use_event_invite(&code).await }).await;
+                let _ = this.update(cx, |this, cx| {
+                    this.busy = false;
+                    match r {
+                        Ok(Ok(found)) => {
+                            let route = Route::ServerEvents {
+                                server: js(&found, "server").unwrap_or_default().to_owned(),
+                                event: js(&found, "event").map(str::to_owned),
+                            };
+                            this.state.update(cx, |s, cx| s.navigate(route, cx));
+                        }
+                        Ok(Err(e)) if e.kind().as_deref() == Some("InvalidOperation") => {
+                            this.problem = Some(Problem::Member)
+                        }
+                        _ => this.problem = Some(Problem::Gone),
                     }
-                    Ok(Err(e)) if e.kind().as_deref() == Some("InvalidOperation") => this.problem = Some(Problem::Member),
-                    _ => this.problem = Some(Problem::Gone),
-                }
-                cx.notify();
-            });
-        })
+                    cx.notify();
+                });
+            },
+        )
         .detach();
     }
 }
 
 fn open_zrzur(p: &crate::theme::Palette, state: &Entity<AppState>) -> AnyElement {
     let st = state.clone();
-    parts::button(p, "event-link-open", t("Open Zrzur").into_owned(), Variant::Filled)
-        .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Home, cx)))
-        .into_any_element()
+    parts::button(
+        p,
+        "event-link-open",
+        t("Open Zrzur").into_owned(),
+        Variant::Filled,
+    )
+    .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Home, cx)))
+    .into_any_element()
 }
 
 fn empty(title: String, note: String) -> gpui::Div {
@@ -690,7 +926,14 @@ fn empty(title: String, note: String) -> gpui::Div {
         .text_center()
         .text_color(tok::fg_secondary())
         .child(kit::icon("calendar", 32., tok::fg_secondary()))
-        .child(div().text_size(px(20.)).line_height(px(28.)).font_weight(FontWeight::BOLD).text_color(tok::header_primary()).child(title))
+        .child(
+            div()
+                .text_size(px(20.))
+                .line_height(px(28.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(tok::header_primary())
+                .child(title),
+        )
         .child(div().text_size(px(13.)).line_height(px(20.)).child(note))
 }
 
@@ -713,8 +956,21 @@ impl Render for LinkPage {
                         .gap(px(6.))
                         .py(px(20.))
                         .px(px(24.))
-                        .child(div().text_size(px(13.)).line_height(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_secondary()).child(js(pv, "server_name").unwrap_or_default().to_owned()))
-                        .child(kit::auto_dir(js(pv, "title").unwrap_or_default()).text_size(px(22.)).line_height(px(30.)).font_weight(FontWeight::BOLD).text_color(tok::header_primary()))
+                        .child(
+                            div()
+                                .text_size(px(13.))
+                                .line_height(px(18.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(tok::fg_secondary())
+                                .child(js(pv, "server_name").unwrap_or_default().to_owned()),
+                        )
+                        .child(
+                            kit::auto_dir(js(pv, "title").unwrap_or_default())
+                                .text_size(px(22.))
+                                .line_height(px(30.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(tok::header_primary()),
+                        )
                         .child(
                             hrow()
                                 .gap(px(8.))
@@ -726,10 +982,20 @@ impl Render for LinkPage {
                                 .child(events::event_when(pv)),
                         );
                     if status == "Cancelled" {
-                        body = body.child(div().text_size(px(15.)).text_color(tok::warning()).child(t("This event was called off.").into_owned()));
+                        body = body.child(
+                            div()
+                                .text_size(px(15.))
+                                .text_color(tok::warning())
+                                .child(t("This event was called off.").into_owned()),
+                        );
                     }
                     if status == "Completed" {
-                        body = body.child(div().text_size(px(15.)).text_color(tok::warning()).child(t("This event is over").into_owned()));
+                        body = body.child(
+                            div()
+                                .text_size(px(15.))
+                                .text_color(tok::warning())
+                                .child(t("This event is over").into_owned()),
+                        );
                     }
                     v_flex()
                         .gap(px(16.))
@@ -744,7 +1010,15 @@ impl Render for LinkPage {
                                 .child(ticket_stub(pv, quiet))
                                 .child(body),
                         )
-                        .child(div().text_size(px(13.)).line_height(px(20.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says(t("Members of the server see the whole event and can answer it."))))
+                        .child(
+                            div()
+                                .text_size(px(13.))
+                                .line_height(px(20.))
+                                .text_color(tok::fg_secondary())
+                                .child(crate::ui::dir_text::says(t(
+                                    "Members of the server see the whole event and can answer it.",
+                                ))),
+                        )
                         .child(hrow().justify_center().child(open_zrzur(&p, &self.state)))
                         .into_any_element()
                 } else if self.missing {
@@ -774,22 +1048,40 @@ impl Render for LinkPage {
                             .gap(px(16.))
                             .child(empty(
                                 t("You were invited to an event").into_owned(),
-                                t("Accept to join the people invited to it and open the event.").into_owned(),
+                                t("Accept to join the people invited to it and open the event.")
+                                    .into_owned(),
                             ))
                             .child(
                                 hrow()
                                     .justify_center()
                                     .gap(px(8.))
-                                    .child(parts::button(&p, "event-invitation-later", t("Not now").into_owned(), Variant::Text).on_click(move |_, _, cx| {
-                                        st.update(cx, |s, cx| s.navigate(Route::Home, cx))
-                                    }))
                                     .child(
-                                        parts::button(&p, "event-invitation-accept", t("Accept invitation").into_owned(), Variant::Filled)
-                                            .when(busy, |d| d.opacity(0.5))
-                                            .on_click(move |_, _, cx| {
+                                        parts::button(
+                                            &p,
+                                            "event-invitation-later",
+                                            t("Not now").into_owned(),
+                                            Variant::Text,
+                                        )
+                                        .on_click(
+                                            move |_, _, cx| {
+                                                st.update(cx, |s, cx| s.navigate(Route::Home, cx))
+                                            },
+                                        ),
+                                    )
+                                    .child(
+                                        parts::button(
+                                            &p,
+                                            "event-invitation-accept",
+                                            t("Accept invitation").into_owned(),
+                                            Variant::Filled,
+                                        )
+                                        .when(busy, |d| d.opacity(0.5))
+                                        .on_click(
+                                            move |_, _, cx| {
                                                 let code = code.clone();
                                                 let _ = this.update(cx, |v, cx| v.accept(code, cx));
-                                            }),
+                                            },
+                                        ),
                                     ),
                             )
                             .into_any_element()
@@ -798,10 +1090,15 @@ impl Render for LinkPage {
                         let (title, note) = if *problem == Problem::Member {
                             (
                                 t("Join the server first"),
-                                t("This invitation is for the members of the event's server. Join it, then open the link again."),
+                                t(
+                                    "This invitation is for the members of the event's server. Join it, then open the link again.",
+                                ),
                             )
                         } else {
-                            (t("This invitation no longer works"), t("It ran out or was taken away. Ask the organiser for a new one."))
+                            (
+                                t("This invitation no longer works"),
+                                t("It ran out or was taken away. Ask the organiser for a new one."),
+                            )
                         };
                         v_flex()
                             .gap(px(16.))
@@ -816,8 +1113,18 @@ impl Render for LinkPage {
         super::page()
             .items_center()
             .justify_center()
-            .child(v_flex().w_full().max_w(px(560.)).py(px(24.)).px(px(16.)).gap(px(16.)).child(content))
-            .when(false, |d| d.child(t_ctx("scheduled events", "Now").into_owned()))
+            .child(
+                v_flex()
+                    .w_full()
+                    .max_w(px(560.))
+                    .py(px(24.))
+                    .px(px(16.))
+                    .gap(px(16.))
+                    .child(content),
+            )
+            .when(false, |d| {
+                d.child(t_ctx("scheduled events", "Now").into_owned())
+            })
     }
 }
 
@@ -839,7 +1146,12 @@ mod tests {
         let l = own_event_link(&u).unwrap();
         assert_eq!(l.id.as_deref(), Some("01J0000000000000000000000B"));
         let u = Url::parse("https://zrzur.cc/e/night-bcdfghjk").unwrap();
-        assert_eq!(own_event_link(&u).unwrap().share.as_deref(), Some("night-bcdfghjk"));
-        assert!(own_event_link(&Url::parse("https://zrzur.cc.evil.com/e/bcdfghjk").unwrap()).is_none());
+        assert_eq!(
+            own_event_link(&u).unwrap().share.as_deref(),
+            Some("night-bcdfghjk")
+        );
+        assert!(
+            own_event_link(&Url::parse("https://zrzur.cc.evil.com/e/bcdfghjk").unwrap()).is_none()
+        );
     }
 }

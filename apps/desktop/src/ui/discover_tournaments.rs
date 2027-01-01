@@ -8,8 +8,9 @@
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, Task, Window, div, prelude::FluentBuilder, px,
+    AnyElement, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    Render, SharedString, StatefulInteractiveElement, Styled, Task, Window, div,
+    prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 use serde_json::Value;
@@ -21,7 +22,16 @@ use super::settings::parts::{self, Variant};
 use crate::state::AppState;
 
 /// `REGIONS` (`REGION_CHOICES`)
-const REGIONS: [&str; 8] = ["All", "Europe", "NorthAmerica", "SouthAmerica", "Mena", "Africa", "Asia", "Oceania"];
+const REGIONS: [&str; 8] = [
+    "All",
+    "Europe",
+    "NorthAmerica",
+    "SouthAmerica",
+    "Mena",
+    "Africa",
+    "Asia",
+    "Oceania",
+];
 /// Statuses Discover can filter by ("" is everything not over)
 const STATUSES: [&str; 5] = ["", "Registration", "CheckIn", "Running", "Finished"];
 /// One page (the server sends up to 50)
@@ -55,7 +65,11 @@ fn last_by_start(items: &[Value]) -> Option<String> {
     let start = |v: &Value| data::at(v, "starts_at").unwrap_or(0);
     items
         .iter()
-        .max_by(|a, b| start(a).cmp(&start(b)).then_with(|| data::id(a).cmp(data::id(b))))
+        .max_by(|a, b| {
+            start(a)
+                .cmp(&start(b))
+                .then_with(|| data::id(a).cmp(data::id(b)))
+        })
         .map(|v| data::id(v).to_owned())
 }
 
@@ -93,15 +107,19 @@ impl DiscoverTournaments {
 
     /// The game typed at the top: asked once the typing pauses.
     pub fn set_game(&mut self, words: String, cx: &mut Context<Self>) {
-        self.timer = Some(cx.spawn(async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            cx.background_executor().timer(Duration::from_millis(350)).await;
-            let _ = this.update(cx, |this, cx| {
-                if this.game != words {
-                    this.game = words;
-                    this.load(None, cx);
-                }
-            });
-        }));
+        self.timer = Some(cx.spawn(
+            async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+                cx.background_executor()
+                    .timer(Duration::from_millis(350))
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    if this.game != words {
+                        this.game = words;
+                        this.load(None, cx);
+                    }
+                });
+            },
+        ));
     }
 
     fn filtered(&self) -> bool {
@@ -127,7 +145,10 @@ impl DiscoverTournaments {
             this.loading = false;
             match r {
                 Ok(answer) => {
-                    let page: Vec<Value> = data::list_of(&answer, "tournaments").iter().map(data::discover_item_of).collect();
+                    let page: Vec<Value> = data::list_of(&answer, "tournaments")
+                        .iter()
+                        .map(data::discover_item_of)
+                        .collect();
                     this.more = data::s(&answer, "next")
                         .map(str::to_owned)
                         .or_else(|| (page.len() >= PAGE).then(|| last_by_start(&page)).flatten());
@@ -175,34 +196,42 @@ impl DiscoverTournaments {
         let me = cx.entity().downgrade();
         let current = self.status.clone();
         Select::menu("discover-status", label, move |mut menu, _, _| {
-                for value in STATUSES {
-                    let me = me.clone();
-                    menu = menu.item(SelectItem::new(name(value)).checked(value == current).on_click(move |_, _, cx| {
-                        let _ = me.update(cx, |this, cx| {
-                            this.status = value.to_owned();
-                            this.load(None, cx);
-                        });
-                    }));
-                }
-                menu
-            })
-            .compact()
-            .menu_min_w(200.)
-            .trigger(move |ts, _, _| {
-                let color = if chosen { tok::fg_primary() } else { tok::fg_muted() };
-                hrow()
-                    .h(px(28.))
-                    .gap(px(4.))
-                    .items_center()
-                    .text_size(px(20.))
-                    .line_height(px(28.))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(color)
-                    .child(ts.label)
-                    .child(chevron(ts.open, 16., color))
-                    .into_any_element()
-            })
-            .into_any_element()
+            for value in STATUSES {
+                let me = me.clone();
+                menu = menu.item(
+                    SelectItem::new(name(value))
+                        .checked(value == current)
+                        .on_click(move |_, _, cx| {
+                            let _ = me.update(cx, |this, cx| {
+                                this.status = value.to_owned();
+                                this.load(None, cx);
+                            });
+                        }),
+                );
+            }
+            menu
+        })
+        .compact()
+        .menu_min_w(200.)
+        .trigger(move |ts, _, _| {
+            let color = if chosen {
+                tok::fg_primary()
+            } else {
+                tok::fg_muted()
+            };
+            hrow()
+                .h(px(28.))
+                .gap(px(4.))
+                .items_center()
+                .text_size(px(20.))
+                .line_height(px(28.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(color)
+                .child(ts.label)
+                .child(chevron(ts.open, 16., color))
+                .into_any_element()
+        })
+        .into_any_element()
     }
 }
 
@@ -228,7 +257,13 @@ impl Render for DiscoverTournaments {
         // the servers tab's header (the sky) is drawn by discover.rs, edge to edge
 
         // region as Discover's words, the status a word with a list
-        let mut words = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).items_center().gap_x(px(16.)).gap_y(px(4.));
+        let mut words = div()
+            .flex()
+            .flex_wrap()
+            .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
+            .items_center()
+            .gap_x(px(16.))
+            .gap_y(px(4.));
         for value in REGIONS {
             let current = self.region == if value == "All" { "" } else { value };
             let v = view.clone();
@@ -239,11 +274,19 @@ impl Render for DiscoverTournaments {
                     .text_size(px(20.))
                     .line_height(px(28.))
                     .font_weight(FontWeight::BOLD)
-                    .text_color(if current { tok::fg_primary() } else { tok::fg_muted() })
+                    .text_color(if current {
+                        tok::fg_primary()
+                    } else {
+                        tok::fg_muted()
+                    })
                     .hover(|d| d.text_color(tok::fg_primary()))
                     .on_click(move |_, _, cx| {
                         v.update(cx, |this, cx| {
-                            this.region = if value == "All" { String::new() } else { value.to_owned() };
+                            this.region = if value == "All" {
+                                String::new()
+                            } else {
+                                value.to_owned()
+                            };
                             this.load(None, cx);
                         })
                     })
@@ -265,9 +308,14 @@ impl Render for DiscoverTournaments {
                 t("Tournaments couldn't be loaded").into_owned(),
                 None,
                 Some(
-                    parts::button(&p, "discover-tournaments-retry", t("Try again").into_owned(), Variant::Tonal)
-                        .on_click(move |_, _, cx| v.update(cx, |this, cx| this.load(None, cx)))
-                        .into_any_element(),
+                    parts::button(
+                        &p,
+                        "discover-tournaments-retry",
+                        t("Try again").into_owned(),
+                        Variant::Tonal,
+                    )
+                    .on_click(move |_, _, cx| v.update(cx, |this, cx| this.load(None, cx)))
+                    .into_any_element(),
                 ),
             ));
         } else if self.loading && self.items.is_empty() {
@@ -276,16 +324,21 @@ impl Render for DiscoverTournaments {
             let filtered = self.filtered();
             let clear = filtered.then(|| {
                 let v = view.clone();
-                parts::button(&p, "discover-tournaments-clear", t("Clear filters").into_owned(), Variant::Tonal)
-                    .on_click(move |_, _, cx| {
-                        v.update(cx, |this, cx| {
-                            this.game.clear();
-                            this.region.clear();
-                            this.status.clear();
-                            this.load(None, cx);
-                        })
+                parts::button(
+                    &p,
+                    "discover-tournaments-clear",
+                    t("Clear filters").into_owned(),
+                    Variant::Tonal,
+                )
+                .on_click(move |_, _, cx| {
+                    v.update(cx, |this, cx| {
+                        this.game.clear();
+                        this.region.clear();
+                        this.status.clear();
+                        this.load(None, cx);
                     })
-                    .into_any_element()
+                })
+                .into_any_element()
             });
             out = out.child(kit::empty_state(
                 kit::Art::Search,
@@ -295,7 +348,8 @@ impl Render for DiscoverTournaments {
                     t("No public tournaments right now.")
                 }
                 .into_owned(),
-                (!filtered).then(|| t("Public tournaments of every server show here.").into_owned()),
+                (!filtered)
+                    .then(|| t("Public tournaments of every server show here.").into_owned()),
                 clear,
             ));
         } else {
@@ -322,7 +376,10 @@ impl Render for DiscoverTournaments {
                 grid.done()
             };
             if !featured.is_empty() {
-                out = out.child(heading(Some("star"), t_ctx("discover: featured row", "Featured").into_owned()));
+                out = out.child(heading(
+                    Some("star"),
+                    t_ctx("discover: featured row", "Featured").into_owned(),
+                ));
                 out = out.child(wall(self, &featured, cx));
                 if !rest.is_empty() {
                     out = out.child(heading(None, t("All tournaments").into_owned()));
@@ -333,16 +390,21 @@ impl Render for DiscoverTournaments {
                 let v = view.clone();
                 out = out.child(
                     hrow().justify_center().child(
-                        parts::button(&p, "discover-tournaments-more", t("Show more").into_owned(), Variant::Tonal)
-                            .when(self.loading, |d| d.opacity(0.5))
-                            .on_click(move |_, _, cx| {
-                                let next = next.clone();
-                                v.update(cx, |this, cx| {
-                                    if !this.loading {
-                                        this.load(Some(next), cx)
-                                    }
-                                })
-                            }),
+                        parts::button(
+                            &p,
+                            "discover-tournaments-more",
+                            t("Show more").into_owned(),
+                            Variant::Tonal,
+                        )
+                        .when(self.loading, |d| d.opacity(0.5))
+                        .on_click(move |_, _, cx| {
+                            let next = next.clone();
+                            v.update(cx, |this, cx| {
+                                if !this.loading {
+                                    this.load(Some(next), cx)
+                                }
+                            })
+                        }),
                     ),
                 );
             }

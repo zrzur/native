@@ -18,8 +18,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, Anchor, App, Entity, Image, ImageFormat, InteractiveElement, IntoElement, ObjectFit, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, StyledImage as _, anchored, deferred, div, img, point, prelude::FluentBuilder, px,
+    Anchor, AnyElement, App, Entity, Image, ImageFormat, InteractiveElement, IntoElement,
+    ObjectFit, ParentElement, SharedString, StatefulInteractiveElement, Styled, StyledImage as _,
+    anchored, deferred, div, img, point, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 use zrzur_core::models as v0;
@@ -82,10 +83,25 @@ fn rows(state: &Entity<AppState>, channel: &str, cx: &App) -> Vec<Row> {
                     let muted = if is_me {
                         vs.muted() || vs.deafened() || !vs.can_speak
                     } else {
-                        vs.people.iter().find(|p| p.id == id).is_some_and(|p| p.muted)
+                        vs.people
+                            .iter()
+                            .find(|p| p.id == id)
+                            .is_some_and(|p| p.muted)
                     };
-                    let deafened = if is_me { vs.deafened() } else { from_server(&id).is_some_and(|v| !v.is_receiving) };
-                    Row { speaking: vs.is_speaking(&id), muted, deafened, camera: media.camera, screenshare: media.screen, live: true, id }
+                    let deafened = if is_me {
+                        vs.deafened()
+                    } else {
+                        from_server(&id).is_some_and(|v| !v.is_receiving)
+                    };
+                    Row {
+                        speaking: vs.is_speaking(&id),
+                        muted,
+                        deafened,
+                        camera: media.camera,
+                        screenshare: media.screen,
+                        live: true,
+                        id,
+                    }
                 })
                 .collect();
         }
@@ -117,7 +133,11 @@ fn server_of(s: &AppState, channel: &str) -> Option<String> {
 /// `mayPreviewStream`: only someone who could walk in sees a still (a
 /// locked room shows nothing of what is shared in it)
 fn may_preview(s: &AppState, channel: &str) -> bool {
-    zrzur_core::permissions::can(&s.store, channel, zrzur_core::permissions::Permission::Connect)
+    zrzur_core::permissions::can(
+        &s.store,
+        channel,
+        zrzur_core::permissions::Permission::Connect,
+    )
 }
 
 /// `VoiceChannelPreview`: the people under the channel's row, or nothing
@@ -133,8 +153,16 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyEl
     let hovered = HOVER.with(|h| h.borrow().clone());
     let previewable = may_preview(s, channel);
     // Base: margin-block 4, inline-start 32 (gap-xl), inline-end 8; outline colour
-    let mut col = v_flex().min_w_0().my(px(4.)).text_color(p.channels_default).rounded(px(10.));
-    col = if is_rtl() { col.mr(px(32.)).ml(px(8.)) } else { col.ml(px(32.)).mr(px(8.)) };
+    let mut col = v_flex()
+        .min_w_0()
+        .my(px(4.))
+        .text_color(p.channels_default)
+        .rounded(px(10.));
+    col = if is_rtl() {
+        col.mr(px(32.)).ml(px(8.))
+    } else {
+        col.ml(px(32.)).mr(px(8.))
+    };
     // what they say they are doing, over the people as in the room's head
     if let Some(status) = s.store.voice_status.get(channel) {
         col = col.child(
@@ -158,6 +186,7 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyEl
         let icons = TileData {
             key: (row.id.clone(), VideoSource::Camera),
             name: String::new(),
+            look: Default::default(),
             avatar: None,
             me: false,
             speaking: row.speaking,
@@ -181,10 +210,15 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyEl
             menu: None,
         };
         let key = (channel.to_owned(), row.id.clone());
-        let hover_card = row.screenshare && !row.live && previewable && hovered.as_ref() == Some(&key);
+        let hover_card =
+            row.screenshare && !row.live && previewable && hovered.as_ref() == Some(&key);
         // the speaking ring: md primary, 2 px, 1 px off the avatar; on at
         // once (90 ms), off slowly (.3 s) — the frame rate shows it at once
-        let ring = if row.speaking { p.accent_text } else { gpui::transparent_black() };
+        let ring = if row.speaking {
+            p.accent_text
+        } else {
+            gpui::transparent_black()
+        };
         let (st, uid, sid) = (state.clone(), row.id.clone(), server.clone());
         let (st2, ch2, uid2) = (state.clone(), channel.to_owned(), row.id.clone());
         let hover_key = key.clone();
@@ -192,7 +226,10 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyEl
         let (st3, ch3, uid3) = (state.clone(), channel.to_owned(), row.id.clone());
         col = col.child(
             crate::ui::kit::hrow()
-                .id(SharedString::from(format!("vc-side:{}:{}", channel, row.id)))
+                .id(SharedString::from(format!(
+                    "vc-side:{}:{}",
+                    channel, row.id
+                )))
                 .relative()
                 .min_w_0()
                 .min_h(px(34.))
@@ -211,36 +248,60 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyEl
                         .border_color(ring)
                         .p(px(1.))
                         .m(px(-3.))
-                        .child(avatar(user_avatar(s, &row.id, server.as_deref()), 24., &p, None)),
+                        .child(avatar(
+                            user_avatar(s, &row.id, server.as_deref()),
+                            24.,
+                            &p,
+                            None,
+                        )),
                 )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .overflow_hidden()
-                        .truncate()
-                        .text_size(px(15.))
-                        .line_height(px(22.4))
-                        .child(name.clone()),
-                )
+                .child(div().flex_1().min_w_0().overflow_hidden().child(
+                    crate::ui::profile::name_style::name_in_look(
+                        name.clone(),
+                        crate::ui::profile::name_style::member_look(s, server.as_deref(), &row.id),
+                        15.,
+                        22.4,
+                        gpui::FontWeight::NORMAL,
+                        if row.speaking {
+                            p.fg_primary
+                        } else {
+                            p.channels_default
+                        },
+                    ),
+                ))
                 .child(
                     crate::ui::kit::hrow()
                         .flex_none()
                         .gap(px(4.))
                         .children(user_icons(&icons, p.channels_default))
                         // (0072) plays the room's activity
-                        .children(crate::ui::activity::shown::plays(channel, &row.id).then(|| {
-                            div()
-                                .id(SharedString::from(format!("vc-side-plays:{}", row.id)))
-                                .flex_none()
-                                .child(crate::ui::kit::icon(crate::ui::room_apps::SIGN, 16., p.channels_default))
-                                .tooltip(crate::ui::kit::tooltip::tooltip(crate::ui::activity::shown::runs_in(channel).unwrap_or_default()))
-                        })),
+                        .children(
+                            crate::ui::activity::shown::plays(channel, &row.id).then(|| {
+                                div()
+                                    .id(SharedString::from(format!("vc-side-plays:{}", row.id)))
+                                    .flex_none()
+                                    .child(crate::ui::kit::icon(
+                                        crate::ui::room_apps::SIGN,
+                                        16.,
+                                        p.channels_default,
+                                    ))
+                                    .tooltip(crate::ui::kit::tooltip::tooltip(
+                                        crate::ui::activity::shown::runs_in(channel)
+                                            .unwrap_or_default(),
+                                    ))
+                            }),
+                        ),
                 )
                 .on_hover(move |inside, _, cx| {
                     let changed = HOVER.with(|h| {
                         let mut h = h.borrow_mut();
-                        let next = if *inside { Some(hover_key.clone()) } else if h.as_ref() == Some(&hover_key) { None } else { h.clone() };
+                        let next = if *inside {
+                            Some(hover_key.clone())
+                        } else if h.as_ref() == Some(&hover_key) {
+                            None
+                        } else {
+                            h.clone()
+                        };
                         let changed = *h != next;
                         *h = next;
                         changed
@@ -253,10 +314,20 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyEl
                     }
                 })
                 // the small user card at the pointer, as the web's voice preview
-                .on_click(move |ev, window, cx| crate::ui::profile::open_card(window, cx, &st, &uid, sid.clone(), ev.position()))
+                .on_click(move |ev, window, cx| {
+                    crate::ui::profile::open_card(window, cx, &st, &uid, sid.clone(), ev.position())
+                })
                 .on_mouse_down(gpui::MouseButton::Right, move |ev, window, cx| {
                     cx.stop_propagation();
-                    crate::ui::menus::open_voice_participant_menu(&st2, &ch2, &uid2, false, ev.position, window, cx);
+                    crate::ui::menus::open_voice_participant_menu(
+                        &st2,
+                        &ch2,
+                        &uid2,
+                        false,
+                        ev.position,
+                        window,
+                        cx,
+                    );
                 })
                 .when(hover_card, |d| d.child(card(&key))),
         );
@@ -278,8 +349,17 @@ thread_local! {
 /// once a second while it is on screen.
 pub fn call_timer(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyElement> {
     let s = state.read(cx);
-    let first = s.store.voice.get(channel)?.iter().map(|v| v.joined_at.to_unix_timestamp_ms()).min()?;
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
+    let first = s
+        .store
+        .voice
+        .get(channel)?
+        .iter()
+        .map(|v| v.joined_at.to_unix_timestamp_ms())
+        .min()?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
     let ms = now.saturating_sub(first).max(0) as u64;
     Some(timer_text(ms))
 }
@@ -303,7 +383,9 @@ pub fn tick_each_second() -> gpui::Canvas<()> {
                 let handle = window.window_handle();
                 cx.spawn(async move |cx| {
                     loop {
-                        cx.background_executor().timer(Duration::from_millis(1000)).await;
+                        cx.background_executor()
+                            .timer(Duration::from_millis(1000))
+                            .await;
                         if !crate::platform::sight::keep_waiting(hwnd) {
                             break;
                         }
@@ -342,18 +424,31 @@ pub fn call_time_text(ms: u64) -> String {
 /// Ask the server for the still of `user`'s screen (once per 30 s)
 fn fetch_still(state: &Entity<AppState>, channel: &str, user: &str, cx: &mut App) {
     let key = (channel.to_owned(), user.to_owned());
-    let fresh = STILLS.with(|m| m.borrow().get(&key).is_some_and(|(at, _)| at.elapsed() < FRESH));
+    let fresh = STILLS.with(|m| {
+        m.borrow()
+            .get(&key)
+            .is_some_and(|(at, _)| at.elapsed() < FRESH)
+    });
     if fresh {
         return;
     }
-    let Some(api) = state.read(cx).api.clone() else { return };
-    STILLS.with(|m| m.borrow_mut().insert(key.clone(), (Instant::now(), Still::Loading)));
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
+    STILLS.with(|m| {
+        m.borrow_mut()
+            .insert(key.clone(), (Instant::now(), Still::Loading))
+    });
     let (ch, who) = (channel.to_owned(), user.to_owned());
     cx.spawn(async move |cx| {
         let got = crate::runtime::run(async move { api.stream_preview(&ch, &who).await }).await;
         let still = match got {
             Ok(Ok(v)) => {
-                let kind = v.get("content_type").and_then(|c| c.as_str()).unwrap_or("image/jpeg").to_owned();
+                let kind = v
+                    .get("content_type")
+                    .and_then(|c| c.as_str())
+                    .unwrap_or("image/jpeg")
+                    .to_owned();
                 let bytes = v.get("image").and_then(|i| i.as_str()).and_then(base64);
                 let format = match kind.as_str() {
                     "image/png" => Some(ImageFormat::Png),
@@ -409,35 +504,51 @@ fn card(key: &(String, String)) -> AnyElement {
             .text_size(px(13.))
             .text_color(tok::fg_muted())
             .text_center()
-            .child(if matches!(other, Some(Still::Loading)) { t("Loading…") } else { t("No preview yet") }.into_owned())
+            .child(
+                if matches!(other, Some(Still::Loading)) {
+                    t("Loading…")
+                } else {
+                    t("No preview yet")
+                }
+                .into_owned(),
+            )
             .into_any_element(),
     });
     let at = div().absolute().top_0();
     let at = if is_rtl() { at.right_0() } else { at.left_0() };
-    at.child(deferred(
-        anchored().anchor(if is_rtl() { Anchor::BottomRight } else { Anchor::BottomLeft }).offset(point(px(if is_rtl() { -8. } else { 8. }), px(-4.))).child(
-            v_flex()
-                .w(px(240.))
-                .p(px(8.))
-                .gap(px(8.))
-                .rounded(px(crate::ui::kit::shape::menu()))
-                .border_1()
-                .border_color(tok::border_subtle())
-                .bg(tok::bg_popover())
-                .shadow_md()
-                .child(body)
+    at.child(
+        deferred(
+            anchored()
+                .anchor(if is_rtl() {
+                    Anchor::BottomRight
+                } else {
+                    Anchor::BottomLeft
+                })
+                .offset(point(px(if is_rtl() { -8. } else { 8. }), px(-4.)))
                 .child(
-                    div()
-                        .px(px(4.))
-                        .text_size(px(12.))
-                        .line_height(px(16.))
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .text_color(tok::fg_secondary())
-                        .child(t("Sharing their screen").into_owned()),
+                    v_flex()
+                        .w(px(240.))
+                        .p(px(8.))
+                        .gap(px(8.))
+                        .rounded(px(crate::ui::kit::shape::menu()))
+                        .border_1()
+                        .border_color(tok::border_subtle())
+                        .bg(tok::bg_popover())
+                        .shadow_md()
+                        .child(body)
+                        .child(
+                            div()
+                                .px(px(4.))
+                                .text_size(px(12.))
+                                .line_height(px(16.))
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(tok::fg_secondary())
+                                .child(t("Sharing their screen").into_owned()),
+                        ),
                 ),
-        ),
+        )
+        .with_priority(2),
     )
-    .with_priority(2))
     .into_any_element()
 }
 

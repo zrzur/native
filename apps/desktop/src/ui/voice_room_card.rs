@@ -4,8 +4,8 @@
 //! too. Rooms this person does not know say nothing.
 
 use gpui::{
-    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, div,
-    prelude::FluentBuilder, px,
+    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    SharedString, Styled, div, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 use zrzur_core::models as v0;
@@ -35,20 +35,35 @@ pub fn named_channels(content: &str) -> Vec<String> {
     if !content.contains("<#") && !content.contains("://") {
         return found;
     }
-    let is_id = |s: &str| s.len() == 26 && s.chars().all(|c| c.is_ascii_digit() || (c.is_ascii_uppercase() && !matches!(c, 'I' | 'L' | 'O' | 'U')));
+    let is_id = |s: &str| {
+        s.len() == 26
+            && s.chars().all(|c| {
+                c.is_ascii_digit()
+                    || (c.is_ascii_uppercase() && !matches!(c, 'I' | 'L' | 'O' | 'U'))
+            })
+    };
     for text in open_text(content) {
         // (where it stands, the channel): mentions and addresses together
         let mut here: Vec<(usize, String)> = text
             .match_indices("<#")
             .filter_map(|(at, _)| {
                 let id = text.get(at + 2..at + 28).filter(|id| is_id(id))?;
-                text[at + 28..].starts_with('>').then(|| (at, id.to_owned()))
+                text[at + 28..]
+                    .starts_with('>')
+                    .then(|| (at, id.to_owned()))
             })
             .collect();
-        here.extend(words_of(text).filter(|w| w.starts_with("http")).filter_map(|w| match parse(w) {
-            Some(OwnLink::Channel { server: Some(_), channel }) => Some((w.as_ptr() as usize - text.as_ptr() as usize, channel)),
-            _ => None,
-        }));
+        here.extend(
+            words_of(text)
+                .filter(|w| w.starts_with("http"))
+                .filter_map(|w| match parse(w) {
+                    Some(OwnLink::Channel {
+                        server: Some(_),
+                        channel,
+                    }) => Some((w.as_ptr() as usize - text.as_ptr() as usize, channel)),
+                    _ => None,
+                }),
+        );
         here.sort();
         for (_, id) in here {
             if !found.contains(&id) {
@@ -60,30 +75,73 @@ pub fn named_channels(content: &str) -> Vec<String> {
 }
 
 /// The cards under a message, or None when it names no voice room.
-pub fn cards(state: &Entity<AppState>, content: &str, message: &str, cx: &mut App) -> Option<AnyElement> {
+pub fn cards(
+    state: &Entity<AppState>,
+    content: &str,
+    message: &str,
+    cx: &mut App,
+) -> Option<AnyElement> {
     let named = named_channels(content);
     if named.is_empty() {
         return None;
     }
     let rooms: Vec<String> = {
         let s = state.read(cx);
-        named.into_iter().filter(|id| crate::ui::voice_channel::is_voice(s, id)).take(CARDS).collect()
+        named
+            .into_iter()
+            .filter(|id| crate::ui::voice_channel::is_voice(s, id))
+            .take(CARDS)
+            .collect()
     };
-    let cards: Vec<AnyElement> = rooms.iter().filter_map(|id| card(state, id, message, cx)).collect();
-    (!cards.is_empty()).then(|| v_flex().w_full().min_w_0().gap(px(8.)).my(px(4.)).items_on_start().children(cards).into_any_element())
+    let cards: Vec<AnyElement> = rooms
+        .iter()
+        .filter_map(|id| card(state, id, message, cx))
+        .collect();
+    (!cards.is_empty()).then(|| {
+        v_flex()
+            .w_full()
+            .min_w_0()
+            .gap(px(8.))
+            .my(px(4.))
+            .items_on_start()
+            .children(cards)
+            .into_any_element()
+    })
 }
 
-fn card(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut App) -> Option<AnyElement> {
+fn card(
+    state: &Entity<AppState>,
+    channel: &str,
+    message: &str,
+    cx: &mut App,
+) -> Option<AnyElement> {
     let p = colors(cx);
     let inside = crate::voice::current_channel(cx).as_deref() == Some(channel);
     let s = state.read(cx);
-    let v0::Channel::TextChannel { server, name, .. } = s.store.channels.get(channel)? else { return None };
+    let v0::Channel::TextChannel { server, name, .. } = s.store.channels.get(channel)? else {
+        return None;
+    };
     let sv = s.store.servers.get(server)?;
-    let refused = if inside { None } else { voice_dialogs::refused_words(&s.store, channel, s.store.me.as_deref()) };
-    let people: Vec<String> = s.store.voice.get(channel).map(|l| l.iter().map(|v| v.id.clone()).collect()).unwrap_or_default();
+    let refused = if inside {
+        None
+    } else {
+        voice_dialogs::refused_words(&s.store, channel, s.store.me.as_deref())
+    };
+    let people: Vec<String> = s
+        .store
+        .voice
+        .get(channel)
+        .map(|l| l.iter().map(|v| v.id.clone()).collect())
+        .unwrap_or_default();
 
     let quiet = |text: String| {
-        kit::start(div()).w_full().truncate().text_size(px(13.)).line_height(px(18.)).text_color(tok::fg_secondary()).child(text)
+        kit::start(div())
+            .w_full()
+            .truncate()
+            .text_size(px(13.))
+            .line_height(px(18.))
+            .text_color(tok::fg_secondary())
+            .child(text)
     };
     let who = (!people.is_empty()).then(|| {
         let says = match people.len() {
@@ -94,8 +152,23 @@ fn card(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut App) ->
             .mt(px(6.))
             .gap(px(8.))
             .items_center()
-            .child(hrow().flex_none().gap(px(3.)).children(people.iter().take(FACES).map(|id| avatar(user_avatar(s, id, Some(server)), 20., &p, None))))
-            .child(div().min_w_0().truncate().text_size(px(13.)).line_height(px(20.)).text_color(tok::fg_secondary()).child(says))
+            .child(
+                hrow().flex_none().gap(px(3.)).children(
+                    people
+                        .iter()
+                        .take(FACES)
+                        .map(|id| avatar(user_avatar(s, id, Some(server)), 20., &p, None)),
+                ),
+            )
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(13.))
+                    .line_height(px(20.))
+                    .text_color(tok::fg_secondary())
+                    .child(says),
+            )
     });
     let info = v_flex()
         .flex_1()
@@ -108,7 +181,17 @@ fn card(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut App) ->
                 .gap(px(6.))
                 .items_center()
                 .child(kit::icon("speaker-high", 18., tok::fg_secondary()))
-                .child(kit::start(div()).flex_1().min_w_0().truncate().text_size(px(16.)).line_height(px(22.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(name.clone())),
+                .child(
+                    kit::start(div())
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(16.))
+                        .line_height(px(22.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(tok::fg_primary())
+                        .child(name.clone()),
+                ),
         )
         .child(quiet(sv.name.clone()))
         .children(refused.clone().map(quiet))
@@ -118,17 +201,27 @@ fn card(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut App) ->
         let (st, id, server) = (state.clone(), channel.to_owned(), server.clone());
         let key = SharedString::from(format!("voice-room-{message}-{channel}"));
         if inside {
-            Button::new(key).label(t("Open").into_owned()).variant(ButtonVariant::Tonal).on_click(move |_, _, cx| {
-                let to = Route::Channel { server: server.clone(), channel: id.clone() };
-                st.update(cx, |s, cx| s.navigate(to, cx));
-            })
+            Button::new(key)
+                .label(t("Open").into_owned())
+                .variant(ButtonVariant::Tonal)
+                .on_click(move |_, _, cx| {
+                    let to = Route::Channel {
+                        server: server.clone(),
+                        channel: id.clone(),
+                    };
+                    st.update(cx, |s, cx| s.navigate(to, cx));
+                })
         } else {
-            Button::new(key).label(t("Join call").into_owned()).on_click(move |_, _, cx| voice_dialogs::join_room(&st, &id, cx))
+            Button::new(key)
+                .label(t("Join call").into_owned())
+                .on_click(move |_, _, cx| voice_dialogs::join_room(&st, &id, cx))
         }
     });
     Some(
         hrow()
-            .id(SharedString::from(format!("voice-room-card-{message}-{channel}")))
+            .id(SharedString::from(format!(
+                "voice-room-card-{message}-{channel}"
+            )))
             .w_full()
             .max_w(px(WIDTH))
             .p(px(16.))
@@ -138,7 +231,11 @@ fn card(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut App) ->
             .bg(tok::box_bg())
             .border_1()
             .border_color(tok::card_border())
-            .child(crate::ui::frame::server_icon(sv.icon.as_ref().and_then(|f| file_url(s, f)), &sv.name, 48.))
+            .child(crate::ui::frame::server_icon(
+                sv.icon.as_ref().and_then(|f| file_url(s, f)),
+                &sv.name,
+                48.,
+            ))
             .child(info)
             .when_some(button, |d, b| d.child(div().flex_none().child(b)))
             .into_any_element(),
@@ -154,8 +251,16 @@ mod tests {
 
     #[test]
     fn channels_by_mention_and_address_once_and_in_order() {
-        assert_eq!(named_channels(&format!("تعالوا <#{B}> ثم https://app.zrzur.com/server/{B}/channel/{A}، و<#{B}>")), vec![B, A]);
-        assert_eq!(named_channels(&format!("https://zrzur.cc/server/{B}/channel/{A}")), vec![A]);
+        assert_eq!(
+            named_channels(&format!(
+                "تعالوا <#{B}> ثم https://app.zrzur.com/server/{B}/channel/{A}، و<#{B}>"
+            )),
+            vec![B, A]
+        );
+        assert_eq!(
+            named_channels(&format!("https://zrzur.cc/server/{B}/channel/{A}")),
+            vec![A]
+        );
     }
 
     #[test]

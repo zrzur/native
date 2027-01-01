@@ -23,10 +23,15 @@ fn main() -> zrzur_core::Result<()> {
             eprintln!("{path} is {size} bytes; this server takes at most {max_size}");
             std::process::exit(1);
         }
-        let message = client.send_file(&channel, &PathBuf::from(&path), &text).await?;
+        let message = client
+            .send_file(&channel, &PathBuf::from(&path), &text)
+            .await?;
         let files = message.attachments.unwrap_or_default();
         for f in files {
-            println!("sent {} ({} bytes) as {} in message {}", f.filename, f.size, f.id, message.id);
+            println!(
+                "sent {} ({} bytes) as {} in message {}",
+                f.filename, f.size, f.id, message.id
+            );
         }
         Ok(())
     })

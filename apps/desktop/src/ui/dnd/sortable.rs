@@ -17,8 +17,9 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::{
-    AnyElement, App, BoxShadow, Bounds, DispatchPhase, InteractiveElement, IntoElement, MouseButton, MouseMoveEvent, MouseUpEvent,
-    ParentElement, Pixels, SharedString, Styled, Subscription, Window, anchored, canvas, div, point, px,
+    AnyElement, App, Bounds, BoxShadow, DispatchPhase, InteractiveElement, IntoElement,
+    MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, SharedString, Styled,
+    Subscription, Window, anchored, canvas, div, point, px,
 };
 use zrzur_logic::nav::sidebar_drag as logic;
 
@@ -83,13 +84,18 @@ pub fn order(list: &str, keys: &[String]) -> Vec<usize> {
     with(list, |l| {
         l.keys.clear();
         let natural: Vec<usize> = (0..keys.len()).collect();
-        let Some(d) = l.drag.as_ref() else { return natural };
+        let Some(d) = l.drag.as_ref() else {
+            return natural;
+        };
         // the rows changed under the drag (added, removed): drop it
         if d.order.len() != keys.len() || !d.order.iter().all(|k| keys.contains(k)) {
             l.drag = None;
             return natural;
         }
-        d.order.iter().filter_map(|k| keys.iter().position(|x| x == k)).collect()
+        d.order
+            .iter()
+            .filter_map(|k| keys.iter().position(|x| x == k))
+            .collect()
     })
 }
 
@@ -103,50 +109,77 @@ pub fn active(list: &str) -> bool {
 pub fn item(list: &str, key: &str, el: AnyElement) -> AnyElement {
     let (armed, slot) = with(list, |l| {
         l.keys.push(key.to_owned());
-        (l.drag.is_some(), l.drag.as_ref().is_some_and(|d| d.key == key))
+        (
+            l.drag.is_some(),
+            l.drag.as_ref().is_some_and(|d| d.key == key),
+        )
     });
     let (lk, kk) = (list.to_owned(), key.to_owned());
-    let probe = canvas(move |b, _, _| with(&lk, |l| l.faces.insert(kk.clone(), b)), |_, _, _, _| {})
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full();
+    let probe = canvas(
+        move |b, _, _| with(&lk, |l| l.faces.insert(kk.clone(), b)),
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full();
     let inner = div().relative().child(probe);
     let inner = if slot {
         inner.child(div().invisible().child(el)).child(slot_mark())
     } else {
         inner.child(el)
     };
-    glide::glide(glide_key(list, key), inner, Axis::Vertical, armed, 0., logic::GLIDE_MS, EASE).into_any_element()
+    glide::glide(
+        glide_key(list, key),
+        inner,
+        Axis::Vertical,
+        armed,
+        0.,
+        logic::GLIDE_MS,
+        EASE,
+    )
+    .into_any_element()
 }
 
 /// The slot's look: 12 % accent, a 1.5 px inset ring at 55 %, radius 8.
 pub fn slot_mark() -> gpui::Div {
-    div().absolute().top_0().left_0().size_full().rounded(px(8.)).bg(tok::accent().opacity(0.12)).shadow(vec![BoxShadow {
-        color: tok::accent().opacity(0.55),
-        offset: point(px(0.), px(0.)),
-        blur_radius: px(0.),
-        spread_radius: px(1.5),
-        inset: true,
-    }])
+    div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .rounded(px(8.))
+        .bg(tok::accent().opacity(0.12))
+        .shadow(vec![BoxShadow {
+            color: tok::accent().opacity(0.55),
+            offset: point(px(0.), px(0.)),
+            blur_radius: px(0.),
+            spread_radius: px(1.5),
+            inset: true,
+        }])
 }
 
 /// Where a press starts a drag of the row `key` (a handle, or the row).
 pub fn grip(list: &str, key: &str, el: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> {
     let (list, key) = (list.to_owned(), key.to_owned());
-    el.cursor_grab().on_mouse_down(MouseButton::Left, move |ev, window, cx| {
-        let m = ev.modifiers;
-        if !logic::mouse_may_start(0, m.control, m.platform, m.shift, m.alt) {
-            return;
-        }
-        cx.stop_propagation();
-        with(&list, |l| {
-            if l.drag.is_none() {
-                l.press = Some((key.clone(), f32::from(ev.position.x), f32::from(ev.position.y)));
+    el.cursor_grab()
+        .on_mouse_down(MouseButton::Left, move |ev, window, cx| {
+            let m = ev.modifiers;
+            if !logic::mouse_may_start(0, m.control, m.platform, m.shift, m.alt) {
+                return;
             }
-        });
-        window.refresh();
-    })
+            cx.stop_propagation();
+            with(&list, |l| {
+                if l.drag.is_none() {
+                    l.press = Some((
+                        key.clone(),
+                        f32::from(ev.position.x),
+                        f32::from(ev.position.y),
+                    ));
+                }
+            });
+            window.refresh();
+        })
 }
 
 fn place(d: &mut Drag, list: &str) {
@@ -158,23 +191,50 @@ fn place(d: &mut Drag, list: &str) {
         .filter(|k| **k != d.key)
         .find(|k| glide::pos_of(&glide_key(list, k)).is_some_and(|(top, h)| top + h / 2. > at))
         .cloned();
-    let next = d.order.iter().position(|k| *k == d.key).and_then(|i| d.order.get(i + 1).cloned());
+    let next = d
+        .order
+        .iter()
+        .position(|k| *k == d.key)
+        .and_then(|i| d.order.get(i + 1).cloned());
     if next != before {
         logic::insert_before(&mut d.order, &d.key, before.as_deref());
     }
 }
 
 fn ghost_at(d: &Drag, faces: &HashMap<String, Bounds<Pixels>>) -> ((f32, f32), f32, bool) {
-    let (dx, dy) = logic::ghost_offset(d.pointer, d.grab, (0., 0.), (f32::from(d.origin.origin.x), f32::from(d.origin.origin.y)));
-    let carried = (f32::from(d.origin.origin.x) + dx, f32::from(d.origin.origin.y) + dy);
-    let lift = if still() { 0. } else { eased(d.started.elapsed().as_secs_f32() * 1000. / ms(LIFT_MS)) * LIFT };
+    let (dx, dy) = logic::ghost_offset(
+        d.pointer,
+        d.grab,
+        (0., 0.),
+        (f32::from(d.origin.origin.x), f32::from(d.origin.origin.y)),
+    );
+    let carried = (
+        f32::from(d.origin.origin.x) + dx,
+        f32::from(d.origin.origin.y) + dy,
+    );
+    let lift = if still() {
+        0.
+    } else {
+        eased(d.started.elapsed().as_secs_f32() * 1000. / ms(LIFT_MS)) * LIFT
+    };
     match d.released {
         None => (carried, 1. + lift, false),
         Some((fx, fy, at, _)) => {
-            let t = if still() { 1. } else { at.elapsed().as_secs_f32() * 1000. / ms(logic::SETTLE_MS) };
-            let to = faces.get(&d.key).map(|b| (f32::from(b.origin.x), f32::from(b.origin.y))).unwrap_or((fx, fy));
+            let t = if still() {
+                1.
+            } else {
+                at.elapsed().as_secs_f32() * 1000. / ms(logic::SETTLE_MS)
+            };
+            let to = faces
+                .get(&d.key)
+                .map(|b| (f32::from(b.origin.x), f32::from(b.origin.y)))
+                .unwrap_or((fx, fy));
             let e = eased(t);
-            ((fx + (to.0 - fx) * e, fy + (to.1 - fy) * e), 1. + LIFT * (1. - e), t >= 1.)
+            (
+                (fx + (to.0 - fx) * e, fy + (to.1 - fy) * e),
+                1. + LIFT * (1. - e),
+                t >= 1.,
+            )
         }
     }
 }
@@ -202,17 +262,24 @@ fn on_move(list: &str, x: f32, y: f32, cx: &mut App) {
             d.pointer = (x, y);
             return false;
         }
-        let Some((key, px0, py0)) = l.press.clone() else { return false };
+        let Some((key, px0, py0)) = l.press.clone() else {
+            return false;
+        };
         if !logic::passed_drag_threshold(x - px0, y - py0) {
             return false;
         }
         l.press = None;
-        let Some(face) = l.faces.get(&key).copied() else { return false };
+        let Some(face) = l.faces.get(&key).copied() else {
+            return false;
+        };
         l.drag = Some(Drag {
             key,
             order: l.keys.clone(),
             home: l.keys.clone(),
-            grab: (px0 - f32::from(face.origin.x), py0 - f32::from(face.origin.y)),
+            grab: (
+                px0 - f32::from(face.origin.x),
+                py0 - f32::from(face.origin.y),
+            ),
             origin: face,
             pointer: (x, y),
             started: Instant::now(),
@@ -223,7 +290,11 @@ fn on_move(list: &str, x: f32, y: f32, cx: &mut App) {
     if begin {
         let l = list.to_owned();
         let sub = cx.intercept_keystrokes(move |ev, _, cx| {
-            if ev.keystroke.key == "escape" && with(&l, |l| l.drag.as_ref().is_some_and(|d| d.released.is_none())) {
+            if ev.keystroke.key == "escape"
+                && with(&l, |l| {
+                    l.drag.as_ref().is_some_and(|d| d.released.is_none())
+                })
+            {
                 release(&l, false);
                 cx.stop_propagation();
                 cx.refresh_windows();
@@ -239,7 +310,11 @@ pub type OnDrop = Rc<dyn Fn(Vec<String>, &mut Window, &mut App)>;
 
 /// Put once beside the list: follows the hand, lets go, draws the lifted
 /// copy (`ghost(key)` builds what it shows: the row's face, not its inputs).
-pub fn controller(list: &str, ghost: impl Fn(&str) -> AnyElement, on_drop: OnDrop) -> Option<AnyElement> {
+pub fn controller(
+    list: &str,
+    ghost: impl Fn(&str) -> AnyElement,
+    on_drop: OnDrop,
+) -> Option<AnyElement> {
     let busy = with(list, |l| l.press.is_some() || l.drag.is_some());
     if !busy {
         return None;
@@ -261,7 +336,8 @@ pub fn controller(list: &str, ghost: impl Fn(&str) -> AnyElement, on_drop: OnDro
                         && d.released.is_some_and(|r| r.3)
                         && d.order != d.home
                     {
-                        let _ = handle.update(cx, |_, window, cx| on_drop(d.order.clone(), window, cx));
+                        let _ =
+                            handle.update(cx, |_, window, cx| on_drop(d.order.clone(), window, cx));
                     }
                     cx.refresh_windows();
                 });
@@ -284,7 +360,10 @@ pub fn controller(list: &str, ghost: impl Fn(&str) -> AnyElement, on_drop: OnDro
             });
             let n2 = name.clone();
             window.on_mouse_event(move |ev: &MouseUpEvent, phase, _, cx| {
-                if phase != DispatchPhase::Capture || ev.button != MouseButton::Left || DEV.with(Cell::get) {
+                if phase != DispatchPhase::Capture
+                    || ev.button != MouseButton::Left
+                    || DEV.with(Cell::get)
+                {
                     return;
                 }
                 let dragging = with(&n2, |l| {
@@ -305,12 +384,21 @@ pub fn controller(list: &str, ghost: impl Fn(&str) -> AnyElement, on_drop: OnDro
     .size_0();
     let ghost_el = drag.as_ref().map(|d| {
         let ((x, y), scale, _) = ghost_at(d, &faces);
-        let (w, h) = (f32::from(d.origin.size.width), f32::from(d.origin.size.height));
+        let (w, h) = (
+            f32::from(d.origin.size.width),
+            f32::from(d.origin.size.height),
+        );
         let (sw, sh) = (w * scale, h * scale);
-        let on = if d.released.is_some() { 1. } else { ((scale - 1.) / LIFT).clamp(0., 1.) };
+        let on = if d.released.is_some() {
+            1.
+        } else {
+            ((scale - 1.) / LIFT).clamp(0., 1.)
+        };
         // drawn after the rows (not deferred: a list in a dialog is itself
         // drawn in a deferred layer, and a deferred inside one is lost)
-        anchored().position(point(px(x - (sw - w) / 2.), px(y - (sh - h) / 2.))).child(
+        anchored()
+            .position(point(px(x - (sw - w) / 2.), px(y - (sh - h) / 2.)))
+            .child(
                 div()
                     .w(px(sw))
                     .h(px(sh))
@@ -335,7 +423,14 @@ pub fn controller(list: &str, ghost: impl Fn(&str) -> AnyElement, on_drop: OnDro
                             inset: false,
                         },
                     ])
-                    .child(div().w_full().h_full().flex().items_center().child(ghost(&d.key))),
+                    .child(
+                        div()
+                            .w_full()
+                            .h_full()
+                            .flex()
+                            .items_center()
+                            .child(ghost(&d.key)),
+                    ),
             )
     });
     // out of the list's flow: the rows keep their places and gaps
@@ -364,9 +459,16 @@ pub fn dev(cmd: &str, rest: &str, cx: &mut App) {
         "dnd-sort-press" => {
             let n: usize = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
             with(&list, |l| {
-                let Some(key) = l.keys.get(n).cloned() else { return };
-                let Some(b) = l.faces.get(&key).copied() else { return };
-                let (x, y) = (f32::from(b.origin.x + b.size.width / 2.), f32::from(b.origin.y + b.size.height / 2.));
+                let Some(key) = l.keys.get(n).cloned() else {
+                    return;
+                };
+                let Some(b) = l.faces.get(&key).copied() else {
+                    return;
+                };
+                let (x, y) = (
+                    f32::from(b.origin.x + b.size.width / 2.),
+                    f32::from(b.origin.y + b.size.height / 2.),
+                );
                 AT.with(|c| c.set((x, y)));
                 DEV.with(|c| c.set(true));
                 l.press = Some((key, x, y));

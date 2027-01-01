@@ -676,7 +676,9 @@ fn atom_runs(text: &str, atoms: &[Range<usize>]) -> (Direction, Vec<(String, boo
 }
 
 fn atoms_of(text: &str) -> Vec<Range<usize>> {
-    text.match_indices(":e:").map(|(i, s)| i..i + s.len()).collect()
+    text.match_indices(":e:")
+        .map(|(i, s)| i..i + s.len())
+        .collect()
 }
 
 #[test]
@@ -760,7 +762,13 @@ fn a_line_that_fits_as_a_whole_keeps_its_last_word() {
     // 10 a letter, and half a unit more for every piece measured
     let measure = |s: &str, _: std::ops::Range<usize>| s.chars().count() as f32 * 10.0 + 0.5;
     let lines = |max_width: f32| {
-        let options = LayoutOptions { base: BaseDirection::Auto { fallback: Direction::Rtl }, max_width, atoms: &[] };
+        let options = LayoutOptions {
+            base: BaseDirection::Auto {
+                fallback: Direction::Rtl,
+            },
+            max_width,
+            atoms: &[],
+        };
         layout_paragraph(text, &options, measure).lines.len()
     };
     assert_eq!(lines(200.5), 1);

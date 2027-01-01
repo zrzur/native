@@ -55,7 +55,9 @@ pub fn set_enabled(on: bool, cx: &mut App) {
         }
         return;
     }
-    if cx.try_global::<Look>().is_some_and(|l| l.0.is_some()) || std::env::var_os("ZRZUR_NO_GAME_MODE").is_some() {
+    if cx.try_global::<Look>().is_some_and(|l| l.0.is_some())
+        || std::env::var_os("ZRZUR_NO_GAME_MODE").is_some()
+    {
         return;
     }
     // test builds: `ZRZUR_GAME_MODE_FAKE=<file>` plays "a game is in front"
@@ -89,7 +91,14 @@ pub fn set_enabled(on: bool, cx: &mut App) {
             };
             if GAMING.swap(now, Ordering::Relaxed) != now {
                 sys::below_normal(now);
-                log::warn!("[game mode] {}", if now { "a full-screen app is in front: below-normal priority" } else { "back: normal priority" });
+                log::warn!(
+                    "[game mode] {}",
+                    if now {
+                        "a full-screen app is in front: below-normal priority"
+                    } else {
+                        "back: normal priority"
+                    }
+                );
             }
         }
     });
@@ -157,7 +166,10 @@ mod sys {
             let mut class = [0u16; 32];
             let n = GetClassNameW(fg, class.as_mut_ptr(), class.len() as i32);
             let class = String::from_utf16_lossy(&class[..n.max(0) as usize]);
-            if matches!(class.as_str(), "WorkerW" | "Progman" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
+            if matches!(
+                class.as_str(),
+                "WorkerW" | "Progman" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
+            ) {
                 return false;
             }
             let style = GetWindowLongPtrW(fg, GWL_STYLE) as u32;
@@ -165,9 +177,32 @@ mod sys {
                 return false;
             }
             let mon = MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST);
-            let mut info = MonitorInfo { size: std::mem::size_of::<MonitorInfo>() as u32, monitor: Rect { l: 0, t: 0, r: 0, b: 0 }, work: Rect { l: 0, t: 0, r: 0, b: 0 }, flags: 0 };
-            let mut r = Rect { l: 0, t: 0, r: 0, b: 0 };
-            if mon.is_null() || GetMonitorInfoW(mon, &mut info) == 0 || GetWindowRect(fg, &mut r) == 0 {
+            let mut info = MonitorInfo {
+                size: std::mem::size_of::<MonitorInfo>() as u32,
+                monitor: Rect {
+                    l: 0,
+                    t: 0,
+                    r: 0,
+                    b: 0,
+                },
+                work: Rect {
+                    l: 0,
+                    t: 0,
+                    r: 0,
+                    b: 0,
+                },
+                flags: 0,
+            };
+            let mut r = Rect {
+                l: 0,
+                t: 0,
+                r: 0,
+                b: 0,
+            };
+            if mon.is_null()
+                || GetMonitorInfoW(mon, &mut info) == 0
+                || GetWindowRect(fg, &mut r) == 0
+            {
                 return false;
             }
             let m = &info.monitor;
@@ -177,7 +212,14 @@ mod sys {
 
     pub fn below_normal(on: bool) {
         unsafe {
-            SetPriorityClass(GetCurrentProcess(), if on { BELOW_NORMAL_PRIORITY_CLASS } else { NORMAL_PRIORITY_CLASS });
+            SetPriorityClass(
+                GetCurrentProcess(),
+                if on {
+                    BELOW_NORMAL_PRIORITY_CLASS
+                } else {
+                    NORMAL_PRIORITY_CLASS
+                },
+            );
         }
     }
 }

@@ -12,8 +12,9 @@
 #[allow(unused_imports)]
 use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use gpui::{
-    App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, StyledImage, Subscription, Window, div, prelude::FluentBuilder, px,
+    App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    Render, SharedString, StatefulInteractiveElement, Styled, StyledImage, Subscription, Window,
+    div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     Icon,
@@ -31,7 +32,6 @@ use crate::state::AppState;
 use crate::ui::avatar::{file_url, initials};
 use crate::ui::settings::parts::{self, hrow};
 use crate::ui::{arg, colors, is_rtl, tf};
-
 
 /// `--z-live`
 fn live() -> gpui::Hsla {
@@ -70,22 +70,37 @@ fn fallback_avatar(url: Option<String>, name: &str, size: f32, cx: &App) -> gpui
 /// The web's `create_server` / `create_or_join_server` dialogs (both open
 /// `CreateServerFlow`). Its template and import steps are `lib/*` of the
 /// frame lane; this is the flow's own-server step.
-pub fn open_create_server(window: &mut Window, cx: &mut App, state: &Entity<AppState>) -> Entity<super::server_flow::CreateServerFlow> {
+pub fn open_create_server(
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+) -> Entity<super::server_flow::CreateServerFlow> {
     add_server(window, cx, state)
 }
 
 /// "Make your server": the whole flow (pick a start, who it is for, make it
 /// yours; lane pagesx, `server_flow.rs`).
-pub fn add_server(window: &mut Window, cx: &mut App, state: &Entity<AppState>) -> Entity<super::server_flow::CreateServerFlow> {
+pub fn add_server(
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+) -> Entity<super::server_flow::CreateServerFlow> {
     super::server_flow::open(window, cx, state)
 }
 
 /// The own-server step alone (before the flow was ported).
 #[allow(dead_code)]
-pub fn add_server_own(window: &mut Window, cx: &mut App, state: &Entity<AppState>) -> Entity<AddServer> {
+pub fn add_server_own(
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+) -> Entity<AddServer> {
     let view = cx.new(|cx| AddServer::new(state.clone(), window, cx));
     frame::open(window, cx, frame::CARD, false, view.clone());
-    view.read(cx).name.clone().update(cx, |s, cx| s.focus(window, cx));
+    view.read(cx)
+        .name
+        .clone()
+        .update(cx, |s, cx| s.focus(window, cx));
     super::dev_view(cx, &view, AddServer::dev);
     view
 }
@@ -118,9 +133,12 @@ impl AddServer {
         };
         let empty = t_args("{name}'s server", &[("name", "".into())]);
         let room = NAME_LIMIT.saturating_sub(empty.chars().count());
-        let default = t_args("{name}'s server", &[("name", clip(&me, room).trim().to_owned().into())])
-            .trim()
-            .to_owned();
+        let default = t_args(
+            "{name}'s server",
+            &[("name", clip(&me, room).trim().to_owned().into())],
+        )
+        .trim()
+        .to_owned();
         let name = cx.new(|cx| InputState::new(window, cx).default_value(default));
         let subs = vec![cx.subscribe_in(
             &name,
@@ -144,7 +162,9 @@ impl AddServer {
     /// Development commands: `type <name>`, `check`, `ok`.
     pub fn dev(&mut self, cmd: &str, arg: &str, window: &mut Window, cx: &mut Context<Self>) {
         match cmd {
-            "type" => self.name.update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
+            "type" => self
+                .name
+                .update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
             "check" => self.agreed = !self.agreed,
             "ok" => self.create(window, cx),
             _ => {}
@@ -165,10 +185,11 @@ impl AddServer {
         if !self.can_create(cx) {
             return;
         }
-        let body: v0::DataCreateServer = match serde_json::from_value(serde_json::json!({ "name": self.typed(cx) })) {
-            Ok(b) => b,
-            Err(_) => return,
-        };
+        let body: v0::DataCreateServer =
+            match serde_json::from_value(serde_json::json!({ "name": self.typed(cx) })) {
+                Ok(b) => b,
+                Err(_) => return,
+            };
         self.busy = true;
         self.error = None;
         cx.notify();
@@ -181,8 +202,9 @@ impl AddServer {
                 this.busy = false;
                 match r {
                     Ok(created) => {
-                        this.state
-                            .update(cx, |s, cx| s.joined_server(created.server, created.channels, cx));
+                        this.state.update(cx, |s, cx| {
+                            s.joined_server(created.server, created.channels, cx)
+                        });
                         frame::close(window, cx);
                     }
                     Err(e) => this.error = Some(e),
@@ -208,12 +230,19 @@ impl Render for AddServer {
             .error(self.error.clone())
             .action(Action::cancel())
             .action(
-                Action::new(if busy { t("Setting up…") } else { t("Create") }.into_owned())
-                    .loading(busy)
-                    .disabled(!can)
-                    .on_click(move |window, cx| {
-                        w1.update(cx, |v, cx| v.create(window, cx)).ok();
-                    }),
+                Action::new(
+                    if busy {
+                        t("Setting up…")
+                    } else {
+                        t("Create")
+                    }
+                    .into_owned(),
+                )
+                .loading(busy)
+                .disabled(!can)
+                .on_click(move |window, cx| {
+                    w1.update(cx, |v, cx| v.create(window, cx)).ok();
+                }),
             )
             .child(
                 frame::column()
@@ -281,7 +310,10 @@ pub fn open_create_group_or_server(
     cx: &mut App,
     state: &Entity<AppState>,
 ) -> Entity<CreateGroupOrServer> {
-    let view = cx.new(|_| CreateGroupOrServer { state: state.clone(), server: true });
+    let view = cx.new(|_| CreateGroupOrServer {
+        state: state.clone(),
+        server: true,
+    });
     frame::open(window, cx, frame::CARD, false, view.clone());
     view
 }
@@ -311,14 +343,16 @@ impl Render for CreateGroupOrServer {
             .description(t("Would you like to create a new group or server?").into_owned())
             .creation()
             .action(Action::cancel())
-            .action(Action::new(t("Next").into_owned()).on_click(move |window, cx| {
-                frame::close(window, cx);
-                if server {
-                    add_server(window, cx, &state);
-                } else {
-                    super::create_group(window, cx, &state);
-                }
-            }))
+            .action(
+                Action::new(t("Next").into_owned()).on_click(move |window, cx| {
+                    frame::close(window, cx);
+                    if server {
+                        add_server(window, cx, &state);
+                    } else {
+                        super::create_group(window, cx, &state);
+                    }
+                }),
+            )
             .child(
                 v_flex()
                     .w_full()
@@ -348,10 +382,17 @@ impl Render for CreateGroupOrServer {
 // ------------------------------------------------------------ join server
 
 /// "Join a server": a code or invite link, then the invite preview.
-pub fn join_server(window: &mut Window, cx: &mut App, state: &Entity<AppState>) -> Entity<JoinServer> {
+pub fn join_server(
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+) -> Entity<JoinServer> {
     let view = cx.new(|cx| JoinServer::new(state.clone(), window, cx));
     frame::open(window, cx, frame::CARD, false, view.clone());
-    view.read(cx).link.clone().update(cx, |s, cx| s.focus(window, cx));
+    view.read(cx)
+        .link
+        .clone()
+        .update(cx, |s, cx| s.focus(window, cx));
     super::dev_view(cx, &view, JoinServer::dev);
     view
 }
@@ -388,7 +429,9 @@ impl JoinServer {
     /// Development commands: `type <link>`, `ok`.
     pub fn dev(&mut self, cmd: &str, arg: &str, window: &mut Window, cx: &mut Context<Self>) {
         match cmd {
-            "type" => self.link.update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
+            "type" => self
+                .link
+                .update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
             "ok" => self.submit(window, cx),
             _ => {}
         }
@@ -449,7 +492,11 @@ impl Render for JoinServer {
             )
             .child(
                 // (lane inputs) a code or link reads left to right in Arabic too
-                kit::field("join-link", &self.link).label(t("Invite code").into_owned()).card().ltr().render(window, cx),
+                kit::field("join-link", &self.link)
+                    .label(t("Invite code").into_owned())
+                    .card()
+                    .ltr()
+                    .render(window, cx),
             )
     }
 }
@@ -460,21 +507,30 @@ impl Render for JoinServer {
 pub fn invite_preview(window: &mut Window, cx: &mut App, state: &Entity<AppState>, code: &str) {
     let Some(code) = parse_invite_code(code) else {
         state.update(cx, |s, cx| {
-            s.show_error(t("This is not a valid invite link or code.").into_owned(), cx)
+            s.show_error(
+                t("This is not a valid invite link or code.").into_owned(),
+                cx,
+            )
         });
         return;
     };
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     let state = state.clone();
     window
         .spawn(cx, async move |cx| {
             let result = crate::runtime::run(async move { api.invite(&code).await }).await;
             let _ = cx.update(|window, cx| match result {
-                Ok(Ok(invite @ v0::InviteResponse::Server { .. })) => open_preview(window, cx, &state, invite),
+                Ok(Ok(invite @ v0::InviteResponse::Server { .. })) => {
+                    open_preview(window, cx, &state, invite)
+                }
                 Ok(Ok(_)) => state.update(cx, |s, cx| {
                     s.show_error(t("This invite is not for a server.").into_owned(), cx)
                 }),
-                Ok(Err(e)) => state.update(cx, |s, cx| s.show_error(crate::errors::error_text(&e), cx)),
+                Ok(Err(e)) => {
+                    state.update(cx, |s, cx| s.show_error(crate::errors::error_text(&e), cx))
+                }
                 Err(e) => state.update(cx, |s, cx| s.show_error(e.to_string(), cx)),
             });
         })
@@ -482,7 +538,12 @@ pub fn invite_preview(window: &mut Window, cx: &mut App, state: &Entity<AppState
 }
 
 /// The `invite` dialog for a fetched invite (`Invite.tsx`).
-pub fn open_preview(window: &mut Window, cx: &mut App, state: &Entity<AppState>, invite: v0::InviteResponse) {
+pub fn open_preview(
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+    invite: v0::InviteResponse,
+) {
     let view = cx.new(|_| InvitePreview {
         state: state.clone(),
         invite,
@@ -510,7 +571,10 @@ pub struct InvitePreview {
 
 impl InvitePreview {
     fn join(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let v0::InviteResponse::Server { code, server_id, .. } = &self.invite else {
+        let v0::InviteResponse::Server {
+            code, server_id, ..
+        } = &self.invite
+        else {
             return;
         };
         // already a member: open it
@@ -536,7 +600,8 @@ impl InvitePreview {
                 this.joining = false;
                 match r {
                     Ok(v0::InviteJoinResponse::Server { server, channels }) => {
-                        this.state.update(cx, |s, cx| s.joined_server(server, channels, cx));
+                        this.state
+                            .update(cx, |s, cx| s.joined_server(server, channels, cx));
                         frame::close(window, cx);
                     }
                     // a request was recorded: the dialog stays to say so
@@ -573,7 +638,8 @@ impl Render for InvitePreview {
                 return div().into_any_element();
             };
             let member = s.store.servers.contains_key(server_id);
-            let approval = !member && matches!(server_access, Some(a) if format!("{a:?}") == "Approval");
+            let approval =
+                !member && matches!(server_access, Some(a) if format!("{a:?}") == "Approval");
             (
                 member,
                 approval,
@@ -583,7 +649,8 @@ impl Render for InvitePreview {
         };
 
         let text = if self.requested {
-            t("Request sent. You'll join this server as soon as someone who runs it approves you.").into_owned()
+            t("Request sent. You'll join this server as soon as someone who runs it approves you.")
+                .into_owned()
         } else if member {
             t("You're already part of this server.").into_owned()
         } else if approval {
@@ -614,15 +681,13 @@ impl Render for InvitePreview {
         let frame = if self.requested {
             frame.action(Action::close())
         } else {
-            frame
-                .action(Action::cancel())
-                .action(
-                    Action::new(join_label)
-                        .loading(self.joining)
-                        .on_click(move |window, cx| {
-                            weak.update(cx, |v, cx| v.join(window, cx)).ok();
-                        }),
-                )
+            frame.action(Action::cancel()).action(
+                Action::new(join_label)
+                    .loading(self.joining)
+                    .on_click(move |window, cx| {
+                        weak.update(cx, |v, cx| v.join(window, cx)).ok();
+                    }),
+            )
         };
         frame.description(text).into_any_element()
     }
@@ -679,7 +744,8 @@ fn invite_body(expiry: Option<u64>, max_uses: u32) -> serde_json::Value {
             let at = chrono::Utc::now() + chrono::Duration::seconds(secs as i64);
             body.insert(
                 "expires".into(),
-                at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true).into(),
+                at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+                    .into(),
             );
         }
     }
@@ -709,14 +775,18 @@ pub fn create_invite(
     };
     let channel = channel.to_owned();
     let view = cx.new(|cx| {
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t("Search for friends").into_owned()));
-        let subs = vec![
-            cx.subscribe_in(&search, window, |_: &mut CreateInvite, _, ev: &InputEvent, _, cx| {
+        let search = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(t("Search for friends").into_owned())
+        });
+        let subs = vec![cx.subscribe_in(
+            &search,
+            window,
+            |_: &mut CreateInvite, _, ev: &InputEvent, _, cx| {
                 if let InputEvent::Change = ev {
                     cx.notify();
                 }
-            }),
-        ];
+            },
+        )];
         let mut v = CreateInvite {
             state: state.clone(),
             channel,
@@ -760,12 +830,16 @@ pub struct CreateInvite {
 impl CreateInvite {
     /// Sends the link to a friend in their DM (the web's "Invite" button).
     fn send_to(&mut self, user: String, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(link) = self.link.clone() else { return };
+        let Some(link) = self.link.clone() else {
+            return;
+        };
         if self.sent.contains(&user) || !self.sending.insert(user.clone()) {
             return;
         }
         cx.notify();
-        let Ok(body) = serde_json::from_value::<v0::DataMessageSend>(serde_json::json!({ "content": link })) else {
+        let Ok(body) =
+            serde_json::from_value::<v0::DataMessageSend>(serde_json::json!({ "content": link }))
+        else {
             return;
         };
         let u = user.clone();
@@ -803,7 +877,9 @@ impl CreateInvite {
                 let n = arg.parse::<u32>().unwrap_or(0);
                 self.choose(window, cx, |v| v.max_uses = n);
             }
-            "search" => self.search.update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
+            "search" => self
+                .search
+                .update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
             _ => {}
         }
         cx.notify();
@@ -815,7 +891,9 @@ impl CreateInvite {
         self.copied = true;
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
-            cx.background_executor().timer(std::time::Duration::from_secs(2)).await;
+            cx.background_executor()
+                .timer(std::time::Duration::from_secs(2))
+                .await;
             let _ = this.update(cx, |v, cx| {
                 v.copied = false;
                 cx.notify();
@@ -825,7 +903,12 @@ impl CreateInvite {
     }
 
     /// A changed choice makes a new link (the old one keeps its own rules).
-    fn choose(&mut self, window: &mut Window, cx: &mut Context<Self>, apply: impl FnOnce(&mut Self)) {
+    fn choose(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        apply: impl FnOnce(&mut Self),
+    ) {
         apply(self);
         self.link = None;
         self.sent.clear();
@@ -913,7 +996,9 @@ impl CreateInvite {
             .px(px(4.))
             .gap(px(10.))
             .items_center()
-            .when(i > 0, |d| d.border_t_1().border_color(parts::border_subtle()))
+            .when(i > 0, |d| {
+                d.border_t_1().border_color(parts::border_subtle())
+            })
             .child(fallback_avatar(pic, &name, 32., cx))
             .child(
                 v_flex()
@@ -964,7 +1049,8 @@ impl Render for CreateInvite {
                     )
                 })
                 .filter(|(_, n, u, _)| {
-                    query.is_empty() || any_text_matches(&[Some(u.as_str()), Some(n.as_str())], &query)
+                    query.is_empty()
+                        || any_text_matches(&[Some(u.as_str()), Some(n.as_str())], &query)
                 })
                 .collect()
         };
@@ -1069,7 +1155,11 @@ impl Render for CreateInvite {
                     .child(t("Copied").into_owned())
             })
             // no link yet: a quiet button, not a faded accent one
-            .when(!copied && !has_link, |d| d.text_color(p.fg_muted).bg(p.hover).child(t("Copy").into_owned()))
+            .when(!copied && !has_link, |d| {
+                d.text_color(p.fg_muted)
+                    .bg(p.hover)
+                    .child(t("Copy").into_owned())
+            })
             .when(!copied && has_link, move |d| {
                 // (lane kit, review item 4) the Filled look when it can be pressed;
                 // no glow: it sits inside the box
@@ -1124,7 +1214,8 @@ impl Render for CreateInvite {
                         SelectItem::new(expiry_label(choice))
                             .checked(choice == expiry)
                             .on_click(move |_, window, cx| {
-                                w.update(cx, |v, cx| v.choose(window, cx, |v| v.expiry = choice)).ok();
+                                w.update(cx, |v, cx| v.choose(window, cx, |v| v.expiry = choice))
+                                    .ok();
                             }),
                     );
                 }
@@ -1141,11 +1232,14 @@ impl Render for CreateInvite {
             move |mut menu, _, _| {
                 for choice in USES_CHOICES {
                     let w = w_uses.clone();
-                    menu = menu.item(SelectItem::new(uses_label(choice)).checked(choice == uses).on_click(
-                        move |_, window, cx| {
-                            w.update(cx, |v, cx| v.choose(window, cx, |v| v.max_uses = choice)).ok();
-                        },
-                    ));
+                    menu = menu.item(
+                        SelectItem::new(uses_label(choice))
+                            .checked(choice == uses)
+                            .on_click(move |_, window, cx| {
+                                w.update(cx, |v, cx| v.choose(window, cx, |v| v.max_uses = choice))
+                                    .ok();
+                            }),
+                    );
                 }
                 menu
             },
@@ -1163,7 +1257,10 @@ impl Render for CreateInvite {
         };
 
         Frame::new("create-invite")
-            .title(tf("Invite friends to {0}", &[arg(crate::ui::pages::applications::isolate(&self.place))]) /* (lane sweep) */)
+            .title(tf(
+                "Invite friends to {0}",
+                &[arg(crate::ui::pages::applications::isolate(&self.place))],
+            ) /* (lane sweep) */)
             .description(t("Send it straight to a friend, or share the link.").into_owned())
             .max_height(680.)
             .child(
@@ -1184,7 +1281,14 @@ impl Render for CreateInvite {
                     )
                     .child(link_row)
                     .child(choices)
-                    .child(div().flex_none().text_size(px(13.)).text_color(p.fg_muted).when(is_rtl(), |d| d.text_right()).child(note)),
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_size(px(13.))
+                            .text_color(p.fg_muted)
+                            .when(is_rtl(), |d| d.text_right())
+                            .child(note),
+                    ),
             )
     }
 }
@@ -1192,7 +1296,12 @@ impl Render for CreateInvite {
 // ------------------------------------------------------------ leave server
 
 /// "Leave …?" with "Don't notify others that you've left".
-pub fn leave_server(window: &mut Window, cx: &mut App, state: &Entity<AppState>, server: &str) -> Entity<LeaveServer> {
+pub fn leave_server(
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+    server: &str,
+) -> Entity<LeaveServer> {
     let name = state
         .read(cx)
         .store
@@ -1267,7 +1376,10 @@ impl Render for LeaveServer {
         let w2 = weak.clone();
         Frame::new("leave-server")
             .description(t("You won't be able to rejoin unless you are re-invited.").into_owned())
-            .title(tf("Leave {0}?", &[arg(crate::ui::pages::applications::isolate(&self.name))]) /* (lane sweep) */)
+            .title(tf(
+                "Leave {0}?",
+                &[arg(crate::ui::pages::applications::isolate(&self.name))],
+            ) /* (lane sweep) */)
             .danger()
             .disabled(self.busy)
             .error(self.error.clone())
@@ -1281,30 +1393,33 @@ impl Render for LeaveServer {
                         weak.update(cx, |v, cx| v.leave(window, cx)).ok();
                     }),
             )
-            .child(
-                frame::column()
-                    .child(kit::checkbox(
-                        "leave-silent",
-                        self.silent,
-                        self.busy,
-                        t("Don't notify others that you've left").into_owned(),
-                        cx,
-                        move |v, _, cx| {
-                            w2.update(cx, |this, cx| {
-                                this.silent = v;
-                                cx.notify();
-                            })
-                            .ok();
-                        },
-                    )),
-            )
+            .child(frame::column().child(kit::checkbox(
+                "leave-silent",
+                self.silent,
+                self.busy,
+                t("Don't notify others that you've left").into_owned(),
+                cx,
+                move |v, _, cx| {
+                    w2.update(cx, |this, cx| {
+                        this.silent = v;
+                        cx.notify();
+                    })
+                    .ok();
+                },
+            )))
     }
 }
 
 /// Development command `modal <name> [args]` for the dialogs in this file
 /// that `shell.rs` does not name itself (`create-group-or-server`,
 /// `create-server`, `create-or-join`); false for other names.
-pub fn dev_open(name: &str, args: &[&str], window: &mut Window, cx: &mut App, state: &Entity<AppState>) -> bool {
+pub fn dev_open(
+    name: &str,
+    args: &[&str],
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+) -> bool {
     let _ = args;
     match name {
         "create-group-or-server" => {
@@ -1326,8 +1441,7 @@ fn invite_choice(
     id: &'static str,
     label: String,
     value: String,
-    menu: impl Fn(SelectMenu, &mut Window, &mut gpui::App) -> SelectMenu
-        + 'static,
+    menu: impl Fn(SelectMenu, &mut Window, &mut gpui::App) -> SelectMenu + 'static,
 ) -> gpui::Div {
     v_flex()
         .w_full()

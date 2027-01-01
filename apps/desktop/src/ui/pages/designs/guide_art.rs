@@ -7,8 +7,8 @@
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, Hsla, Image, ImageFormat, IntoElement, ObjectFit, ParentElement, SharedString, Styled, StyledImage, div, img,
-    prelude::FluentBuilder, px, relative,
+    AnyElement, Hsla, Image, ImageFormat, IntoElement, ObjectFit, ParentElement, SharedString,
+    Styled, StyledImage, div, img, prelude::FluentBuilder, px, relative,
 };
 use gpui_component::v_flex;
 use zrzur_i18n::t;
@@ -57,7 +57,16 @@ fn picture(key: String, svg: impl FnOnce() -> String) -> Arc<Image> {
 
 fn theme_key() -> String {
     let t = crate::ui::frame::tok::current();
-    format!("{:?}{:?}{:?}{:?}{:?}{:?}{:?}", t.bg_sidebar, t.border_strong, t.bg_raised, t.nav_selected, t.focus, t.accent_fill, t.accent_text)
+    format!(
+        "{:?}{:?}{:?}{:?}{:?}{:?}{:?}",
+        t.bg_sidebar,
+        t.border_strong,
+        t.bg_raised,
+        t.nav_selected,
+        t.focus,
+        t.accent_fill,
+        t.accent_text
+    )
 }
 
 /// `TemplateDiagram`: the template to scale, at most 320 wide, with the room
@@ -143,18 +152,34 @@ pub fn template_diagram() -> AnyElement {
         .relative()
         .w(px(320.))
         .h(px(320. * vh / vw))
-        .child(img(svg).absolute().inset_0().size_full().object_fit(ObjectFit::Contain))
+        .child(
+            img(svg)
+                .absolute()
+                .inset_0()
+                .size_full()
+                .object_fit(ObjectFit::Contain),
+        )
         .child(number(FILE.0 / 2., CARD.1 / 2. + 12., room_top))
         .child(number(CARD.0 / 2., FILE.1 / 2., room_side))
         .child(number(FILE.0 - CARD.0 / 2., FILE.1 / 2., room_side))
-        .child(number(FILE.0 / 2., CARD.3 + room_bottom / 2. + 12., room_bottom))
+        .child(number(
+            FILE.0 / 2.,
+            CARD.3 + room_bottom / 2. + 12.,
+            room_bottom,
+        ))
         .into_any_element()
 }
 
 /// `Legend` / `Keys`: what the diagram's colours mean
 pub fn legend() -> AnyElement {
     let t = crate::ui::frame::tok::current();
-    let key = |swatch: gpui::Div, label: String| hrow().gap(px(8.)).items_center().child(swatch.flex_none().w(px(16.)).h(px(12.)).rounded(px(2.))).child(label);
+    let key = |swatch: gpui::Div, label: String| {
+        hrow()
+            .gap(px(8.))
+            .items_center()
+            .child(swatch.flex_none().w(px(16.)).h(px(12.)).rounded(px(2.)))
+            .child(label)
+    };
     div()
         .w_full()
         .flex()
@@ -165,10 +190,29 @@ pub fn legend() -> AnyElement {
         .text_size(px(13.))
         .line_height(px(20.))
         .text_color(tok::fg_secondary())
-        .child(key(div().bg(t.bg_sidebar).border_1().border_color(t.border_strong), t_("Room for art")))
-        .child(key(div().bg(t.focus.opacity(0.3)).border_2().border_dashed().border_color(t.focus), t_("Keep clear")))
-        .child(key(div().border_2().border_color(t.fg_primary), t_("Crest window")))
-        .child(key(div().bg(t.presence_online.opacity(0.28)), t_("Stretches with the card")))
+        .child(key(
+            div()
+                .bg(t.bg_sidebar)
+                .border_1()
+                .border_color(t.border_strong),
+            t_("Room for art"),
+        ))
+        .child(key(
+            div()
+                .bg(t.focus.opacity(0.3))
+                .border_2()
+                .border_dashed()
+                .border_color(t.focus),
+            t_("Keep clear"),
+        ))
+        .child(key(
+            div().border_2().border_color(t.fg_primary),
+            t_("Crest window"),
+        ))
+        .child(key(
+            div().bg(t.presence_online.opacity(0.28)),
+            t_("Stretches with the card"),
+        ))
         .into_any_element()
 }
 
@@ -176,7 +220,9 @@ pub fn legend() -> AnyElement {
 /// left to right)
 fn line(id: SharedString, text: String) -> AnyElement {
     if crate::ui::is_rtl() {
-        crate::ui::bidi_text::BidiText::new(id, text).base(zrzur_bidi::BaseDirection::Fixed(zrzur_bidi::Direction::Rtl)).into_any_element()
+        crate::ui::bidi_text::BidiText::new(id, text)
+            .base(zrzur_bidi::BaseDirection::Fixed(zrzur_bidi::Direction::Rtl))
+            .into_any_element()
     } else {
         text.into_any_element()
     }
@@ -189,21 +235,47 @@ fn t_(s: &str) -> String {
 /// `Reach`: the room round the card, cards of at least 200
 pub fn reach(rows: &[(&'static str, String, u32)]) -> AnyElement {
     let phone = crate::ui::screens::phone();
-    let mut list = div().w_full().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(8.));
+    let mut list = div()
+        .w_full()
+        .flex()
+        .flex_wrap()
+        .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
+        .gap(px(8.));
     for (icon, label, value) in rows {
         list = list.child(
             hrow()
-                .when(!phone, |d| d.flex_grow(1.).flex_basis(px(200.)).min_w(px(200.)))
+                .when(!phone, |d| {
+                    d.flex_grow(1.).flex_basis(px(200.)).min_w(px(200.))
+                })
                 .when(phone, |d| d.w_full())
                 .gap(px(12.))
                 .items_center()
                 .p(px(12.))
                 .rounded(px(10.))
                 .bg(tok::bg_raised())
-                .child(crate::ui::menus::icons::icon(icon, 20., tok::fg_secondary()))
-                .child(kit::start(div()).flex_1().min_w_0().text_size(px(14.)).line_height(px(20.)).text_color(tok::fg_primary()).child(label.clone()))
+                .child(crate::ui::menus::icons::icon(
+                    icon,
+                    20.,
+                    tok::fg_secondary(),
+                ))
+                .child(
+                    kit::start(div())
+                        .flex_1()
+                        .min_w_0()
+                        .text_size(px(14.))
+                        .line_height(px(20.))
+                        .text_color(tok::fg_primary())
+                        .child(label.clone()),
+                )
                 // `<strong dir="ltr">`
-                .child(div().flex_none().text_size(px(15.)).font_weight(gpui::FontWeight::BOLD).text_color(tok::fg_primary()).child(format!("{value} px"))),
+                .child(
+                    div()
+                        .flex_none()
+                        .text_size(px(15.))
+                        .font_weight(gpui::FontWeight::BOLD)
+                        .text_color(tok::fg_primary())
+                        .child(format!("{value} px")),
+                ),
         );
     }
     list.into_any_element()
@@ -211,12 +283,21 @@ pub fn reach(rows: &[(&'static str, String, u32)]) -> AnyElement {
 
 /// an eight-point star in 4 px blocks (`STAR`)
 /// (no cross shapes, Maher: the web's star reads as a plus; here a stepped diamond)
-const STAR: [&str; 7] = ["...#...", "..###..", ".##o##.", "##ooo##", ".##o##.", "..###..", "...#..."];
+const STAR: [&str; 7] = [
+    "...#...", "..###..", ".##o##.", "##ooo##", ".##o##.", "..###..", "...#...",
+];
 
 /// `ScaleDemo`: the star at 4, 3 and 2 px a block, on the sidebar's ground
 pub fn scale_demo() -> AnyElement {
     let t = crate::ui::frame::tok::current();
-    let mut row = hrow().w_full().items_end().justify_center().gap(px(32.)).p(px(24.)).rounded(px(10.)).bg(t.bg_sidebar);
+    let mut row = hrow()
+        .w_full()
+        .items_end()
+        .justify_center()
+        .gap(px(32.))
+        .p(px(24.))
+        .rounded(px(10.))
+        .bg(t.bg_sidebar);
     for cell in [4., 3., 2.] {
         let mut star = v_flex();
         for line in STAR {
@@ -227,16 +308,22 @@ pub fn scale_demo() -> AnyElement {
                     '#' => Some(t.accent_fill),
                     _ => None,
                 };
-                r = r.child(div().size(px(cell)).flex_none().when_some(c, |d, c| d.bg(c)));
+                r = r.child(
+                    div()
+                        .size(px(cell))
+                        .flex_none()
+                        .when_some(c, |d, c| d.bg(c)),
+                );
             }
             star = star.child(r);
         }
         row = row.child(
-            v_flex()
-                .items_center()
-                .gap(px(12.))
-                .child(star)
-                .child(div().text_size(px(13.)).text_color(tok::fg_secondary()).child(format!("{} px", cell as u32))),
+            v_flex().items_center().gap(px(12.)).child(star).child(
+                div()
+                    .text_size(px(13.))
+                    .text_color(tok::fg_secondary())
+                    .child(format!("{} px", cell as u32)),
+            ),
         );
     }
     row.into_any_element()
@@ -263,7 +350,9 @@ fn example_frame_svg() -> String {
             hs = (r * 0.12).max(1.2),
         )
     };
-    let mut s = String::from(r##"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="255" viewBox="0 0 400 510">"##);
+    let mut s = String::from(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="255" viewBox="0 0 400 510">"##,
+    );
     // the band: a dark outline, teal, a light inner edge
     s += r##"<rect x="27" y="67" width="346" height="406" rx="2" fill="none" stroke="#17142a" stroke-width="6"/>"##;
     s += r##"<rect x="31" y="71" width="338" height="398" fill="none" stroke="#2aa892" stroke-width="5"/>"##;
@@ -288,7 +377,11 @@ pub fn theme_check() -> AnyElement {
     let frame = picture("example-frame".into(), example_frame_svg);
     let k = 104. / 340.;
     let ground = |dark: bool| {
-        let (bg, fg) = if dark { (super::art_ground(), super::wall::on_art()) } else { (tok::hex(0xf5f6fb), tok::hex(0x171925)) };
+        let (bg, fg) = if dark {
+            (super::art_ground(), super::wall::on_art())
+        } else {
+            (tok::hex(0xf5f6fb), tok::hex(0x171925))
+        };
         v_flex()
             .items_center()
             .gap(px(12.))
@@ -316,9 +409,20 @@ pub fn theme_check() -> AnyElement {
                             .object_fit(ObjectFit::Fill),
                     ),
             )
-            .child(div().text_size(px(12.)).line_height(px(18.)).child(if dark { t_("Dark") } else { t_("Light") }))
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .line_height(px(18.))
+                    .child(if dark { t_("Dark") } else { t_("Light") }),
+            )
     };
-    hrow().flex_wrap().justify_center().gap(px(16.)).child(ground(true)).child(ground(false)).into_any_element()
+    hrow()
+        .flex_wrap()
+        .justify_center()
+        .gap(px(16.))
+        .child(ground(true))
+        .child(ground(false))
+        .into_any_element()
 }
 
 /// one do or don't (`Example`)
@@ -334,7 +438,13 @@ pub enum Kind {
 
 /// a diamond of half-width `r` centred on `cx`, `cy`
 fn diamond(fill: &str, cx: f32, cy: f32, r: f32) -> String {
-    format!(r#"<path {fill} d="M{cx} {}L{} {cy}L{cx} {}L{} {cy}Z"/>"#, cy - r, cx + r, cy + r, cx - r)
+    format!(
+        r#"<path {fill} d="M{cx} {}L{} {cy}L{cx} {}L{} {cy}Z"/>"#,
+        cy - r,
+        cx + r,
+        cy + r,
+        cx - r
+    )
 }
 
 fn example_svg(kind: Kind) -> String {
@@ -342,15 +452,26 @@ fn example_svg(kind: Kind) -> String {
     let card = paint("fill", t.bg_raised, 1.);
     let banner = paint("fill", t.nav_selected, 1.);
     let mock = paint("fill", t.border_strong, 1.);
-    let band = format!(r#"fill="none" {} stroke-width="3""#, paint("stroke", t.accent_text, 1.));
+    let band = format!(
+        r#"fill="none" {} stroke-width="3""#,
+        paint("stroke", t.accent_text, 1.)
+    );
     let art = paint("fill", t.accent_fill, 1.);
     let bad = paint("fill", t.accent_fill, 0.85);
     let speck = paint("fill", t.accent_text, 1.);
     let band_rect = format!(r#"<rect {band} x="16" y="22" width="88" height="102" rx="10"/>"#);
     let extra = match kind {
         // the web's blocky stars read as crosses: diamonds in the same places
-        Kind::Corners => format!("{}{}{}{band_rect}", diamond(&art, 60., 20., 12.), diamond(&art, 14., 24., 8.), diamond(&art, 106., 24., 8.)),
-        Kind::Outline => format!(r#"<rect fill="none" {} stroke-width="6" x="14" y="20" width="92" height="106" rx="12"/>"#, paint("stroke", t.accent_text, 1.)),
+        Kind::Corners => format!(
+            "{}{}{}{band_rect}",
+            diamond(&art, 60., 20., 12.),
+            diamond(&art, 14., 24., 8.),
+            diamond(&art, 106., 24., 8.)
+        ),
+        Kind::Outline => format!(
+            r#"<rect fill="none" {} stroke-width="6" x="14" y="20" width="92" height="106" rx="12"/>"#,
+            paint("stroke", t.accent_text, 1.)
+        ),
         Kind::Plain => format!("{band_rect}{}", diamond(&art, 60., 19., 13.)),
         Kind::Over => format!("{band_rect}{}", diamond(&bad, 70., 74., 18.)),
         // the letters "Aa" are text over the picture
@@ -358,7 +479,10 @@ fn example_svg(kind: Kind) -> String {
         Kind::Specks => {
             let mut s = band_rect.clone();
             for (i, x) in [12, 30, 47, 66, 81, 99, 108].iter().enumerate() {
-                s += &format!(r#"<rect {speck} x="{x}" y="{}" width="1.5" height="1.5"/>"#, 6 + (i * 7) % 13);
+                s += &format!(
+                    r#"<rect {speck} x="{x}" y="{}" width="1.5" height="1.5"/>"#,
+                    6 + (i * 7) % 13
+                );
             }
             s
         }
@@ -384,7 +508,12 @@ pub fn examples(items: Vec<(Kind, bool, String)>) -> AnyElement {
     let phone = crate::ui::screens::phone();
     let t = crate::ui::frame::tok::current();
     let key = theme_key();
-    let mut grid = div().w_full().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(12.));
+    let mut grid = div()
+        .w_full()
+        .flex()
+        .flex_wrap()
+        .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
+        .gap(px(12.));
     for (kind, good, text) in items {
         let k = kind as u8;
         let svg = picture(format!("example{k}{key}"), || example_svg(kind));
@@ -405,35 +534,56 @@ pub fn examples(items: Vec<(Kind, bool, String)>) -> AnyElement {
         });
         // Maher: no circled checks or slashes as status, a 6 px dot instead
         let mark = if good { t.presence_online } else { t.danger };
-        grid = grid.child(
-            v_flex()
-                .when(!phone, |d| d.flex_grow(1.).flex_basis(px(160.)).min_w(px(160.)))
-                .when(phone, |d| d.flex_grow(1.).flex_basis(px(120.)).min_w(px(120.)))
-                .gap(px(8.))
-                .p(px(12.))
-                .rounded(px(10.))
-                .bg(tok::bg_raised())
-                .child(
-                    div()
-                        .relative()
-                        .w_full()
-                        .aspect_ratio(120. / 140.)
-                        .rounded(px(6.))
-                        .overflow_hidden()
-                        .child(img(svg).absolute().inset_0().size_full().object_fit(ObjectFit::Fill))
-                        .children(letters),
-                )
-                .child(
-                    hrow()
-                        .items_start()
-                        .gap(px(8.))
-                        .text_size(px(13.))
-                        .line_height(px(20.))
-                        .text_color(tok::fg_primary())
-                        .child(div().mt(px(7.)).flex_none().size(px(6.)).rounded_full().bg(mark))
-                        .child(kit::start(div()).flex_1().min_w_0().child(line(SharedString::from(format!("guide-example-{k}")), text))),
-                ),
-        );
+        grid =
+            grid.child(
+                v_flex()
+                    .when(!phone, |d| {
+                        d.flex_grow(1.).flex_basis(px(160.)).min_w(px(160.))
+                    })
+                    .when(phone, |d| {
+                        d.flex_grow(1.).flex_basis(px(120.)).min_w(px(120.))
+                    })
+                    .gap(px(8.))
+                    .p(px(12.))
+                    .rounded(px(10.))
+                    .bg(tok::bg_raised())
+                    .child(
+                        div()
+                            .relative()
+                            .w_full()
+                            .aspect_ratio(120. / 140.)
+                            .rounded(px(6.))
+                            .overflow_hidden()
+                            .child(
+                                img(svg)
+                                    .absolute()
+                                    .inset_0()
+                                    .size_full()
+                                    .object_fit(ObjectFit::Fill),
+                            )
+                            .children(letters),
+                    )
+                    .child(
+                        hrow()
+                            .items_start()
+                            .gap(px(8.))
+                            .text_size(px(13.))
+                            .line_height(px(20.))
+                            .text_color(tok::fg_primary())
+                            .child(
+                                div()
+                                    .mt(px(7.))
+                                    .flex_none()
+                                    .size(px(6.))
+                                    .rounded_full()
+                                    .bg(mark),
+                            )
+                            .child(kit::start(div()).flex_1().min_w_0().child(line(
+                                SharedString::from(format!("guide-example-{k}")),
+                                text,
+                            ))),
+                    ),
+            );
     }
     grid.into_any_element()
 }

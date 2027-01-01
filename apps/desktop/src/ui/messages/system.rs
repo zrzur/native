@@ -10,8 +10,8 @@ use std::ops::Range;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, Entity, FontWeight, HighlightStyle, Hsla, InteractiveElement, IntoElement, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, div, px,
+    AnyElement, App, Entity, FontWeight, HighlightStyle, Hsla, InteractiveElement, IntoElement,
+    ParentElement, SharedString, StatefulInteractiveElement, Styled, div, px,
 };
 use zrzur_core::models as v0;
 use zrzur_core::permissions::{Permission, can};
@@ -71,21 +71,32 @@ pub fn system_icon(id: &str, m: &v0::SystemMessage, is_server: bool, p: &Palette
         .items_center()
         .when(!rtl, |d| d.justify_end().pr(px(12.)))
         .when(rtl, |d| d.justify_start().pl(px(12.)))
-        .child(if filled { icons::filled(name, 16., color) } else { icons::icon(name, 16., color) })
+        .child(if filled {
+            icons::filled(name, 16., color)
+        } else {
+            icons::icon(name, 16., color)
+        })
         .tooltip(crate::ui::kit::tooltip::tooltip(when.clone()))
         .into_any_element()
 }
 
 /// Joins a translated `<N/>` message with names: the text, and the mention
 /// pills' ranges.
-fn rich(message: &str, names: &[String], p: &Palette) -> (String, Vec<(Range<usize>, HighlightStyle)>) {
+fn rich(
+    message: &str,
+    names: &[String],
+    p: &Palette,
+) -> (String, Vec<(Range<usize>, HighlightStyle)>) {
     let pill = HighlightStyle {
         color: Some(p.mention_text),
         background_color: Some(tokens::mention_pill()),
         font_weight: Some(FontWeight::SEMIBOLD),
         ..Default::default()
     };
-    let bold = HighlightStyle { font_weight: Some(FontWeight::BOLD), ..Default::default() };
+    let bold = HighlightStyle {
+        font_weight: Some(FontWeight::BOLD),
+        ..Default::default()
+    };
     let mut text = String::new();
     let mut marks = Vec::new();
     fn walk(
@@ -99,7 +110,11 @@ fn rich(message: &str, names: &[String], p: &Palette) -> (String, Vec<(Range<usi
         for n in nodes {
             match n {
                 RichNode::Text(s) => text.push_str(s),
-                RichNode::Element { index, self_closing: true, .. } => {
+                RichNode::Element {
+                    index,
+                    self_closing: true,
+                    ..
+                } => {
                     let start = text.len();
                     text.push_str(names.get(*index).map(String::as_str).unwrap_or(""));
                     marks.push((start..text.len(), pill));
@@ -112,7 +127,14 @@ fn rich(message: &str, names: &[String], p: &Palette) -> (String, Vec<(Range<usi
             }
         }
     }
-    walk(&zrzur_i18n::parse_rich(message), names, pill, bold, &mut text, &mut marks);
+    walk(
+        &zrzur_i18n::parse_rich(message),
+        names,
+        pill,
+        bold,
+        &mut text,
+        &mut marks,
+    );
     (text, marks)
 }
 
@@ -120,18 +142,32 @@ fn rich(message: &str, names: &[String], p: &Palette) -> (String, Vec<(Range<usi
 pub fn poll_ended_text(question: &str, winners: &[String], votes: u32, total: u32) -> String {
     let quoted = |s: &str| zrzur_i18n::t_args("“{text}”", &[("text", arg(s.to_owned()))]);
     match winners {
-        [] => tf("The poll “{0}” ended with no votes.", &[arg(question.to_owned())]),
+        [] => tf(
+            "The poll “{0}” ended with no votes.",
+            &[arg(question.to_owned())],
+        ),
         [one] => {
-            let total = tf("{0, plural, one {# vote} other {# votes}}", &[(total as u64).into()]);
+            let total = tf(
+                "{0, plural, one {# vote} other {# votes}}",
+                &[(total as u64).into()],
+            );
             tf(
                 "The poll “{0}” ended: “{1}” won with {2} of {3}.",
-                &[arg(question.to_owned()), arg(one.clone()), (votes as u64).into(), arg(total)],
+                &[
+                    arg(question.to_owned()),
+                    arg(one.clone()),
+                    (votes as u64).into(),
+                    arg(total),
+                ],
             )
         }
         many => {
             // the reader's own "and" (Intl.ListFormat conjunction)
             let items: Vec<String> = many.iter().map(|w| quoted(w)).collect();
-            tf("The poll “{0}” ended in a tie: {1}.", &[arg(question.to_owned()), arg(list_and(&items))])
+            tf(
+                "The poll “{0}” ended in a tie: {1}.",
+                &[arg(question.to_owned()), arg(list_and(&items))],
+            )
         }
     }
 }
@@ -160,14 +196,24 @@ fn list_and(items: &[String]) -> String {
 }
 
 /// The message's words, with the people as mention pills.
-fn words(s: &AppState, m: &v0::SystemMessage, is_server: bool, p: &Palette) -> (String, Vec<(Range<usize>, HighlightStyle)>) {
+fn words(
+    s: &AppState,
+    m: &v0::SystemMessage,
+    is_server: bool,
+    p: &Palette,
+) -> (String, Vec<(Range<usize>, HighlightStyle)>) {
     use v0::SystemMessage as S;
     let server = s.current_server();
     let n = |id: &str| crate::ui::people::name_in(&s.store, id, server);
     let me = s.store.me.clone().unwrap_or_default();
     let r = |msg: &str, names: &[String]| rich(&t(msg), names, p);
     // `RenderAnchor` of a link inside the app: the channel it points to
-    let here = || format!("#{}", crate::ui::chat::channel_name(s, s.current_channel().as_deref().unwrap_or("")));
+    let here = || {
+        format!(
+            "#{}",
+            crate::ui::chat::channel_name(s, s.current_channel().as_deref().unwrap_or(""))
+        )
+    };
     match m {
         S::UserAdded { id, by } if s.store.users.get(id).is_some_and(|u| u.bot.is_some()) => {
             r("<0/> added the bot <1/>", &[n(by), n(id)])
@@ -179,26 +225,64 @@ fn words(s: &AppState, m: &v0::SystemMessage, is_server: bool, p: &Palette) -> (
         S::UserBanned { id } => r("<0/> has been banned from the server", &[n(id)]),
         S::UserJoined { id } => r("<0/> joined the server", &[n(id)]),
         S::UserLeft { id } => r("<0/> left the server", &[n(id)]),
-        S::ChannelRenamed { name, by } => {
-            rich(&tf("<0/> updated the group name to <1>{0}</1>", &[arg(name.clone())]), &[n(by)], p)
-        }
+        S::ChannelRenamed { name, by } => rich(
+            &tf(
+                "<0/> updated the group name to <1>{0}</1>",
+                &[arg(name.clone())],
+            ),
+            &[n(by)],
+            p,
+        ),
         S::ChannelDescriptionChanged { by } => r("<0/> updated the group description", &[n(by)]),
         S::ChannelIconChanged { by } => r("<0/> updated the group icon ", &[n(by)]),
-        S::ChannelOwnershipChanged { from, to } => r("<0/> transferred group ownership to <1/>", &[n(from), n(to)]),
+        S::ChannelOwnershipChanged { from, to } => r(
+            "<0/> transferred group ownership to <1/>",
+            &[n(from), n(to)],
+        ),
         S::MessagePinned { by, .. } => r("<0/> pinned <1/>", &[n(by), here()]),
         S::MessageUnpinned { by, .. } => r("<0/> unpinned <1/>", &[n(by), here()]),
-        S::AutoModAlert { user, rule, channel, content } => {
+        S::AutoModAlert {
+            user,
+            rule,
+            channel,
+            content,
+        } => {
             let chan = format!("#{}", crate::ui::chat::channel_name(s, channel));
-            let (mut text, marks) = rich(&tf("AutoMod flagged <0/> in <1/> ({0}):", &[arg(rule.clone())]), &[n(user), chan], p);
+            let (mut text, marks) = rich(
+                &tf("AutoMod flagged <0/> in <1/> ({0}):", &[arg(rule.clone())]),
+                &[n(user), chan],
+                p,
+            );
             text.push(' ');
-            text.push_str(&zrzur_i18n::t_args("“{text}”", &[("text", arg(content.clone()))]));
+            text.push_str(&zrzur_i18n::t_args(
+                "“{text}”",
+                &[("text", arg(content.clone()))],
+            ));
             (text, marks)
         }
-        S::PollEnded { question, winners, votes, total, .. } => (poll_ended_text(question, winners, *votes, *total), vec![]),
-        S::EventStarted { title, .. } => rich(&tf("The event <0>{0}</0> has started.", &[arg(title.clone())]), &[], p),
-        S::CallStarted { by, missed: true, .. } if *by == me => (t("Nobody answered your call").into_owned(), vec![]),
-        S::CallStarted { by, missed: true, .. } => r("Missed call from <0/>", &[n(by)]),
-        S::CallStarted { by, finished_at: Some(_), .. } => r("<0/> started a call that lasted ", &[n(by)]),
+        S::PollEnded {
+            question,
+            winners,
+            votes,
+            total,
+            ..
+        } => (poll_ended_text(question, winners, *votes, *total), vec![]),
+        S::EventStarted { title, .. } => rich(
+            &tf("The event <0>{0}</0> has started.", &[arg(title.clone())]),
+            &[],
+            p,
+        ),
+        S::CallStarted {
+            by, missed: true, ..
+        } if *by == me => (t("Nobody answered your call").into_owned(), vec![]),
+        S::CallStarted {
+            by, missed: true, ..
+        } => r("Missed call from <0/>", &[n(by)]),
+        S::CallStarted {
+            by,
+            finished_at: Some(_),
+            ..
+        } => r("<0/> started a call that lasted ", &[n(by)]),
         S::CallStarted { by, .. } => r("<0/> started a call", &[n(by)]),
         S::Text { content } => (content.clone(), vec![]),
         // (lane pagesx) `TournamentSystemMessage`
@@ -216,27 +300,50 @@ fn call_length(id: &str, end: &impl serde::Serialize) -> Option<String> {
 
 /// The whole row of a system message (the web's compact `Message` with
 /// `SystemMessageIcon` in the info column, the text after it).
-pub fn row(state: &Entity<AppState>, channel: &str, id: &str, p: &Palette, cx: &App) -> Option<AnyElement> {
+pub fn row(
+    state: &Entity<AppState>,
+    channel: &str,
+    id: &str,
+    p: &Palette,
+    cx: &App,
+) -> Option<AnyElement> {
     let s = state.read(cx);
-    let m = s.store.messages.get(channel).and_then(|l| l.by_id.get(id))?;
+    let m = s
+        .store
+        .messages
+        .get(channel)
+        .and_then(|l| l.by_id.get(id))?;
     let sm = m.system.clone()?;
     let is_server = s.current_server().is_some();
     let rtl = is_rtl();
     let content: AnyElement = match &sm {
-        v0::SystemMessage::RaidAlert { joins, minutes } => raid_alert(state, channel, id, *joins, *minutes, p, cx),
+        v0::SystemMessage::RaidAlert { joins, minutes } => {
+            raid_alert(state, channel, id, *joins, *minutes, p, cx)
+        }
         _ => {
             let (mut text, marks) = words(s, &sm, is_server, p);
             // "… started a call that lasted " ends with how long, as on the web
-            if let v0::SystemMessage::CallStarted { finished_at: Some(end), missed: false, .. } = &sm
+            if let v0::SystemMessage::CallStarted {
+                finished_at: Some(end),
+                missed: false,
+                ..
+            } = &sm
                 && let Some(length) = call_length(id, end)
             {
                 text.push_str(&length);
             }
-            BidiText::new(SharedString::from(format!("sys:{id}")), SharedString::from(text))
-                .highlights(marks)
-                // on the interface's side, whatever word comes first (Maher 2026-12-18)
-                .align(Some(if rtl { zrzur_bidi::Direction::Rtl } else { zrzur_bidi::Direction::Ltr }))
-                .into_any_element()
+            BidiText::new(
+                SharedString::from(format!("sys:{id}")),
+                SharedString::from(text),
+            )
+            .highlights(marks)
+            // on the interface's side, whatever word comes first (Maher 2026-12-18)
+            .align(Some(if rtl {
+                zrzur_bidi::Direction::Rtl
+            } else {
+                zrzur_bidi::Direction::Ltr
+            }))
+            .into_any_element()
         }
     };
     Some(
@@ -254,21 +361,38 @@ pub fn row(state: &Entity<AppState>, channel: &str, id: &str, p: &Palette, cx: &
             .line_height(px(22.))
             .text_color(p.fg_primary)
             .child(system_icon(id, &sm, is_server, p))
-            .child(div().id(SharedString::from(format!("sys-body:{id}"))).flex_1().min_w_0().min_h(px(20.)).child(content).when_some(
-                // (lane pagesx) a tournament message opens its tournament, or its match
-                crate::ui::pages::tournament_system::target(&sm).zip(s.current_server().map(str::to_owned)),
-                |d, ((tid, mid), server)| {
-                    let st = state.clone();
-                    d.cursor_pointer().on_click(move |_, _, cx| {
-                        let mut path = vec![tid.clone()];
-                        if let Some(m) = &mid {
-                            path.push("matches".into());
-                            path.push(m.clone());
-                        }
-                        st.update(cx, |s, cx| s.navigate(crate::state::Route::ServerTournaments { server: server.clone(), path }, cx));
-                    })
-                },
-            ))
+            .child(
+                div()
+                    .id(SharedString::from(format!("sys-body:{id}")))
+                    .flex_1()
+                    .min_w_0()
+                    .min_h(px(20.))
+                    .child(content)
+                    .when_some(
+                        // (lane pagesx) a tournament message opens its tournament, or its match
+                        crate::ui::pages::tournament_system::target(&sm)
+                            .zip(s.current_server().map(str::to_owned)),
+                        |d, ((tid, mid), server)| {
+                            let st = state.clone();
+                            d.cursor_pointer().on_click(move |_, _, cx| {
+                                let mut path = vec![tid.clone()];
+                                if let Some(m) = &mid {
+                                    path.push("matches".into());
+                                    path.push(m.clone());
+                                }
+                                st.update(cx, |s, cx| {
+                                    s.navigate(
+                                        crate::state::Route::ServerTournaments {
+                                            server: server.clone(),
+                                            path,
+                                        },
+                                        cx,
+                                    )
+                                });
+                            })
+                        },
+                    ),
+            )
             .into_any_element(),
     )
 }
@@ -288,7 +412,9 @@ struct Raids(HashMap<String, (RaidState, Option<String>)>);
 impl gpui::Global for Raids {}
 
 fn raid(cx: &App, id: &str) -> (RaidState, Option<String>) {
-    cx.try_global::<Raids>().and_then(|r| r.0.get(id).cloned()).unwrap_or((RaidState::Open, None))
+    cx.try_global::<Raids>()
+        .and_then(|r| r.0.get(id).cloned())
+        .unwrap_or((RaidState::Open, None))
 }
 
 fn set_raid(cx: &mut App, id: &str, v: (RaidState, Option<String>)) {
@@ -321,7 +447,9 @@ pub fn raid_alert(
     );
     let actions: Option<AnyElement> = (can_act && st != RaidState::Ignored).then(|| {
         if st == RaidState::Paused {
-            return div().child(t("Invites are paused for 1 hour.").into_owned()).into_any_element();
+            return div()
+                .child(t("Invites are paused for 1 hour.").into_owned())
+                .into_any_element();
         }
         let pending = st == RaidState::Pending;
         let (id1, id2) = (id.to_owned(), id.to_owned());
@@ -347,7 +475,10 @@ pub fn raid_alert(
                         super::call(
                             &state2,
                             cx,
-                            move |api| async move { api.pause_server(&sv, &serde_json::json!({ "invites_hours": 1 })).await },
+                            move |api| async move {
+                                api.pause_server(&sv, &serde_json::json!({ "invites_hours": 1 }))
+                                    .await
+                            },
                             move |r, cx| match r {
                                 Ok(_) => set_raid(cx, &id3, (RaidState::Paused, None)),
                                 Err(e) => set_raid(cx, &id3, (RaidState::Open, Some(e))),

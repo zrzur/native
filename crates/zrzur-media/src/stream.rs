@@ -132,7 +132,10 @@ pub(crate) fn redirect_allowed(first: &reqwest::Url, next: &reqwest::Url) -> boo
 
 fn same_origin_redirects() -> reqwest::redirect::Policy {
     reqwest::redirect::Policy::custom(|attempt| {
-        let allowed = attempt.previous().first().is_some_and(|first| redirect_allowed(first, attempt.url()));
+        let allowed = attempt
+            .previous()
+            .first()
+            .is_some_and(|first| redirect_allowed(first, attempt.url()));
         if attempt.previous().len() > 10 {
             attempt.error("too many redirects")
         } else if allowed {
@@ -873,10 +876,16 @@ mod tests {
     fn redirects_stay_on_origin() {
         let u = |s: &str| reqwest::Url::parse(s).unwrap();
         let first = u("https://cdn.zrzur.com/attachments/1/original");
-        assert!(redirect_allowed(&first, &u("https://cdn.zrzur.com/attachments/1/a.mp4")));
+        assert!(redirect_allowed(
+            &first,
+            &u("https://cdn.zrzur.com/attachments/1/a.mp4")
+        ));
         assert!(!redirect_allowed(&first, &u("https://evil.example/a.mp4")));
         assert!(!redirect_allowed(&first, &u("http://cdn.zrzur.com/a.mp4")));
-        assert!(!redirect_allowed(&first, &u("https://cdn.zrzur.com:444/a.mp4")));
+        assert!(!redirect_allowed(
+            &first,
+            &u("https://cdn.zrzur.com:444/a.mp4")
+        ));
     }
 
     #[test]

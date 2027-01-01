@@ -10,7 +10,9 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
-        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
         for e in entries.flatten() {
             let p = e.path();
             if p.is_dir() {
@@ -28,12 +30,18 @@ mod tests {
         files.sort();
         let mut found = Vec::new();
         for f in files {
-            let rel = f.strip_prefix(root).unwrap_or(&f).to_string_lossy().replace('\\', "/");
+            let rel = f
+                .strip_prefix(root)
+                .unwrap_or(&f)
+                .to_string_lossy()
+                .replace('\\', "/");
             // the kit builds `hrow` from it; this file names it
             if rel.starts_with("ui/kit/") || rel == "ui/rtl_rows.rs" {
                 continue;
             }
-            let Ok(text) = std::fs::read_to_string(&f) else { continue };
+            let Ok(text) = std::fs::read_to_string(&f) else {
+                continue;
+            };
             for (i, line) in text.lines().enumerate() {
                 let code = line.trim_start();
                 if code.starts_with("//") {
@@ -68,8 +76,14 @@ mod tests {
         files.sort();
         let mut found = Vec::new();
         for f in files {
-            let rel = f.strip_prefix(root).unwrap_or(&f).to_string_lossy().replace('\\', "/");
-            let Ok(text) = std::fs::read_to_string(&f) else { continue };
+            let rel = f
+                .strip_prefix(root)
+                .unwrap_or(&f)
+                .to_string_lossy()
+                .replace('\\', "/");
+            let Ok(text) = std::fs::read_to_string(&f) else {
+                continue;
+            };
             if rel == "ui/rtl_rows.rs" {
                 continue;
             }
@@ -109,7 +123,12 @@ mod tests {
                     }
                 }
                 b';' | b',' if depth == 0 => return None,
-                b'.' if depth == 0 && (b[i..].starts_with(b".justify_end()") || b[i..].starts_with(b".justify_start()")) => return Some(i),
+                b'.' if depth == 0
+                    && (b[i..].starts_with(b".justify_end()")
+                        || b[i..].starts_with(b".justify_start()")) =>
+                {
+                    return Some(i);
+                }
                 _ => {}
             }
             i += 1;

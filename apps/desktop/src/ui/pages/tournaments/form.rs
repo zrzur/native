@@ -18,9 +18,10 @@ use std::time::Duration;
 use chrono::{DateTime, Local, SecondsFormat, TimeZone, Timelike, Utc};
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FontWeight, Hsla, Image, ImageFormat, InteractiveElement, IntoElement,
-    ObjectFit, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, StyledImage, Subscription,
-    WeakEntity, Window, div, img, px,
+    AnyElement, App, AppContext, Context, Entity, FontWeight, Hsla, Image, ImageFormat,
+    InteractiveElement, IntoElement, ObjectFit, ParentElement, Render, SharedString,
+    StatefulInteractiveElement, Styled, StyledImage, Subscription, WeakEntity, Window, div, img,
+    px,
 };
 use gpui_component::input::{InputEvent, InputState, TextareaState};
 use gpui_component::v_flex;
@@ -35,14 +36,19 @@ use super::{labels, parts};
 use crate::state::{AppState, Route};
 use crate::ui::kit::select::{Select, SelectOption};
 use crate::ui::modals::event_parts::{self, switch_box};
-use crate::ui::modals::frame::{self, Action, ActionVariant, Frame};
 use crate::ui::modals::events::{DateFieldProps, DatePick, MemberPicker, date_time_card};
+use crate::ui::modals::frame::{self, Action, ActionVariant, Frame};
 use crate::ui::pages::perks;
 
 // ------------------------------------------------------------- the rules
 
 /// `FORMATS`
-const FORMATS: [&str; 4] = ["SingleElimination", "DoubleElimination", "RoundRobin", "GroupsKnockout"];
+const FORMATS: [&str; 4] = [
+    "SingleElimination",
+    "DoubleElimination",
+    "RoundRobin",
+    "GroupsKnockout",
+];
 /// `BEST_OF`
 const BEST_OF: [i64; 4] = [1, 3, 5, 7];
 /// `STRUCTURAL`: what only changes before a tournament runs.
@@ -65,7 +71,16 @@ const VETO_BAN_CHOICES: [i64; 7] = [0, 1, 2, 3, 4, 5, 6];
 const CHECKIN_CHOICES: [i64; 10] = [0, 5, 10, 15, 30, 45, 60, 90, 120, 180];
 const NO_SHOW_CHOICES: [i64; 7] = [5, 10, 15, 20, 30, 45, 60];
 /// `REGION_CHOICES`
-const REGIONS: [&str; 8] = ["All", "Europe", "NorthAmerica", "SouthAmerica", "Mena", "Africa", "Asia", "Oceania"];
+const REGIONS: [&str; 8] = [
+    "All",
+    "Europe",
+    "NorthAmerica",
+    "SouthAmerica",
+    "Mena",
+    "Africa",
+    "Asia",
+    "Oceania",
+];
 
 /// `LIMITS`
 mod limits {
@@ -105,7 +120,11 @@ fn rounds_scheduled(format: &str) -> bool {
 
 /// `mapsOf`: one per line (or with commas), without empty lines.
 fn maps_of(text: &str) -> Vec<String> {
-    text.split(['\n', ',', '،']).map(str::trim).filter(|m| !m.is_empty()).map(str::to_owned).collect()
+    text.split(['\n', ',', '،'])
+        .map(str::trim)
+        .filter(|m| !m.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 /// `newQuestionId`
@@ -118,11 +137,13 @@ fn new_question_id(taken: &[String]) -> String {
 }
 
 fn local_of(ms: Option<i64>) -> DateTime<Local> {
-    ms.and_then(|ms| Local.timestamp_millis_opt(ms).single()).unwrap_or_else(Local::now)
+    ms.and_then(|ms| Local.timestamp_millis_opt(ms).single())
+        .unwrap_or_else(Local::now)
 }
 
 fn iso(d: DateTime<Local>) -> String {
-    d.with_timezone(&Utc).to_rfc3339_opts(SecondsFormat::Millis, true)
+    d.with_timezone(&Utc)
+        .to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
 /// `labels.problem`
@@ -148,7 +169,9 @@ fn problem_text(key: &str) -> String {
         "questions" => "Up to 5 questions, each with a label of 48 characters at most.",
         "rulesAcceptance" => "Write the rules first: players can't accept empty rules.",
         "vetoMaps" => "2 to 15 maps, each named once, 32 characters at most.",
-        "vetoBans" => "Too many bans: after them every game of the longest series still needs a map.",
+        "vetoBans" => {
+            "Too many bans: after them every game of the longest series still needs a map."
+        }
         _ => "A round lasts 1 to 14 days.",
     })
     .into_owned()
@@ -167,14 +190,20 @@ fn rank_games(games: Vec<Value>, query: &str) -> Vec<Value> {
             0
         } else if folded.starts_with(&typed) {
             1
-        } else if folded.split(|c: char| !c.is_alphanumeric()).any(|w| w.starts_with(&typed)) {
+        } else if folded
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|w| w.starts_with(&typed))
+        {
             2
         } else {
             3
         }
     };
-    let mut ranked: Vec<(usize, usize, Value)> =
-        games.into_iter().enumerate().map(|(i, g)| (rank(data::s(&g, "name").unwrap_or_default()), i, g)).collect();
+    let mut ranked: Vec<(usize, usize, Value)> = games
+        .into_iter()
+        .enumerate()
+        .map(|(i, g)| (rank(data::s(&g, "name").unwrap_or_default()), i, g))
+        .collect();
     ranked.sort_by_key(|(r, i, _)| (*r, *i));
     ranked.into_iter().map(|(_, _, g)| g).collect()
 }
@@ -266,7 +295,13 @@ fn forget(cx: &mut App) {
 
 /// Opens the card that makes a tournament in `server`, or changes `editing`
 /// (Maher 2026-12-22: over the app, as every other thing people make).
-pub fn open(window: &mut Window, cx: &mut App, state: &Entity<AppState>, server: &str, editing: Option<String>) {
+pub fn open(
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+    server: &str,
+    editing: Option<String>,
+) {
     let me = state.read(cx).store.me.clone();
     let kept = cx
         .try_global::<Kept>()
@@ -283,7 +318,10 @@ pub fn open(window: &mut Window, cx: &mut App, state: &Entity<AppState>, server:
             cx.new(|cx| Form::new(state, server, editing, cx))
         }
     };
-    cx.set_global(Kept { me, form: view.clone() });
+    cx.set_global(Kept {
+        me,
+        form: view.clone(),
+    });
     let handle = window.window_handle();
     view.update(cx, |f, _| f.window = Some(handle));
     let weak = view.downgrade();
@@ -377,7 +415,12 @@ pub struct Form {
 }
 
 impl Form {
-    pub fn new(state: Entity<AppState>, server: String, editing: Option<String>, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        state: Entity<AppState>,
+        server: String,
+        editing: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         // `defaultDraft`: a week from now at 20:00, registration closing an
         // hour before, opening at the next quarter hour
         let now = Local::now();
@@ -452,32 +495,49 @@ impl Form {
         // the server's defaults, and its perks
         perks::load_perks(&state, &server, false, cx);
         let sv = server.clone();
-        data::fetch(&state, cx, move |api| async move { api.server_json(&sv).await }, |this: &mut Self, r, cx| {
-            if let Ok(v) = r {
-                let settings = v.get("tournaments").cloned().unwrap_or(Value::Null);
-                if this.editing.is_none() {
-                    let get = |k: &str| settings.get(k).and_then(Value::as_str).map(str::to_owned);
-                    this.announce = this.announce.take().or_else(|| get("announce_channel"));
-                    this.participant_role = this.participant_role.take().or_else(|| get("participant_role"));
-                    this.champion_role = this.champion_role.take().or_else(|| get("champion_role"));
-                    // a new tournament follows "public by default" until the field is changed
-                    if !this.public_chosen {
-                        this.public = settings.get("public_by_default").and_then(Value::as_bool) == Some(true);
+        data::fetch(
+            &state,
+            cx,
+            move |api| async move { api.server_json(&sv).await },
+            |this: &mut Self, r, cx| {
+                if let Ok(v) = r {
+                    let settings = v.get("tournaments").cloned().unwrap_or(Value::Null);
+                    if this.editing.is_none() {
+                        let get =
+                            |k: &str| settings.get(k).and_then(Value::as_str).map(str::to_owned);
+                        this.announce = this.announce.take().or_else(|| get("announce_channel"));
+                        this.participant_role = this
+                            .participant_role
+                            .take()
+                            .or_else(|| get("participant_role"));
+                        this.champion_role =
+                            this.champion_role.take().or_else(|| get("champion_role"));
+                        // a new tournament follows "public by default" until the field is changed
+                        if !this.public_chosen {
+                            this.public =
+                                settings.get("public_by_default").and_then(Value::as_bool)
+                                    == Some(true);
+                        }
                     }
+                    this.settings = Some(settings);
+                    cx.notify();
                 }
-                this.settings = Some(settings);
-                cx.notify();
-            }
-        });
+            },
+        );
         if let Some(id) = editing {
-            data::call(&state, cx, Tc::Get(data::tref(&server, &id)), |this: &mut Self, r, cx| {
-                this.loading = false;
-                match r {
-                    Ok(v) => this.fill(data::view_of(v).tournament),
-                    Err(e) => this.error = Some(e),
-                }
-                cx.notify();
-            });
+            data::call(
+                &state,
+                cx,
+                Tc::Get(data::tref(&server, &id)),
+                |this: &mut Self, r, cx| {
+                    this.loading = false;
+                    match r {
+                        Ok(v) => this.fill(data::view_of(v).tournament),
+                        Err(e) => this.error = Some(e),
+                    }
+                    cx.notify();
+                },
+            );
         }
         this
     }
@@ -485,7 +545,9 @@ impl Form {
     /// `draftFrom`: the form filled from the tournament.
     fn fill(&mut self, tv: Value) {
         let n = |k: &str| data::n(&tv, k);
-        self.format = data::s(&tv, "format").unwrap_or("SingleElimination").to_owned();
+        self.format = data::s(&tv, "format")
+            .unwrap_or("SingleElimination")
+            .to_owned();
         self.team_size = n("team_size");
         self.max_participants = n("max_participants");
         self.opens = local_of(data::at(&tv, "registration_opens_at"));
@@ -503,9 +565,18 @@ impl Form {
         self.group_advance = groups.get("advance").and_then(Value::as_i64).unwrap_or(2);
         self.region = data::s(&tv, "region").unwrap_or("All").to_owned();
         let el = tv.get("eligibility").cloned().unwrap_or(Value::Null);
-        self.members_only = el.get("members_only").and_then(Value::as_bool).unwrap_or(true);
-        self.min_age = el.get("min_account_age_days").and_then(Value::as_i64).unwrap_or(0);
-        self.approval = el.get("approval_required").and_then(Value::as_bool).unwrap_or(false);
+        self.members_only = el
+            .get("members_only")
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
+        self.min_age = el
+            .get("min_account_age_days")
+            .and_then(Value::as_i64)
+            .unwrap_or(0);
+        self.approval = el
+            .get("approval_required")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         self.public = data::b(&tv, "public");
         self.announce = data::s(&tv, "announce_channel").map(str::to_owned);
         self.participant_role = data::s(&tv, "participant_role").map(str::to_owned);
@@ -517,8 +588,15 @@ impl Form {
         self.rules_acceptance = data::b(&tv, "rules_acceptance");
         let veto = tv.get("veto").filter(|v| v.is_object()).cloned();
         self.veto = veto.is_some();
-        self.veto_maps_start = veto.as_ref().map(|v| data::strs(v, "maps").join("\n")).unwrap_or_default();
-        self.veto_bans = veto.as_ref().and_then(|v| v.get("bans")).and_then(Value::as_i64).unwrap_or(0);
+        self.veto_maps_start = veto
+            .as_ref()
+            .map(|v| data::strs(v, "maps").join("\n"))
+            .unwrap_or_default();
+        self.veto_bans = veto
+            .as_ref()
+            .and_then(|v| v.get("bans"))
+            .and_then(Value::as_i64)
+            .unwrap_or(0);
         self.round_days = n("round_days");
         self.repeat_weekly = data::b(&tv, "repeat_weekly");
         let game = tv.get("game").cloned().unwrap_or(Value::Null);
@@ -533,7 +611,9 @@ impl Form {
 
     /// `locked`: dates, size and format only change before it runs.
     fn locked(&self) -> bool {
-        self.original.as_ref().is_some_and(|o| !matches!(data::status(o), "Draft" | "Registration" | "CheckIn"))
+        self.original
+            .as_ref()
+            .is_some_and(|o| !matches!(data::status(o), "Draft" | "Registration" | "CheckIn"))
     }
 
     /// The text fields, once the draft is known.
@@ -543,10 +623,18 @@ impl Form {
         }
         let o = self.original.clone().unwrap_or(Value::Null);
         let text = |v: &str| v.to_owned();
-        let name = cx.new(|cx| InputState::new(window, cx).default_value(text(data::s(&o, "name").unwrap_or_default())));
-        let game_name = o.get("game").and_then(|g| data::s(g, "name")).unwrap_or_default().to_owned();
+        let name = cx.new(|cx| {
+            InputState::new(window, cx).default_value(text(data::s(&o, "name").unwrap_or_default()))
+        });
+        let game_name = o
+            .get("game")
+            .and_then(|g| data::s(g, "name"))
+            .unwrap_or_default()
+            .to_owned();
         let game = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(t("e.g. EA SPORTS FC, Valorant, Chess").into_owned()).default_value(game_name)
+            InputState::new(window, cx)
+                .placeholder(t("e.g. EA SPORTS FC, Valorant, Chess").into_owned())
+                .default_value(game_name)
         });
         let prize = cx.new(|cx| {
             InputState::new(window, cx)
@@ -555,19 +643,26 @@ impl Form {
         });
         let rules_text = data::s(&o, "rules").unwrap_or_default().to_owned();
         let rules = cx.new(|cx| {
-            TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker())
+            TextareaState::new(window, cx)
+                .spell_checker(crate::ui::spellcheck::checker())
                 .auto_grow(4, 14)
-                .placeholder(t("Settings, maps, how to report a score, what counts as a no-show…").into_owned())
+                .placeholder(
+                    t("Settings, maps, how to report a score, what counts as a no-show…")
+                        .into_owned(),
+                )
                 .default_value(rules_text)
         });
         let maps_text = self.veto_maps_start.clone();
         let maps = cx.new(|cx| {
-            TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker())
+            TextareaState::new(window, cx)
+                .spell_checker(crate::ui::spellcheck::checker())
                 .auto_grow(4, 15)
                 .placeholder(t("e.g. Ascent, Bind, Haven… or characters").into_owned())
                 .default_value(maps_text)
         });
-        let number = |v: i64, window: &mut Window, cx: &mut Context<Self>| cx.new(|cx| InputState::new(window, cx).default_value(v.to_string()));
+        let number = |v: i64, window: &mut Window, cx: &mut Context<Self>| {
+            cx.new(|cx| InputState::new(window, cx).default_value(v.to_string()))
+        };
         let team_size = number(self.team_size, window, cx);
         let places = number(self.max_participants, window, cx);
         let groups = number(self.group_count, window, cx);
@@ -575,27 +670,34 @@ impl Form {
         let age = number(self.min_age, window, cx);
 
         let mut subs = vec![];
-        let watch = |key: &'static str, input: &Entity<InputState>, window: &mut Window, cx: &mut Context<Self>| {
-            cx.subscribe_in(input, window, move |this: &mut Self, input, e: &InputEvent, _window, cx| match e {
-                InputEvent::Change => {
-                    let value = input.read(cx).value().to_string();
-                    let n = value.trim().parse::<i64>().unwrap_or(0);
-                    match key {
-                        "teamSize" => this.team_size = n,
-                        "maxParticipants" => this.max_participants = n,
-                        "groupCount" => this.group_count = n,
-                        "groupAdvance" => this.group_advance = n,
-                        "minAccountAgeDays" => this.min_age = n,
-                        _ => {}
+        let watch = |key: &'static str,
+                     input: &Entity<InputState>,
+                     window: &mut Window,
+                     cx: &mut Context<Self>| {
+            cx.subscribe_in(
+                input,
+                window,
+                move |this: &mut Self, input, e: &InputEvent, _window, cx| match e {
+                    InputEvent::Change => {
+                        let value = input.read(cx).value().to_string();
+                        let n = value.trim().parse::<i64>().unwrap_or(0);
+                        match key {
+                            "teamSize" => this.team_size = n,
+                            "maxParticipants" => this.max_participants = n,
+                            "groupCount" => this.group_count = n,
+                            "groupAdvance" => this.group_advance = n,
+                            "minAccountAgeDays" => this.min_age = n,
+                            _ => {}
+                        }
+                        cx.notify();
                     }
-                    cx.notify();
-                }
-                InputEvent::Blur => {
-                    this.left.insert(key);
-                    cx.notify();
-                }
-                _ => {}
-            })
+                    InputEvent::Blur => {
+                        this.left.insert(key);
+                        cx.notify();
+                    }
+                    _ => {}
+                },
+            )
         };
         subs.push(watch("name", &name, window, cx));
         subs.push(watch("prize", &prize, window, cx));
@@ -604,24 +706,28 @@ impl Form {
         subs.push(watch("groupCount", &groups, window, cx));
         subs.push(watch("groupAdvance", &advance, window, cx));
         subs.push(watch("minAccountAgeDays", &age, window, cx));
-        subs.push(cx.subscribe_in(&game, window, |this: &mut Self, input, e: &InputEvent, _window, cx| match e {
-            InputEvent::Change => {
-                let value = input.read(cx).value().to_string();
-                this.typed(value, cx);
-            }
-            InputEvent::PressEnter { .. } => {
-                if let Some(game) = this.active.and_then(|i| this.results.get(i)).cloned() {
-                    this.pending_pick = Some(game);
+        subs.push(cx.subscribe_in(
+            &game,
+            window,
+            |this: &mut Self, input, e: &InputEvent, _window, cx| match e {
+                InputEvent::Change => {
+                    let value = input.read(cx).value().to_string();
+                    this.typed(value, cx);
                 }
-                cx.notify();
-            }
-            InputEvent::Blur => {
-                this.left.insert("game");
-                this.open = false;
-                cx.notify();
-            }
-            _ => {}
-        }));
+                InputEvent::PressEnter { .. } => {
+                    if let Some(game) = this.active.and_then(|i| this.results.get(i)).cloned() {
+                        this.pending_pick = Some(game);
+                    }
+                    cx.notify();
+                }
+                InputEvent::Blur => {
+                    this.left.insert("game");
+                    this.open = false;
+                    cx.notify();
+                }
+                _ => {}
+            },
+        ));
         subs.push(cx.observe(&rules, |_, _, cx| cx.notify()));
         subs.push(cx.observe(&maps, |_, _, cx| cx.notify()));
 
@@ -630,7 +736,9 @@ impl Form {
             for q in qs {
                 let label = data::s(q, "label").unwrap_or_default().to_owned();
                 let input = cx.new(|cx| {
-                    InputState::new(window, cx).placeholder(t("e.g. Your in-game name").into_owned()).default_value(label)
+                    InputState::new(window, cx)
+                        .placeholder(t("e.g. Your in-game name").into_owned())
+                        .default_value(label)
                 });
                 subs.push(cx.observe(&input, |_, _, cx| cx.notify()));
                 self.questions.push(Question {
@@ -641,19 +749,39 @@ impl Form {
             }
         }
         self._subs = subs;
-        self.inputs = Some(Inputs { name, game, prize, rules, maps, team_size, places, groups, advance, age });
+        self.inputs = Some(Inputs {
+            name,
+            game,
+            prize,
+            rules,
+            maps,
+            team_size,
+            places,
+            groups,
+            advance,
+            age,
+        });
     }
 
     fn text(&self, of: fn(&Inputs) -> &Entity<InputState>, cx: &App) -> String {
-        self.inputs.as_ref().map(|i| of(i).read(cx).value().to_string()).unwrap_or_default()
+        self.inputs
+            .as_ref()
+            .map(|i| of(i).read(cx).value().to_string())
+            .unwrap_or_default()
     }
 
     fn rules(&self, cx: &App) -> String {
-        self.inputs.as_ref().map(|i| i.rules.read(cx).value().to_string()).unwrap_or_default()
+        self.inputs
+            .as_ref()
+            .map(|i| i.rules.read(cx).value().to_string())
+            .unwrap_or_default()
     }
 
     fn maps(&self, cx: &App) -> Vec<String> {
-        self.inputs.as_ref().map(|i| maps_of(&i.maps.read(cx).value())).unwrap_or_default()
+        self.inputs
+            .as_ref()
+            .map(|i| maps_of(&i.maps.read(cx).value()))
+            .unwrap_or_default()
     }
 
     // -------------------------------------------------------- problems
@@ -713,7 +841,8 @@ impl Form {
             out.insert("noShowMinutes", "noShow");
         }
         let commentators = self.commentators(cx);
-        if self.commentary && (commentators.is_empty() || commentators.len() > limits::COMMENTATORS) {
+        if self.commentary && (commentators.is_empty() || commentators.len() > limits::COMMENTATORS)
+        {
             out.insert("commentators", "commentators");
         }
         if self.questions.len() > limits::QUESTIONS
@@ -730,42 +859,71 @@ impl Form {
         if self.veto {
             let maps = self.maps(cx);
             let unique: HashSet<String> = maps.iter().map(|m| m.to_lowercase()).collect();
-            let longest = self.best_of.max(if has_final(&self.format) { self.final_best_of.unwrap_or(0) } else { 0 });
+            let longest = self.best_of.max(if has_final(&self.format) {
+                self.final_best_of.unwrap_or(0)
+            } else {
+                0
+            });
             if maps.len() < limits::VETO_MAPS.0
                 || maps.len() > limits::VETO_MAPS.1
                 || unique.len() != maps.len()
                 || maps.iter().any(|m| m.chars().count() > limits::VETO_MAP)
             {
                 out.insert("vetoMaps", "vetoMaps");
-            } else if !within(self.veto_bans, limits::VETO_BANS) || (maps.len() as i64) < self.veto_bans + longest {
+            } else if !within(self.veto_bans, limits::VETO_BANS)
+                || (maps.len() as i64) < self.veto_bans + longest
+            {
                 out.insert("vetoBans", "vetoBans");
             }
         }
-        if rounds_scheduled(&self.format) && self.round_days != 0 && !within(self.round_days, limits::ROUND_DAYS) {
+        if rounds_scheduled(&self.format)
+            && self.round_days != 0
+            && !within(self.round_days, limits::ROUND_DAYS)
+        {
             out.insert("roundDays", "roundDays");
         }
-        let mut out: HashMap<&'static str, String> = out.into_iter().map(|(k, v)| (k, problem_text(v))).collect();
+        let mut out: HashMap<&'static str, String> =
+            out.into_iter().map(|(k, v)| (k, problem_text(v))).collect();
 
         // the server's level
         let pk = perks::server_perks(&self.state, &self.server, cx);
-        if let (None, (Some(max), _)) = (out.get("maxParticipants"), pk.limit_of("tournament_participants"))
-            && self.max_participants as f64 > max
+        if let (None, (Some(max), _)) = (
+            out.get("maxParticipants"),
+            pk.limit_of("tournament_participants"),
+        ) && self.max_participants as f64 > max
         {
             out.insert("maxParticipants", t_args("This server's level allows up to {maxPlaces, plural, one {# place} other {# places}}.", &[("maxPlaces", Arg::from(max as i64))]));
         }
         if let (None, (Some(max), _)) = (out.get("teamSize"), pk.limit_of("tournament_team_size"))
             && self.team_size as f64 > max
         {
-            out.insert("teamSize", t_args("This server's level allows teams of up to {maxTeam}.", &[("maxTeam", Arg::from(max as i64))]));
+            out.insert(
+                "teamSize",
+                t_args(
+                    "This server's level allows teams of up to {maxTeam}.",
+                    &[("maxTeam", Arg::from(max as i64))],
+                ),
+            );
         }
-        if let (None, (Some(max), _)) = (out.get("commentators"), pk.limit_of("tournament_commentators"))
-            && self.commentary
+        if let (None, (Some(max), _)) = (
+            out.get("commentators"),
+            pk.limit_of("tournament_commentators"),
+        ) && self.commentary
             && commentators.len() as f64 > max
         {
-            out.insert("commentators", t_args("Commentators at this server's level: up to {maxVoices}.", &[("maxVoices", Arg::from(max as i64))]));
+            out.insert(
+                "commentators",
+                t_args(
+                    "Commentators at this server's level: up to {maxVoices}.",
+                    &[("maxVoices", Arg::from(max as i64))],
+                ),
+            );
         }
         if !self.format_allowed(&self.format, &pk) {
-            out.insert("format", t("This format needs a server at level 3.").into_owned());
+            out.insert(
+                "format",
+                t("This format needs a server at level 3.").into_owned(),
+            );
         }
         // (lane events, Maher 2026-12-15) a tournament needs its picture, like a
         // Discover listing: an uploaded one or the catalogue game's art
@@ -779,15 +937,18 @@ impl Form {
     fn has_picture(&self) -> bool {
         self.game_icon.is_some()
             || self.icon_preview.is_some()
-            || self
-                .game_ref
-                .as_ref()
-                .is_some_and(|g| ["icon", "cover"].iter().any(|k| data::s(g, k).is_some_and(|u| !u.is_empty())))
+            || self.game_ref.as_ref().is_some_and(|g| {
+                ["icon", "cover"]
+                    .iter()
+                    .any(|k| data::s(g, k).is_some_and(|u| !u.is_empty()))
+            })
     }
 
     /// (lane events) a wide picture for the band: the catalogue game's cover
     fn has_banner(&self) -> bool {
-        self.game_ref.as_ref().is_some_and(|g| data::s(g, "cover").is_some_and(|u| !u.is_empty()))
+        self.game_ref
+            .as_ref()
+            .is_some_and(|g| data::s(g, "cover").is_some_and(|u| !u.is_empty()))
     }
 
     fn commentators(&self, cx: &App) -> Vec<String> {
@@ -801,14 +962,17 @@ impl Form {
     fn format_allowed(&self, format: &str, pk: &perks::ServerPerks) -> bool {
         match pk.limits.get("tournament_formats") {
             Some(perks::Limit::Names(allowed)) => {
-                allowed.iter().any(|a| a == format) || self.original.as_ref().and_then(|o| data::s(o, "format")) == Some(format)
+                allowed.iter().any(|a| a == format)
+                    || self.original.as_ref().and_then(|o| data::s(o, "format")) == Some(format)
             }
             _ => true,
         }
     }
 
     fn shown(&self, problems: &HashMap<&'static str, String>, key: &'static str) -> Option<String> {
-        (self.tried || self.left.contains(key)).then(|| problems.get(key).cloned()).flatten()
+        (self.tried || self.left.contains(key))
+            .then(|| problems.get(key).cloned())
+            .flatten()
     }
 
     // -------------------------------------------------------- GamePicker
@@ -816,7 +980,11 @@ impl Form {
     /// `typed`: a name changed by hand is no longer the catalogue's game;
     /// two letters or more ask the catalogue after a pause.
     fn typed(&mut self, value: String, cx: &mut Context<Self>) {
-        if self.game_ref.as_ref().is_some_and(|g| data::s(g, "name") == Some(value.trim())) {
+        if self
+            .game_ref
+            .as_ref()
+            .is_some_and(|g| data::s(g, "name") == Some(value.trim()))
+        {
             return;
         }
         if self.game_ref.is_some() {
@@ -832,43 +1000,58 @@ impl Form {
             return;
         }
         let mine = self.asked;
-        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            cx.background_executor().timer(Duration::from_millis(300)).await;
-            let _ = this.update(cx, |this, cx| {
-                if this.asked == mine {
-                    this.look(query, mine, cx);
-                }
-            });
-        })
+        cx.spawn(
+            async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+                cx.background_executor()
+                    .timer(Duration::from_millis(300))
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    if this.asked == mine {
+                        this.look(query, mine, cx);
+                    }
+                });
+            },
+        )
         .detach();
         cx.notify();
     }
 
     fn look(&mut self, query: String, mine: u64, cx: &mut Context<Self>) {
         self.searching = true;
-        data::call(&self.state, cx, Tc::Games { query: query.clone(), limit: 8 }, move |this: &mut Self, r, cx| {
-            if this.asked != mine {
-                return;
-            }
-            this.searching = false;
-            match r {
-                Ok(v) => {
-                    let found: Vec<Value> = data::list_of(&v, "games")
-                        .into_iter()
-                        .filter(|g| data::s(g, "id").is_some() && data::s(g, "name").is_some_and(|n| !n.is_empty()))
-                        .collect();
-                    this.results = rank_games(found, &query);
-                    this.active = None;
-                    this.open = !this.results.is_empty();
+        data::call(
+            &self.state,
+            cx,
+            Tc::Games {
+                query: query.clone(),
+                limit: 8,
+            },
+            move |this: &mut Self, r, cx| {
+                if this.asked != mine {
+                    return;
                 }
-                // the catalogue is off or did not answer: the name alone is fine
-                Err(_) => {
-                    this.results.clear();
-                    this.open = false;
+                this.searching = false;
+                match r {
+                    Ok(v) => {
+                        let found: Vec<Value> = data::list_of(&v, "games")
+                            .into_iter()
+                            .filter(|g| {
+                                data::s(g, "id").is_some()
+                                    && data::s(g, "name").is_some_and(|n| !n.is_empty())
+                            })
+                            .collect();
+                        this.results = rank_games(found, &query);
+                        this.active = None;
+                        this.open = !this.results.is_empty();
+                    }
+                    // the catalogue is off or did not answer: the name alone is fine
+                    Err(_) => {
+                        this.results.clear();
+                        this.open = false;
+                    }
                 }
-            }
-            cx.notify();
-        });
+                cx.notify();
+            },
+        );
     }
 
     fn pick(&mut self, game: Value, window: &mut Window, cx: &mut Context<Self>) {
@@ -886,21 +1069,44 @@ impl Form {
     // -------------------------------------------------------- the picture
 
     fn choose_picture(&mut self, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: None });
-        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            let Ok(Ok(Some(paths))) = rx.await else { return };
-            let Some(path) = paths.into_iter().next() else { return };
-            // `cropProcess({ ratio: 1, ratioLabel: Square, allowModeToggle: false })` (lane chatfx)
-            let _ = cx.update(|cx| {
-                let Some(window) = cx.active_window() else { return };
-                let _ = window.update(cx, |_, window, cx| {
-                    let options = crate::ui::modals::crop::CropOptions::new(1., zrzur_i18n::t("Square").into_owned()).fixed();
-                    crate::ui::modals::crop::crop_then(path, options, window, cx, move |path, _, cx| {
-                        let _ = this.update(cx, |this, cx| this.upload(path, cx));
+        let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: None,
+        });
+        cx.spawn(
+            async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+                let Ok(Ok(Some(paths))) = rx.await else {
+                    return;
+                };
+                let Some(path) = paths.into_iter().next() else {
+                    return;
+                };
+                // `cropProcess({ ratio: 1, ratioLabel: Square, allowModeToggle: false })` (lane chatfx)
+                let _ = cx.update(|cx| {
+                    let Some(window) = cx.active_window() else {
+                        return;
+                    };
+                    let _ = window.update(cx, |_, window, cx| {
+                        let options = crate::ui::modals::crop::CropOptions::new(
+                            1.,
+                            zrzur_i18n::t("Square").into_owned(),
+                        )
+                        .fixed();
+                        crate::ui::modals::crop::crop_then(
+                            path,
+                            options,
+                            window,
+                            cx,
+                            move |path, _, cx| {
+                                let _ = this.update(cx, |this, cx| this.upload(path, cx));
+                            },
+                        );
                     });
                 });
-            });
-        })
+            },
+        )
         .detach();
     }
 
@@ -909,31 +1115,54 @@ impl Form {
             let s = self.state.read(cx);
             (s.api.clone(), s.config.as_ref().and_then(|c| c.files_url()))
         };
-        let (Some(api), Some(base)) = (api, base) else { return };
+        let (Some(api), Some(base)) = (api, base) else {
+            return;
+        };
         self.uploading = true;
         self.error = None;
         cx.notify();
         let file = path.clone();
-        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            let fut = async move {
-                let bytes = std::fs::read(&file).map_err(|e| zrzur_core::ApiError::Decode(e.to_string()))?;
-                let name = file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "image.png".into());
-                api.upload(&base, "icons", &name, &bytes, mime_of(&name)).await
-            };
-            let r = crate::runtime::run(fut).await;
-            let _ = this.update(cx, |this, cx| {
-                this.uploading = false;
-                match r {
-                    Ok(Ok(id)) => {
-                        this.game_icon = Some(id);
-                        this.icon_preview = Some(path);
+        cx.spawn(
+            async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+                let fut = async move {
+                    let bytes = std::fs::read(&file)
+                        .map_err(|e| zrzur_core::ApiError::Decode(e.to_string()))?;
+                    let name = file
+                        .file_name()
+                        .map(|n| n.to_string_lossy().to_string())
+                        .unwrap_or_else(|| "image.png".into());
+                    api.upload(&base, "icons", &name, &bytes, mime_of(&name))
+                        .await
+                };
+                let r = crate::runtime::run(fut).await;
+                let _ = this.update(cx, |this, cx| {
+                    this.uploading = false;
+                    match r {
+                        Ok(Ok(id)) => {
+                            this.game_icon = Some(id);
+                            this.icon_preview = Some(path);
+                        }
+                        Ok(Err(e)) => {
+                            this.error = Some(Fail {
+                                text: crate::ui::modals::error_message(&e),
+                                kind: e.kind(),
+                                level: None,
+                                reason: None,
+                            })
+                        }
+                        Err(e) => {
+                            this.error = Some(Fail {
+                                text: e.to_string(),
+                                kind: None,
+                                level: None,
+                                reason: None,
+                            })
+                        }
                     }
-                    Ok(Err(e)) => this.error = Some(Fail { text: crate::ui::modals::error_message(&e), kind: e.kind(), level: None, reason: None }),
-                    Err(e) => this.error = Some(Fail { text: e.to_string(), kind: None, level: None, reason: None }),
-                }
-                cx.notify();
-            });
-        })
+                    cx.notify();
+                });
+            },
+        )
         .detach();
     }
 
@@ -985,7 +1214,11 @@ impl Form {
         if !prize.trim().is_empty() {
             b["prize"] = json!(prize.trim());
         }
-        for (key, v) in [("announce_channel", &self.announce), ("participant_role", &self.participant_role), ("champion_role", &self.champion_role)] {
+        for (key, v) in [
+            ("announce_channel", &self.announce),
+            ("participant_role", &self.participant_role),
+            ("champion_role", &self.champion_role),
+        ] {
             if let Some(v) = v {
                 b[key] = json!(v);
             }
@@ -1017,7 +1250,9 @@ impl Form {
         let wrong = |part: Extra| problems.keys().any(|k| extra_of(k) == Some(part));
         if self.step == EXTRA_STEP
             && !wrong(self.extra)
-            && let Some(part) = [Extra::Questions, Extra::Veto, Extra::Commentary].into_iter().find(|e| wrong(*e))
+            && let Some(part) = [Extra::Questions, Extra::Veto, Extra::Commentary]
+                .into_iter()
+                .find(|e| wrong(*e))
         {
             self.extra = part;
         }
@@ -1080,7 +1315,11 @@ impl Form {
                 if has("champion_role") && body.get("champion_role").is_none() {
                     remove.push("ChampionRole");
                 }
-                if before.get("commentary").and_then(|c| c.get("enabled")).and_then(Value::as_bool) == Some(true)
+                if before
+                    .get("commentary")
+                    .and_then(|c| c.get("enabled"))
+                    .and_then(Value::as_bool)
+                    == Some(true)
                     && body.get("commentary").is_none()
                 {
                     remove.push("Commentary");
@@ -1104,47 +1343,70 @@ impl Form {
                     }
                 }
                 // an icon already there, or the same catalogue game, is not sent again
-                if obj.get("game_icon").and_then(Value::as_str).is_some() && obj.get("game_icon").and_then(Value::as_str) == before_icon.as_deref() {
+                if obj.get("game_icon").and_then(Value::as_str).is_some()
+                    && obj.get("game_icon").and_then(Value::as_str) == before_icon.as_deref()
+                {
                     obj.remove("game_icon");
                 }
                 let before_ref = before.get("game_ref").and_then(|g| g.get("id")).cloned();
-                if obj.get("game_ref").and_then(|g| g.get("id")).is_some() && obj.get("game_ref").and_then(|g| g.get("id")).cloned() == before_ref {
+                if obj.get("game_ref").and_then(|g| g.get("id")).is_some()
+                    && obj.get("game_ref").and_then(|g| g.get("id")).cloned() == before_ref
+                {
                     obj.remove("game_ref");
                 }
                 if !remove.is_empty() {
                     obj.insert("remove".into(), json!(remove));
                 }
                 let id = data::id(&before).to_owned();
-                data::call(&self.state, cx, Tc::Edit(data::tref(&server, &id), sent), move |this: &mut Self, r, cx| {
-                    this.pending = false;
-                    match r {
-                        Ok(_) => this.go(Some(id), cx),
-                        Err(e) => this.error = Some(e),
-                    }
-                    cx.notify();
-                });
+                data::call(
+                    &self.state,
+                    cx,
+                    Tc::Edit(data::tref(&server, &id), sent),
+                    move |this: &mut Self, r, cx| {
+                        this.pending = false;
+                        match r {
+                            Ok(_) => this.go(Some(id), cx),
+                            Err(e) => this.error = Some(e),
+                        }
+                        cx.notify();
+                    },
+                );
             }
             None => {
-                let referees: Vec<String> = self.settings.as_ref().map(|s| data::strs(s, "referees")).unwrap_or_default();
-                data::call(&self.state, cx, Tc::Create { server: server.clone(), body }, move |this: &mut Self, r, cx| {
-                    this.pending = false;
-                    match r {
-                        Ok(v) => {
-                            let tv = data::view_of(v).tournament;
-                            let saved = Some(data::id(&tv).to_owned()).filter(|s| !s.is_empty());
-                            // the server's default referees, when it has any
-                            if let Some(id) = &saved
-                                && !referees.is_empty()
-                            {
-                                let call = Tc::Referees(data::tref(&this.server, id), json!(referees));
-                                data::call(&this.state, cx, call, |_: &mut Self, _, _| {});
+                let referees: Vec<String> = self
+                    .settings
+                    .as_ref()
+                    .map(|s| data::strs(s, "referees"))
+                    .unwrap_or_default();
+                data::call(
+                    &self.state,
+                    cx,
+                    Tc::Create {
+                        server: server.clone(),
+                        body,
+                    },
+                    move |this: &mut Self, r, cx| {
+                        this.pending = false;
+                        match r {
+                            Ok(v) => {
+                                let tv = data::view_of(v).tournament;
+                                let saved =
+                                    Some(data::id(&tv).to_owned()).filter(|s| !s.is_empty());
+                                // the server's default referees, when it has any
+                                if let Some(id) = &saved
+                                    && !referees.is_empty()
+                                {
+                                    let call =
+                                        Tc::Referees(data::tref(&this.server, id), json!(referees));
+                                    data::call(&this.state, cx, call, |_: &mut Self, _, _| {});
+                                }
+                                this.go(saved, cx);
                             }
-                            this.go(saved, cx);
+                            Err(e) => this.error = Some(e),
                         }
-                        Err(e) => this.error = Some(e),
-                    }
-                    cx.notify();
-                });
+                        cx.notify();
+                    },
+                );
             }
         }
         cx.notify();
@@ -1154,7 +1416,10 @@ impl Form {
     /// `/tournaments/undefined`: without an id the list opens.
     fn go(&mut self, saved: Option<String>, cx: &mut Context<Self>) {
         let window = self.window.take();
-        let route = Route::ServerTournaments { server: self.server.clone(), path: saved.into_iter().collect() };
+        let route = Route::ServerTournaments {
+            server: self.server.clone(),
+            path: saved.into_iter().collect(),
+        };
         let st = self.state.clone();
         cx.defer(move |cx| {
             forget(cx);
@@ -1181,7 +1446,9 @@ impl Form {
                 }
             }
             // `scroll <px>`: look further down the form
-            "scroll" => self.scroll.set_offset(gpui::point(px(0.), px(-value.parse::<f32>().unwrap_or(0.)))),
+            "scroll" => self
+                .scroll
+                .set_offset(gpui::point(px(0.), px(-value.parse::<f32>().unwrap_or(0.)))),
             "format" => self.format = value.to_owned(),
             "veto" => self.veto = value != "off",
             "commentary" => self.commentary = value != "off",
@@ -1191,7 +1458,11 @@ impl Form {
             // `commentators <user id …>`
             "maps" => {
                 if let Some(i) = &self.inputs {
-                    let text = value.split(',').map(str::trim).collect::<Vec<_>>().join("\n");
+                    let text = value
+                        .split(',')
+                        .map(str::trim)
+                        .collect::<Vec<_>>()
+                        .join("\n");
                     i.maps.update(cx, |s, cx| s.set_value(text, window, cx));
                 }
             }
@@ -1209,12 +1480,14 @@ impl Form {
             "question" => self.add_question(window, cx),
             "name" => {
                 if let Some(i) = &self.inputs {
-                    i.name.update(cx, |s, cx| s.set_value(value.to_owned(), window, cx));
+                    i.name
+                        .update(cx, |s, cx| s.set_value(value.to_owned(), window, cx));
                 }
             }
             "game" => {
                 if let Some(i) = &self.inputs {
-                    i.game.update(cx, |s, cx| s.set_value(value.to_owned(), window, cx));
+                    i.game
+                        .update(cx, |s, cx| s.set_value(value.to_owned(), window, cx));
                 }
                 self.typed(value.to_owned(), cx);
             }
@@ -1228,9 +1501,15 @@ impl Form {
             return;
         }
         let taken: Vec<String> = self.questions.iter().map(|q| q.id.clone()).collect();
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder(t("e.g. Your in-game name").into_owned()));
+        let input = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(t("e.g. Your in-game name").into_owned())
+        });
         self._subs.push(cx.observe(&input, |_, _, cx| cx.notify()));
-        self.questions.push(Question { id: new_question_id(&taken), input, required: true });
+        self.questions.push(Question {
+            id: new_question_id(&taken),
+            input,
+            required: true,
+        });
     }
 }
 
@@ -1266,13 +1545,19 @@ fn format_glyph(format: &'static str, color: Hsla) -> AnyElement {
 
 /// (lane events) `FormatGlyph` for any format name, `size` square (the hero's stats)
 pub(super) fn format_glyph_el(format: &str, color: Hsla, size: f32) -> AnyElement {
-    let f = FORMATS.iter().find(|x| **x == format).copied().unwrap_or("SingleElimination");
+    let f = FORMATS
+        .iter()
+        .find(|x| **x == format)
+        .copied()
+        .unwrap_or("SingleElimination");
     format_glyph_sized(f, color, size)
 }
 
 fn format_glyph_sized(format: &'static str, color: Hsla, size: f32) -> AnyElement {
     let rgb = color.to_rgb();
-    let hex = ((rgb.r * 255.).round() as u32) << 16 | ((rgb.g * 255.).round() as u32) << 8 | (rgb.b * 255.).round() as u32;
+    let hex = ((rgb.r * 255.).round() as u32) << 16
+        | ((rgb.g * 255.).round() as u32) << 8
+        | (rgb.b * 255.).round() as u32;
     let image = GLYPHS.with(|cache| {
         cache
             .borrow_mut()
@@ -1299,12 +1584,21 @@ fn format_glyph_sized(format: &'static str, color: Hsla, size: f32) -> AnyElemen
             })
             .clone()
     });
-    img(image).size(px(size)).object_fit(ObjectFit::Contain).into_any_element()
+    img(image)
+        .size(px(size))
+        .object_fit(ObjectFit::Contain)
+        .into_any_element()
 }
 
 /// `Field`: a name over a control, a hint and a problem under it. Two stand
 /// side by side when both are narrow.
-fn field(p: &crate::theme::Palette, label: String, control: impl IntoElement, hint: Option<String>, problem: Option<String>) -> gpui::Div {
+fn field(
+    p: &crate::theme::Palette,
+    label: String,
+    control: impl IntoElement,
+    hint: Option<String>,
+    problem: Option<String>,
+) -> gpui::Div {
     event_parts::labelled(p, label, false, control)
         .flex_1()
         .min_w(px(200.))
@@ -1313,7 +1607,11 @@ fn field(p: &crate::theme::Palette, label: String, control: impl IntoElement, hi
 }
 
 fn problem_line(text: String) -> gpui::Div {
-    kit::start(div()).text_size(px(12.)).line_height(px(16.)).text_color(tok::danger()).child(crate::ui::dir_text::says(text))
+    kit::start(div())
+        .text_size(px(12.))
+        .line_height(px(16.))
+        .text_color(tok::danger())
+        .child(crate::ui::dir_text::says(text))
 }
 
 /// Fields side by side, on more lines when they need the width.
@@ -1348,9 +1646,11 @@ fn stepper(
             .child(if delta < 0 { "\u{2212}" } else { "+" })
             .when(off, |d| d.opacity(0.4))
             .when(!off, |d| {
-                d.cursor_pointer().hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary())).on_click(move |_, window, cx| {
-                    input.update(cx, |s, cx| s.set_value(next.to_string(), window, cx));
-                })
+                d.cursor_pointer()
+                    .hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary()))
+                    .on_click(move |_, window, cx| {
+                        input.update(cx, |s, cx| s.set_value(next.to_string(), window, cx));
+                    })
             })
     };
     hrow()
@@ -1383,26 +1683,54 @@ fn select(
     this: WeakEntity<Form>,
     set: fn(&mut Form, &str),
 ) -> AnyElement {
-    Select::new(id, Some(value), options.into_iter().map(|(v, l)| SelectOption::new(v, l)).collect())
-        .disabled(disabled)
-        .on_change(move |v: SharedString, _, cx| {
-            let _ = this.update(cx, |f, cx| {
-                set(f, &v);
-                cx.notify();
-            });
-        })
-        .into_any_element()
+    Select::new(
+        id,
+        Some(value),
+        options
+            .into_iter()
+            .map(|(v, l)| SelectOption::new(v, l))
+            .collect(),
+    )
+    .disabled(disabled)
+    .on_change(move |v: SharedString, _, cx| {
+        let _ = this.update(cx, |f, cx| {
+            set(f, &v);
+            cx.notify();
+        });
+    })
+    .into_any_element()
 }
 
-fn textarea(id: &'static str, state: &Entity<TextareaState>, _p: &crate::theme::Palette, disabled: bool, invalid: bool, window: &Window, cx: &App) -> AnyElement {
-    crate::ui::kit::text_field::textarea_field(id, state, crate::ui::kit::text_field::FieldLook::default().invalid(invalid).height(96.).disabled(disabled), window, cx)
-        .into_any_element()
+fn textarea(
+    id: &'static str,
+    state: &Entity<TextareaState>,
+    _p: &crate::theme::Palette,
+    disabled: bool,
+    invalid: bool,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
+    crate::ui::kit::text_field::textarea_field(
+        id,
+        state,
+        crate::ui::kit::text_field::FieldLook::default()
+            .invalid(invalid)
+            .height(96.)
+            .disabled(disabled),
+        window,
+        cx,
+    )
+    .into_any_element()
 }
 
 fn counter(len: usize, max: usize) -> AnyElement {
     div()
         .text_size(px(12.))
-        .text_color(if len * 10 >= max * 9 { tok::warning() } else { tok::fg_muted() })
+        .text_color(if len * 10 >= max * 9 {
+            tok::warning()
+        } else {
+            tok::fg_muted()
+        })
         .child(format!("{len}/{max}"))
         .into_any_element()
 }
@@ -1414,9 +1742,15 @@ impl Render for Form {
         let p = crate::ui::colors(cx);
         let this = cx.entity().downgrade();
         let can = super::list::can_manage(self.state.read(cx), &self.server);
-        let card = Frame::new("tournament-form").creation().track_scroll(&self.scroll);
+        let card = Frame::new("tournament-form")
+            .creation()
+            .track_scroll(&self.scroll);
         if !can || self.loading {
-            let title = if self.editing.is_some() { t("Edit tournament") } else { t("New tournament") };
+            let title = if self.editing.is_some() {
+                t("Edit tournament")
+            } else {
+                t("New tournament")
+            };
             return card
                 .title(title.into_owned())
                 .child(if can {
@@ -1435,13 +1769,25 @@ impl Render for Form {
         let body = self.render_form(&p, this.clone(), window, cx);
         let step = self.step;
         let (title, line) = match step {
-            0 => (t("What are you playing?"), t("Its name, its game and a picture.")),
-            1 => (t("How is it played?"), t("The format and how long each match is.")),
+            0 => (
+                t("What are you playing?"),
+                t("Its name, its game and a picture."),
+            ),
+            1 => (
+                t("How is it played?"),
+                t("The format and how long each match is."),
+            ),
             2 => (t("Who can take part?"), t("How many can join, and who.")),
-            3 => (t("When is it?"), t("Registration, the start and the check-in.")),
+            3 => (
+                t("When is it?"),
+                t("Registration, the start and the check-in."),
+            ),
             4 => (t("What are the rules?"), t("The rules and the prize.")),
             EXTRA_STEP => (t("Anything else?"), t("All of this is optional.")),
-            _ => (t("What happens in the server?"), t("Announcements, roles and Discover.")),
+            _ => (
+                t("What happens in the server?"),
+                t("Announcements, roles and Discover."),
+            ),
         };
         let wrong = self.tried && self.problems(cx).keys().any(|k| step_of(k) == step);
         let w = this.clone();
@@ -1482,23 +1828,38 @@ impl Render for Form {
                     .on_click(on(|f, cx| f.go_step(f.step.saturating_sub(1), cx))),
             );
         }
-        card = card.action(Action::cancel().variant(ActionVariant::Secondary).on_click(|window, cx| {
-            forget(cx);
-            frame::close(window, cx);
-        }));
+        card = card.action(Action::cancel().variant(ActionVariant::Secondary).on_click(
+            |window, cx| {
+                forget(cx);
+                frame::close(window, cx);
+            },
+        ));
         card.action(if step < LAST_STEP {
             Action::new(t("Next").into_owned()).on_click(on(Self::next_step))
         } else {
-            Action::new(if self.editing.is_some() { t("Save changes") } else { t("Create as draft") }.into_owned())
-                .loading(self.pending)
-                .disabled(self.uploading)
-                .on_click(on(Self::submit))
+            Action::new(
+                if self.editing.is_some() {
+                    t("Save changes")
+                } else {
+                    t("Create as draft")
+                }
+                .into_owned(),
+            )
+            .loading(self.pending)
+            .disabled(self.uploading)
+            .on_click(on(Self::submit))
         })
     }
 }
 
 impl Form {
-    fn render_form(&mut self, p: &crate::theme::Palette, this: WeakEntity<Self>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn render_form(
+        &mut self,
+        p: &crate::theme::Palette,
+        this: WeakEntity<Self>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         // a picked game on Enter (the input's event comes outside a window turn)
         if let Some(game) = self.pending_pick.take() {
             self.pick(game, window, cx);
@@ -1508,18 +1869,37 @@ impl Form {
         if self.commentary && self.picker.is_none() {
             let (max, _) = pk.limit_of("tournament_commentators");
             let max = max.map_or(limits::COMMENTATORS, |m| m as usize);
-            let (st, sv, value) = (self.state.clone(), self.server.clone(), self.commentators.clone());
-            let picker = cx.new(|cx| MemberPicker::new(window, cx, &st, &sv, t("Commentators").into_owned(), value, max, vec![]).card());
+            let (st, sv, value) = (
+                self.state.clone(),
+                self.server.clone(),
+                self.commentators.clone(),
+            );
+            let picker = cx.new(|cx| {
+                MemberPicker::new(
+                    window,
+                    cx,
+                    &st,
+                    &sv,
+                    t("Commentators").into_owned(),
+                    value,
+                    max,
+                    vec![],
+                )
+                .card()
+            });
             self._subs.push(cx.observe(&picker, |_, _, cx| cx.notify()));
             self.picker = Some(picker);
         }
         let problems = self.problems(cx);
         let locked = self.locked();
         let server = Some(self.server.clone());
-        let Some(inputs) = self.inputs.as_ref() else { return div().into_any_element() };
+        let Some(inputs) = self.inputs.as_ref() else {
+            return div().into_any_element();
+        };
         let rules_len = inputs.rules.read(cx).value().chars().count();
         let shown = |k: &'static str| self.shown(&problems, k);
-        let lock = |state: &Entity<AppState>| parts::level_lock(state, server.clone(), data::TOP_LEVEL);
+        let lock =
+            |state: &Entity<AppState>| parts::level_lock(state, server.clone(), data::TOP_LEVEL);
         let hint = |key: &str| {
             let (max, raised) = pk.limit_of(key);
             perks::limit_hint(&self.state, max, raised, server.clone(), None)
@@ -1537,12 +1917,21 @@ impl Form {
         );
         // the games found hang under the field, over what follows
         if self.open {
-            let mut list = v_flex().p(px(4.)).gap(px(2.)).rounded(px(14.)).border_1().border_color(frame::border());
+            let mut list = v_flex()
+                .p(px(4.))
+                .gap(px(2.))
+                .rounded(px(14.))
+                .border_1()
+                .border_color(frame::border());
             for (i, game) in self.results.iter().enumerate() {
                 let g = game.clone();
                 let this = this.clone();
                 let name = data::s(game, "name").unwrap_or_default().to_owned();
-                let source = if data::s(game, "source") == Some("Steam") { "Steam" } else { "IGDB" };
+                let source = if data::s(game, "source") == Some("Steam") {
+                    "Steam"
+                } else {
+                    "IGDB"
+                };
                 let tv = json!({ "game": { "name": name }, "game_ref": game });
                 list = list.child(
                     hrow()
@@ -1555,8 +1944,21 @@ impl Form {
                         .when(self.active == Some(i), |d| d.bg(tok::nav_hover()))
                         .hover(|d| d.bg(tok::nav_hover()))
                         .child(parts::game_art(self.state.read(cx), &tv, 32., 6.))
-                        .child(kit::start(div()).flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().child(name))
-                        .child(div().text_size(px(12.)).text_color(tok::fg_muted()).child(source))
+                        .child(
+                            kit::start(div())
+                                .flex_1()
+                                .min_w_0()
+                                .overflow_hidden()
+                                .text_ellipsis()
+                                .whitespace_nowrap()
+                                .child(name),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(tok::fg_muted())
+                                .child(source),
+                        )
                         .on_click(move |_, window, cx| {
                             let g = g.clone();
                             let _ = this.update(cx, |f, cx| f.pick(g, window, cx));
@@ -1564,7 +1966,12 @@ impl Form {
                 );
             }
             // five of them in sight, the rest by the wheel
-            let list = div().id("game-results").w_full().max_h(px(5. * 46. + 8.)).overflow_y_scroll().child(list);
+            let list = div()
+                .id("game-results")
+                .w_full()
+                .max_h(px(5. * 46. + 8.))
+                .overflow_y_scroll()
+                .child(list);
             game_field = game_field.child(event_parts::hanging(28. + 48., list));
         }
         let mut game_col = v_flex().w_full().gap(px(8.)).child(game_field);
@@ -1588,7 +1995,14 @@ impl Form {
                             .flex_1()
                             .min_w_0()
                             .child(kit::auto_dir(&name).font_weight(FontWeight::SEMIBOLD))
-                            .child(div().text_size(px(12.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says(t("From the game catalogue: its art shows on the tournament.")))),
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(tok::fg_secondary())
+                                    .child(crate::ui::dir_text::says(t(
+                                        "From the game catalogue: its art shows on the tournament.",
+                                    ))),
+                            ),
                     )
                     .child(
                         div()
@@ -1597,7 +2011,9 @@ impl Form {
                             .rounded(px(6.))
                             .cursor_pointer()
                             .hover(|d| d.bg(tok::nav_hover()))
-                            .tooltip(crate::ui::kit::tooltip::tooltip(t("Use the name only").into_owned()))
+                            .tooltip(crate::ui::kit::tooltip::tooltip(
+                                t("Use the name only").into_owned(),
+                            ))
                             .child(kit::icon("x", 16., tok::fg_secondary()))
                             .on_click(move |_, _, cx| {
                                 let _ = this.update(cx, |f, cx| {
@@ -1609,14 +2025,27 @@ impl Form {
             );
         }
         if self.searching && !self.open {
-            game_col = game_col.child(div().text_size(px(12.)).text_color(tok::fg_muted()).child(t("Looking for the game…").into_owned()));
+            game_col = game_col.child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(tok::fg_muted())
+                    .child(t("Looking for the game…").into_owned()),
+            );
         }
         // the picture tile, at the field's height
         let picture: AnyElement = {
             let tile = match &self.icon_preview {
-                Some(path) => div().size(px(44.)).rounded(px(8.)).overflow_hidden().child(img(path.clone()).size_full().object_fit(ObjectFit::Cover)).into_any_element(),
+                Some(path) => div()
+                    .size(px(44.))
+                    .rounded(px(8.))
+                    .overflow_hidden()
+                    .child(img(path.clone()).size_full().object_fit(ObjectFit::Cover))
+                    .into_any_element(),
                 None => {
-                    let icon = self.game_icon.clone().filter(|_| self.icon_preview.is_none());
+                    let icon = self
+                        .game_icon
+                        .clone()
+                        .filter(|_| self.icon_preview.is_none());
                     let name = self.text(|i| &i.game, cx);
                     let tv = json!({ "game": { "name": name, "icon": icon }, "game_ref": self.game_ref });
                     parts::game_art(self.state.read(cx), &tv, 44., 8.)
@@ -1630,15 +2059,20 @@ impl Form {
                 .gap(px(8.))
                 .child(tile)
                 .child(
-                    sp::button(p, "game-picture-choose", t("Choose a game picture").into_owned(), Variant::Tonal)
-                        .when(self.uploading, |d| d.opacity(0.5))
-                        .on_click(move |_, _, cx| {
-                            let _ = this_pick.update(cx, |f, cx| {
-                                if !f.uploading {
-                                    f.choose_picture(cx)
-                                }
-                            });
-                        }),
+                    sp::button(
+                        p,
+                        "game-picture-choose",
+                        t("Choose a game picture").into_owned(),
+                        Variant::Tonal,
+                    )
+                    .when(self.uploading, |d| d.opacity(0.5))
+                    .on_click(move |_, _, cx| {
+                        let _ = this_pick.update(cx, |f, cx| {
+                            if !f.uploading {
+                                f.choose_picture(cx)
+                            }
+                        });
+                    }),
                 )
                 .when(has, |d| {
                     d.child(
@@ -1663,8 +2097,12 @@ impl Form {
         let name_shown = shown("name");
         let step = self.step;
         let stack = v_flex().w_full().gap(px(16.));
-        let mut stack = on_step(stack, step == 0,
-            v_flex().w_full().gap(px(16.))
+        let mut stack = on_step(
+            stack,
+            step == 0,
+            v_flex()
+                .w_full()
+                .gap(px(16.))
                 .child(
                     v_flex()
                         .gap(px(6.))
@@ -1679,7 +2117,13 @@ impl Form {
                         .when_some(name_shown, |d, pr| d.child(problem_line(pr))),
                 )
                 .child(game_col)
-                .child(field(p, t("Picture").into_owned(), picture, None, shown("picture"))),
+                .child(field(
+                    p,
+                    t("Picture").into_owned(),
+                    picture,
+                    None,
+                    shown("picture"),
+                )),
         );
 
         // ---- the format
@@ -1712,11 +2156,21 @@ impl Form {
         // what the chosen one means, once under them
         let describe = match self.format.as_str() {
             "SingleElimination" => t("Lose once and you are out. Top seeds meet late."),
-            "DoubleElimination" => t("Two losses to go out: winners' and losers' brackets, then a grand final."),
+            "DoubleElimination" => {
+                t("Two losses to go out: winners' and losers' brackets, then a grand final.")
+            }
             "RoundRobin" => t("Everyone plays everyone; the table decides."),
             _ => t("Groups play a league; the best of each go on to a knockout."),
         };
-        let best_of: Vec<(String, String)> = BEST_OF.iter().map(|n| (n.to_string(), t_args("Best of {n}", &[("n", Arg::from(*n))]))).collect();
+        let best_of: Vec<(String, String)> = BEST_OF
+            .iter()
+            .map(|n| {
+                (
+                    n.to_string(),
+                    t_args("Best of {n}", &[("n", Arg::from(*n))]),
+                )
+            })
+            .collect();
         let mut final_choices = vec![("0".to_owned(), t("Like the other matches").into_owned())];
         final_choices.extend(best_of.iter().cloned());
         let (team_max, _) = pk.limit_of("tournament_team_size");
@@ -1724,14 +2178,28 @@ impl Form {
         let team_hint = if self.team_size == 1 {
             t("1 means solo: everyone plays for themselves.").into_owned()
         } else {
-            crate::ui::tf("Teams of {0}: a captain registers and invites the others.", &[self.team_size.into()])
+            crate::ui::tf(
+                "Teams of {0}: a captain registers and invites the others.",
+                &[self.team_size.into()],
+            )
         };
         let sizes = grid()
             .child(
                 field(
                     p,
                     t("Players per entry").into_owned(),
-                    stepper(p, "field-team-size", &inputs.team_size, self.team_size, (limits::TEAM_SIZE.0, team_max.map_or(limits::TEAM_SIZE.1, |m| m as i64)), locked, shown("teamSize").is_some()),
+                    stepper(
+                        p,
+                        "field-team-size",
+                        &inputs.team_size,
+                        self.team_size,
+                        (
+                            limits::TEAM_SIZE.0,
+                            team_max.map_or(limits::TEAM_SIZE.1, |m| m as i64),
+                        ),
+                        locked,
+                        shown("teamSize").is_some(),
+                    ),
                     Some(team_hint),
                     shown("teamSize"),
                 )
@@ -1741,7 +2209,18 @@ impl Form {
                 field(
                     p,
                     t("Places").into_owned(),
-                    stepper(p, "field-max", &inputs.places, self.max_participants, (limits::MAX_PARTICIPANTS.0, places_max.map_or(limits::MAX_PARTICIPANTS.1, |m| m as i64)), locked, shown("maxParticipants").is_some()),
+                    stepper(
+                        p,
+                        "field-max",
+                        &inputs.places,
+                        self.max_participants,
+                        (
+                            limits::MAX_PARTICIPANTS.0,
+                            places_max.map_or(limits::MAX_PARTICIPANTS.1, |m| m as i64),
+                        ),
+                        locked,
+                        shown("maxParticipants").is_some(),
+                    ),
                     Some(t("When it is full, new entries join the waitlist.").into_owned()),
                     shown("maxParticipants"),
                 )
@@ -1753,14 +2232,30 @@ impl Form {
                 .child(field(
                     p,
                     t("Groups").into_owned(),
-                    stepper(p, "field-groups", &inputs.groups, self.group_count, limits::GROUPS, locked, shown("groupCount").is_some()),
+                    stepper(
+                        p,
+                        "field-groups",
+                        &inputs.groups,
+                        self.group_count,
+                        limits::GROUPS,
+                        locked,
+                        shown("groupCount").is_some(),
+                    ),
                     None,
                     shown("groupCount"),
                 ))
                 .child(field(
                     p,
                     t("Go on from each group").into_owned(),
-                    stepper(p, "field-advance", &inputs.advance, self.group_advance, limits::ADVANCE, locked, shown("groupAdvance").is_some()),
+                    stepper(
+                        p,
+                        "field-advance",
+                        &inputs.advance,
+                        self.group_advance,
+                        limits::ADVANCE,
+                        locked,
+                        shown("groupAdvance").is_some(),
+                    ),
                     None,
                     shown("groupAdvance"),
                 ));
@@ -1768,7 +2263,14 @@ impl Form {
         format_grid = format_grid.child(field(
             p,
             t("Matches").into_owned(),
-            select("field-best-of", self.best_of.to_string(), best_of.clone(), false, this.clone(), |f, v| f.best_of = v.parse().unwrap_or(1)),
+            select(
+                "field-best-of",
+                self.best_of.to_string(),
+                best_of.clone(),
+                false,
+                this.clone(),
+                |f, v| f.best_of = v.parse().unwrap_or(1),
+            ),
             None,
             None,
         ));
@@ -1776,9 +2278,14 @@ impl Form {
             format_grid = format_grid.child(field(
                 p,
                 t("The final").into_owned(),
-                select("field-final-best-of", self.final_best_of.unwrap_or(0).to_string(), final_choices, false, this.clone(), |f, v| {
-                    f.final_best_of = v.parse::<i64>().ok().filter(|n| *n != 0)
-                }),
+                select(
+                    "field-final-best-of",
+                    self.final_best_of.unwrap_or(0).to_string(),
+                    final_choices,
+                    false,
+                    this.clone(),
+                    |f, v| f.final_best_of = v.parse::<i64>().ok().filter(|n| *n != 0),
+                ),
                 None,
                 None,
             ));
@@ -1802,8 +2309,12 @@ impl Form {
                 shown("roundDays"),
             )
         });
-        stack = on_step(stack, step == 1,
-            v_flex().w_full().gap(px(16.))
+        stack = on_step(
+            stack,
+            step == 1,
+            v_flex()
+                .w_full()
+                .gap(px(16.))
                 .child(
                     v_flex()
                         .w_full()
@@ -1828,8 +2339,18 @@ impl Form {
                 (n.to_string(), label)
             })
             .collect();
-        let no_show: Vec<(String, String)> =
-            NO_SHOW_CHOICES.iter().map(|n| (n.to_string(), t_args("{n, plural, one {# minute} other {# minutes}}", &[("n", Arg::from(*n))]))).collect();
+        let no_show: Vec<(String, String)> = NO_SHOW_CHOICES
+            .iter()
+            .map(|n| {
+                (
+                    n.to_string(),
+                    t_args(
+                        "{n, plural, one {# minute} other {# minutes}}",
+                        &[("n", Arg::from(*n))],
+                    ),
+                )
+            })
+            .collect();
         let dates = v_flex().w_full().gap(px(16.))
             .child(date_time_card(
                 p,
@@ -1900,7 +2421,11 @@ impl Form {
                         None,
                     )),
             );
-        let repeat_locked = pk.locked("tournament_repeat") && !self.original.as_ref().is_some_and(|o| data::b(o, "repeat_weekly"));
+        let repeat_locked = pk.locked("tournament_repeat")
+            && !self
+                .original
+                .as_ref()
+                .is_some_and(|o| data::b(o, "repeat_weekly"));
         stack = on_step(stack, step == 3,
             v_flex().w_full().gap(px(16.))
                 .when(locked, |d| d.child(parts::note(t("The tournament is under way: its dates, size and format stay as they are.").into_owned())))
@@ -1913,7 +2438,9 @@ impl Form {
             if !list.contains(&self.region) {
                 list.push(self.region.clone());
             }
-            list.into_iter().map(|r| (r.clone(), labels::region(&r))).collect()
+            list.into_iter()
+                .map(|r| (r.clone(), labels::region(&r)))
+                .collect()
         };
         let set = |f: fn(&mut Self, bool)| {
             let w = this.clone();
@@ -1928,15 +2455,29 @@ impl Form {
             .row(
                 sp::row("field-members-only", t("Members only").into_owned())
                     .description(t("Only members of this server can register.").into_owned())
-                    .control(sp::toggle(p, "field-members-only-toggle", self.members_only, set(|f, on| f.members_only = on))),
+                    .control(sp::toggle(
+                        p,
+                        "field-members-only-toggle",
+                        self.members_only,
+                        set(|f, on| f.members_only = on),
+                    )),
             )
             .row(
                 sp::row("field-approval", t("Approve each entry").into_owned())
                     .description(t("Entries wait until an organiser approves them.").into_owned())
-                    .control(sp::toggle(p, "field-approval-toggle", self.approval, set(|f, on| f.approval = on))),
+                    .control(sp::toggle(
+                        p,
+                        "field-approval-toggle",
+                        self.approval,
+                        set(|f, on| f.approval = on),
+                    )),
             );
-        stack = on_step(stack, step == 2,
-            v_flex().w_full().gap(px(16.))
+        stack = on_step(
+            stack,
+            step == 2,
+            v_flex()
+                .w_full()
+                .gap(px(16.))
                 .child(sizes)
                 .child(who.render(p))
                 .child(
@@ -1944,14 +2485,32 @@ impl Form {
                         .child(field(
                             p,
                             t("Account at least this many days old").into_owned(),
-                            stepper(p, "field-age", &inputs.age, self.min_age, limits::ACCOUNT_AGE, false, shown("minAccountAgeDays").is_some()),
-                            Some(t("0 lets every account in. Keeps out new throwaway accounts.").into_owned()),
+                            stepper(
+                                p,
+                                "field-age",
+                                &inputs.age,
+                                self.min_age,
+                                limits::ACCOUNT_AGE,
+                                false,
+                                shown("minAccountAgeDays").is_some(),
+                            ),
+                            Some(
+                                t("0 lets every account in. Keeps out new throwaway accounts.")
+                                    .into_owned(),
+                            ),
                             shown("minAccountAgeDays"),
                         ))
                         .child(field(
                             p,
                             t("Region").into_owned(),
-                            select("field-region", self.region.clone(), regions, false, this.clone(), |f, v| f.region = v.to_owned()),
+                            select(
+                                "field-region",
+                                self.region.clone(),
+                                regions,
+                                false,
+                                this.clone(),
+                                |f, v| f.region = v.to_owned(),
+                            ),
                             Some(t("A label for Discover; nobody is kept out by it.").into_owned()),
                             None,
                         )),
@@ -2018,11 +2577,14 @@ impl Form {
                     .gap(px(12.))
                     .child(
                         div().flex_1().min_w_0().child(
-                            crate::ui::modals::kit::field(SharedString::from(format!("question-{i}")), &q.input)
-                                // its number stands in the field: five fit on the card
-                                .prefix(div().child((i + 1).to_string()))
-                                .disabled(locked)
-                                .render(window, cx),
+                            crate::ui::modals::kit::field(
+                                SharedString::from(format!("question-{i}")),
+                                &q.input,
+                            )
+                            // its number stands in the field: five fit on the card
+                            .prefix(div().child((i + 1).to_string()))
+                            .disabled(locked)
+                            .render(window, cx),
                         ),
                     )
                     .child(
@@ -2030,16 +2592,21 @@ impl Form {
                             .h(px(44.))
                             .items_center()
                             .gap(px(8.))
-                            .child(sp::toggle(p, SharedString::from(format!("question-{i}-required")), q.required, move |on, _, cx| {
-                                let _ = w_req.update(cx, |f, cx| {
-                                    if !f.locked()
-                                        && let Some(q) = f.questions.get_mut(i)
-                                    {
-                                        q.required = on;
-                                    }
-                                    cx.notify();
-                                });
-                            }))
+                            .child(sp::toggle(
+                                p,
+                                SharedString::from(format!("question-{i}-required")),
+                                q.required,
+                                move |on, _, cx| {
+                                    let _ = w_req.update(cx, |f, cx| {
+                                        if !f.locked()
+                                            && let Some(q) = f.questions.get_mut(i)
+                                        {
+                                            q.required = on;
+                                        }
+                                        cx.notify();
+                                    });
+                                },
+                            ))
                             .child(div().text_size(px(14.)).child(t("Required").into_owned())),
                     )
                     .child(
@@ -2051,9 +2618,17 @@ impl Form {
                             .justify_center()
                             .rounded(px(10.))
                             .when(locked, |d| d.opacity(0.4))
-                            .when(!locked, |d| d.cursor_pointer().hover(|d| d.bg(tok::nav_hover())))
-                            .tooltip(crate::ui::kit::tooltip::tooltip(t("Remove question").into_owned()))
-                            .child(gpui_component::Icon::new(gpui_kit_assets::IconName::Trash).size(px(16.)).text_color(tok::fg_secondary()))
+                            .when(!locked, |d| {
+                                d.cursor_pointer().hover(|d| d.bg(tok::nav_hover()))
+                            })
+                            .tooltip(crate::ui::kit::tooltip::tooltip(
+                                t("Remove question").into_owned(),
+                            ))
+                            .child(
+                                gpui_component::Icon::new(gpui_kit_assets::IconName::Trash)
+                                    .size(px(16.))
+                                    .text_color(tok::fg_secondary()),
+                            )
                             .on_click(move |_, _, cx| {
                                 let _ = w_del.update(cx, |f, cx| {
                                     if !f.locked() && i < f.questions.len() {
@@ -2070,7 +2645,13 @@ impl Form {
             let w = this.clone();
             reg = reg.child(
                 hrow().child(
-                    sp::button(p, "question-add", t("Add a question").into_owned(), Variant::Tonal).on_click(move |_, window, cx| {
+                    sp::button(
+                        p,
+                        "question-add",
+                        t("Add a question").into_owned(),
+                        Variant::Tonal,
+                    )
+                    .on_click(move |_, window, cx| {
                         let _ = w.update(cx, |f, cx| {
                             f.add_question(window, cx);
                             cx.notify();
@@ -2086,7 +2667,10 @@ impl Form {
                 "tournament-extra",
                 self.extra,
                 vec![
-                    (Extra::Questions, t_ctx("server applications", "Questions").into_owned()),
+                    (
+                        Extra::Questions,
+                        t_ctx("server applications", "Questions").into_owned(),
+                    ),
                     (Extra::Veto, t("Map veto").into_owned()),
                     (Extra::Commentary, t("Live commentary").into_owned()),
                 ],
@@ -2128,7 +2712,10 @@ impl Form {
                     let label = if *n == 0 {
                         t("No bans: pick only").into_owned()
                     } else {
-                        t_args("{n, plural, one {# ban in all} other {# bans in all}}", &[("n", Arg::from(*n))])
+                        t_args(
+                            "{n, plural, one {# ban in all} other {# bans in all}}",
+                            &[("n", Arg::from(*n))],
+                        )
                     };
                     (n.to_string(), label)
                 })
@@ -2182,16 +2769,19 @@ impl Form {
                     sv.channels
                         .iter()
                         .filter_map(|id| match s.store.channels.get(id) {
-                            Some(v0::Channel::TextChannel { name, voice: None, .. }) => Some((id.clone(), format!("#{name}"))),
+                            Some(v0::Channel::TextChannel {
+                                name, voice: None, ..
+                            }) => Some((id.clone(), format!("#{name}"))),
                             _ => None,
                         })
                         .collect()
                 })
                 .unwrap_or_default();
-            let roles: Vec<(String, String)> = crate::ui::settings::server::channel::ordered_roles(s, &self.server)
-                .into_iter()
-                .map(|(id, r)| (id, r.name))
-                .collect();
+            let roles: Vec<(String, String)> =
+                crate::ui::settings::server::channel::ordered_roles(s, &self.server)
+                    .into_iter()
+                    .map(|(id, r)| (id, r.name))
+                    .collect();
             (channels, roles)
         };
         let mut announce = vec![(String::new(), t("No announcements").into_owned())];
@@ -2301,23 +2891,40 @@ impl Form {
                             .flex_wrap()
                             .items_center()
                             .gap(px(6.))
-                            .child(parts::note(crate::ui::tf("The room holds {0, plural, one {# listener} other {# listeners}}.", &[(max as i64).into()])))
+                            .child(parts::note(crate::ui::tf(
+                                "The room holds {0, plural, one {# listener} other {# listeners}}.",
+                                &[(max as i64).into()],
+                            )))
                             .when(raised, |d| d.child(lock(&self.state))),
                     )
                 })
-                .child(parts::note(t("Commentators can share their screen to show the game.").into_owned()));
+                .child(parts::note(
+                    t("Commentators can share their screen to show the game.").into_owned(),
+                ));
         }
         stack = on_step(stack, extra == Some(Extra::Commentary), room);
 
         // ---- (lane events) the art it needs, like a Discover listing
-        stack = on_step(stack, step == 0, super::super::art_rule::checklist(&[
-            (t("Picture").into_owned(), self.has_picture()),
-            (zrzur_i18n::t_ctx(crate::ui::discover_listing::LISTING_CTX, "Banner").into_owned(), self.has_banner() || self.has_picture()),
-        ]));
+        stack = on_step(
+            stack,
+            step == 0,
+            super::super::art_rule::checklist(&[
+                (t("Picture").into_owned(), self.has_picture()),
+                (
+                    zrzur_i18n::t_ctx(crate::ui::discover_listing::LISTING_CTX, "Banner")
+                        .into_owned(),
+                    self.has_banner() || self.has_picture(),
+                ),
+            ]),
+        );
 
         // ---- trouble
         if let Some(e) = &self.error {
-            stack = stack.child(parts::problem().child(parts::error_line(&self.state, e, server.clone())));
+            stack = stack.child(parts::problem().child(parts::error_line(
+                &self.state,
+                e,
+                server.clone(),
+            )));
         }
         if self.editing.is_none() && step == LAST_STEP {
             stack = stack.child(event_parts::hint(

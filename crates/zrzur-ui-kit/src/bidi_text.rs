@@ -18,11 +18,14 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AvailableSpace, Bounds, CursorStyle, DispatchPhase, Element, ElementId, Font, FontFallbacks, FontStyle, GlobalElementId,
-    HighlightStyle, Hitbox, HitboxBehavior, Hsla, InspectorElementId, LayoutId, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    Pixels, ShapedLine, SharedString, TextAlign, TextRun, Window, fill, point, px, size,
+    AnyElement, App, AvailableSpace, Bounds, CursorStyle, DispatchPhase, Element, ElementId, Font,
+    FontFallbacks, FontStyle, GlobalElementId, HighlightStyle, Hitbox, HitboxBehavior, Hsla,
+    InspectorElementId, LayoutId, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, ShapedLine,
+    SharedString, TextAlign, TextRun, Window, fill, point, px, size,
 };
-use zrzur_bidi::{BaseDirection, Direction, LayoutOptions, Line, ParagraphLayout, layout_paragraph};
+use zrzur_bidi::{
+    BaseDirection, Direction, LayoutOptions, Line, ParagraphLayout, layout_paragraph,
+};
 
 /// RIGHT-TO-LEFT MARK: 3 bytes in UTF-8.
 const RLM: &str = "\u{200F}";
@@ -69,7 +72,10 @@ const CHIP_REACH: f32 = 1.5;
 /// `line_height` high: the text's own box (1.3 em) and 1 px above and
 /// below, so the backgrounds of two lines never touch.
 pub fn chip_height(font_size: f32, line_height: f32) -> f32 {
-    (font_size * 1.3 + 2.).round().min((line_height - 2.).max(font_size)).min(line_height)
+    (font_size * 1.3 + 2.)
+        .round()
+        .min((line_height - 2.).max(font_size))
+        .min(line_height)
 }
 
 /// A paragraph of text with highlights and clickable links, laid out with
@@ -266,7 +272,12 @@ struct Prepared {
 
 impl Prepared {
     /// What the text selection reads (`selection.rs`), lines aligned in `available`.
-    fn geometry(&self, available: f32, align: Option<Direction>, centre: bool) -> super::selection::Geometry {
+    fn geometry(
+        &self,
+        available: f32,
+        align: Option<Direction>,
+        centre: bool,
+    ) -> super::selection::Geometry {
         super::selection::Geometry {
             align,
             centre,
@@ -287,7 +298,8 @@ impl Prepared {
     /// would break at the same places.
     fn fits(&self, key: &Key, width: f32) -> bool {
         &self.key == key
-            && ((self.max_width - width).abs() < 0.5 || (self.max_width >= width && self.content_width() <= width + 0.5))
+            && ((self.max_width - width).abs() < 0.5
+                || (self.max_width >= width && self.content_width() <= width + 0.5))
     }
 }
 
@@ -328,27 +340,37 @@ impl Element for BidiText {
         let one_line = self.one_line;
         let slot = self.measured.clone();
         let line_height = f32::from(key.line_height);
-        let layout_id = window.request_keyed_measured_layout(gpui::Style::default(), key.clone(), move |known, available, window, _cx| {
-            let width = match (known.width, available.width) {
-                (Some(w), _) | (None, AvailableSpace::Definite(w)) => f32::from(w),
-                (None, AvailableSpace::MinContent) if plain_min => f32::INFINITY,
-                (None, AvailableSpace::MinContent) => 0.0,
-                (None, AvailableSpace::MaxContent) => f32::INFINITY,
-            };
-            let reuse = slot.borrow().as_ref().is_some_and(|p| p.fits(&key, width));
-            // how narrow could it be: asked between the other questions, and
-            // not what is painted, so the layout at hand is kept
-            if !reuse && width == 0. && slot.borrow().is_some() {
-                let narrow = prepare_lines(&key, width, one_line, window);
-                return size(px(narrow.content_width().ceil()), px(line_height * narrow.layout.lines.len() as f32));
-            }
-            if !reuse {
-                *slot.borrow_mut() = Some(prepare_lines(&key, width, one_line, window));
-            }
-            let slot = slot.borrow();
-            let prepared = slot.as_ref().expect("prepared above");
-            size(px(prepared.content_width().ceil()), px(line_height * prepared.layout.lines.len() as f32))
-        });
+        let layout_id = window.request_keyed_measured_layout(
+            gpui::Style::default(),
+            key.clone(),
+            move |known, available, window, _cx| {
+                let width = match (known.width, available.width) {
+                    (Some(w), _) | (None, AvailableSpace::Definite(w)) => f32::from(w),
+                    (None, AvailableSpace::MinContent) if plain_min => f32::INFINITY,
+                    (None, AvailableSpace::MinContent) => 0.0,
+                    (None, AvailableSpace::MaxContent) => f32::INFINITY,
+                };
+                let reuse = slot.borrow().as_ref().is_some_and(|p| p.fits(&key, width));
+                // how narrow could it be: asked between the other questions, and
+                // not what is painted, so the layout at hand is kept
+                if !reuse && width == 0. && slot.borrow().is_some() {
+                    let narrow = prepare_lines(&key, width, one_line, window);
+                    return size(
+                        px(narrow.content_width().ceil()),
+                        px(line_height * narrow.layout.lines.len() as f32),
+                    );
+                }
+                if !reuse {
+                    *slot.borrow_mut() = Some(prepare_lines(&key, width, one_line, window));
+                }
+                let slot = slot.borrow();
+                let prepared = slot.as_ref().expect("prepared above");
+                size(
+                    px(prepared.content_width().ceil()),
+                    px(line_height * prepared.layout.lines.len() as f32),
+                )
+            },
+        );
         (layout_id, ())
     }
 
@@ -379,20 +401,34 @@ impl Element for BidiText {
         });
         let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
         if let Some(order) = self.selectable {
-            super::selection::register(id, order, &hitbox, bounds, &prepared.geometry(width, self.align, self.centre), window, cx);
+            super::selection::register(
+                id,
+                order,
+                &hitbox,
+                bounds,
+                &prepared.geometry(width, self.align, self.centre),
+                window,
+                cx,
+            );
         }
         // inline pictures: each laid out on its own at its atom's place
         self.placed.clear();
         let line_height = f32::from(prepared.key.line_height);
         for piece in prepared.pieces.iter() {
             let Some(ix) = piece.object else { continue };
-            let Some(object) = self.objects.get_mut(ix) else { continue };
+            let Some(object) = self.objects.get_mut(ix) else {
+                continue;
+            };
             let line = &prepared.layout.lines[piece.line];
             let origin = point(
                 bounds.origin.x + px(line_x_in(line, width, self.align, self.centre) + piece.x),
-                bounds.origin.y + px(line_height * piece.line as f32 + (line_height - object.height) / 2.),
+                bounds.origin.y
+                    + px(line_height * piece.line as f32 + (line_height - object.height) / 2.),
             );
-            let space = size(AvailableSpace::Definite(px(object.width)), AvailableSpace::Definite(px(object.height)));
+            let space = size(
+                AvailableSpace::Definite(px(object.width)),
+                AvailableSpace::Definite(px(object.height)),
+            );
             object.element.prepaint_as_root(origin, space, window, cx);
             self.placed.push(ix);
         }
@@ -416,21 +452,44 @@ impl Element for BidiText {
         let centre = self.centre;
         let origin_of = |piece: &Piece| {
             let line = &prepared.layout.lines[piece.line];
-            point(bounds.origin.x + px(line_x_in(line, available, align, centre) + piece.x), bounds.origin.y + line_height * piece.line as f32)
+            point(
+                bounds.origin.x + px(line_x_in(line, available, align, centre) + piece.x),
+                bounds.origin.y + line_height * piece.line as f32,
+            )
         };
-        for (line, left, right, colour, height) in chip_rects(&prepared.pieces, f32::from(line_height)) {
-            let x = bounds.origin.x + px(line_x_in(&prepared.layout.lines[line], available, align, centre) + left);
-            let y = bounds.origin.y + line_height * line as f32 + px((f32::from(line_height) - height) / 2.);
-            window.paint_quad(fill(Bounds::new(point(x, y), size(px(right - left), px(height))), colour).corner_radii(px(CHIP_RADIUS)));
+        for (line, left, right, colour, height) in
+            chip_rects(&prepared.pieces, f32::from(line_height))
+        {
+            let x = bounds.origin.x
+                + px(line_x_in(&prepared.layout.lines[line], available, align, centre) + left);
+            let y = bounds.origin.y
+                + line_height * line as f32
+                + px((f32::from(line_height) - height) / 2.);
+            window.paint_quad(
+                fill(
+                    Bounds::new(point(x, y), size(px(right - left), px(height))),
+                    colour,
+                )
+                .corner_radii(px(CHIP_RADIUS)),
+            );
         }
         if self.selectable.is_some()
             && let Some(id) = id
         {
-            super::selection::paint(id, &state.hitbox, bounds, &prepared.geometry(available, align, centre), window, cx);
+            super::selection::paint(
+                id,
+                &state.hitbox,
+                bounds,
+                &prepared.geometry(available, align, centre),
+                window,
+                cx,
+            );
         }
         for piece in prepared.pieces.iter().filter(|p| p.object.is_none()) {
             let origin = origin_of(piece) + point(px(0.), px(piece.dy));
-            let _ = piece.shaped.paint(origin, line_height, TextAlign::Left, None, window, cx);
+            let _ = piece
+                .shaped
+                .paint(origin, line_height, TextAlign::Left, None, window, cx);
         }
         for ix in std::mem::take(&mut self.placed) {
             if let Some(object) = self.objects.get_mut(ix) {
@@ -441,7 +500,9 @@ impl Element for BidiText {
         if self.links.is_empty() {
             return;
         }
-        let Some(on_link) = self.on_link.clone() else { return };
+        let Some(on_link) = self.on_link.clone() else {
+            return;
+        };
 
         // Link hit-testing: piece under the mouse, then the link holding it.
         let links: Rc<Vec<(Range<usize>, String)>> = Rc::new(std::mem::take(&mut self.links));
@@ -457,16 +518,19 @@ impl Element for BidiText {
                 }
                 let line = line as usize;
                 let aligned = line_x_in(prepared.layout.lines.get(line)?, available, align, centre);
-                let piece = prepared.pieces.iter().find(|p| p.line == line && x >= aligned + p.x && x < aligned + p.x + p.width)?;
+                let piece = prepared.pieces.iter().find(|p| {
+                    p.line == line && x >= aligned + p.x && x < aligned + p.x + p.width
+                })?;
                 link_at(&links, piece.range.start)
             }
         };
 
         let hitbox = state.hitbox.clone();
-        let (hovered, pressed) = window.with_element_state::<State, _>(id.expect("BidiText has an id"), |s, _| {
-            let s = s.unwrap_or_default();
-            ((s.hovered_link.clone(), s.pressed_link.clone()), s)
-        });
+        let (hovered, pressed) =
+            window.with_element_state::<State, _>(id.expect("BidiText has an id"), |s, _| {
+                let s = s.unwrap_or_default();
+                ((s.hovered_link.clone(), s.pressed_link.clone()), s)
+            });
 
         if hitbox.is_hovered(window) && hit(window.mouse_position()).is_some() {
             window.set_cursor_style(CursorStyle::PointingHand, &hitbox);
@@ -480,7 +544,11 @@ impl Element for BidiText {
                 if phase != DispatchPhase::Bubble {
                     return;
                 }
-                let now = if hitbox.is_hovered(window) { hit(event.position) } else { None };
+                let now = if hitbox.is_hovered(window) {
+                    hit(event.position)
+                } else {
+                    None
+                };
                 if hovered.get() != now {
                     hovered.set(now);
                     cx.notify(current_view);
@@ -517,26 +585,49 @@ impl BidiText {
     fn key(&self, window: &Window) -> Key {
         let style = window.text_style();
         let font_size = style.font_size.to_pixels(window.rem_size());
-        let line_height = window.pixel_snap(style.line_height.to_pixels(font_size.into(), window.rem_size()));
+        let line_height = window.pixel_snap(
+            style
+                .line_height
+                .to_pixels(font_size.into(), window.rem_size()),
+        );
         // a line holds its tallest inline picture
         let tallest = self.objects.iter().map(|o| o.height).fold(0., f32::max);
-        let line_height = if f32::from(line_height) < tallest { window.pixel_snap(px(tallest.ceil())) } else { line_height };
-        let objects = self.objects.iter().map(|o| (o.range.clone(), o.width)).collect();
+        let line_height = if f32::from(line_height) < tallest {
+            window.pixel_snap(px(tallest.ceil()))
+        } else {
+            line_height
+        };
+        let objects = self
+            .objects
+            .iter()
+            .map(|o| (o.range.clone(), o.width))
+            .collect();
         let link_ranges: Vec<Range<usize>> = self.links.iter().map(|(r, _)| r.clone()).collect();
-        let mut highlight_ranges: Vec<Range<usize>> = self.highlights.iter().map(|(r, _)| r.clone()).collect();
-        highlight_ranges.extend(self.chips.iter().flat_map(|c| c.ranges.iter().map(|(r, _)| r.clone())));
+        let mut highlight_ranges: Vec<Range<usize>> =
+            self.highlights.iter().map(|(r, _)| r.clone()).collect();
+        highlight_ranges.extend(
+            self.chips
+                .iter()
+                .flat_map(|c| c.ranges.iter().map(|(r, _)| r.clone())),
+        );
         let points = split_points(&self.text, &highlight_ranges, &link_ranges);
         let spans = points
             .windows(2)
             .map(|w| {
                 let range = w[0]..w[1];
-                let mut run = match self.highlights.iter().find(|(r, _)| r.start <= range.start && range.end <= r.end) {
+                let mut run = match self
+                    .highlights
+                    .iter()
+                    .find(|(r, _)| r.start <= range.start && range.end <= r.end)
+                {
                     Some((_, h)) => style.clone().highlight(*h).to_run(range.len()),
                     None => style.to_run(range.len()),
                 };
                 // code: its own font, and system fonts for what it lacks
                 if let Some(c) = &self.chips
-                    && c.ranges.iter().any(|(r, mono)| *mono && r.start <= range.start && range.end <= r.end)
+                    && c.ranges
+                        .iter()
+                        .any(|(r, mono)| *mono && r.start <= range.start && range.end <= r.end)
                 {
                     run.font.family = c.family.clone();
                     run.font.fallbacks = Some(FontFallbacks::from_fonts(c.fallbacks.clone()));
@@ -544,7 +635,16 @@ impl BidiText {
                 (range, run)
             })
             .collect();
-        Key { text: self.text.clone(), spans, base: self.base, font_size, line_height, objects, chips: self.chips.clone(), base_font: style.font() }
+        Key {
+            text: self.text.clone(),
+            spans,
+            base: self.base,
+            font_size,
+            line_height,
+            objects,
+            chips: self.chips.clone(),
+            base_font: style.font(),
+        }
     }
 }
 
@@ -554,7 +654,13 @@ fn prepare(key: &Key, width: f32, window: &mut Window) -> Prepared {
     let text = key.text.as_ref();
     let size_of = |range: &Range<usize>| -> Pixels {
         match &key.chips {
-            Some(c) if c.ranges.iter().any(|(r, mono)| *mono && r.start <= range.start && range.end <= r.end) => key.font_size * c.scale,
+            Some(c)
+                if c.ranges
+                    .iter()
+                    .any(|(r, mono)| *mono && r.start <= range.start && range.end <= r.end) =>
+            {
+                key.font_size * c.scale
+            }
             _ => key.font_size,
         }
     };
@@ -572,9 +678,16 @@ fn prepare(key: &Key, width: f32, window: &mut Window) -> Prepared {
         run.background_color = None;
         text_system.shape_line(SharedString::from(s), size_of(&range), &[run], None)
     };
-    let pads = |range: &Range<usize>| -> f32 { key.chips.as_ref().map_or(0., |c| chip_pads(&c.ranges, range, c.pad)) };
+    let pads = |range: &Range<usize>| -> f32 {
+        key.chips
+            .as_ref()
+            .map_or(0., |c| chip_pads(&c.ranges, range, c.pad))
+    };
     let text_width = |range: Range<usize>| -> f32 {
-        spans_in(&key.spans, range.clone()).map(|(r, run)| f32::from(shape(r, run, false).width())).sum::<f32>() + pads(&range)
+        spans_in(&key.spans, range.clone())
+            .map(|(r, run)| f32::from(shape(r, run, false).width()))
+            .sum::<f32>()
+            + pads(&range)
     };
     // the paragraph's baseline in a line, for code in a smaller font
     let baseline = |s: &ShapedLine| -> f32 {
@@ -582,32 +695,56 @@ fn prepare(key: &Key, width: f32, window: &mut Window) -> Prepared {
         (f32::from(key.line_height) - ascent - descent) / 2. + ascent
     };
     let reference = {
-        let run = TextRun { len: 1, font: key.base_font.clone(), color: gpui::black(), background_color: None, underline: None, strikethrough: None };
+        let run = TextRun {
+            len: 1,
+            font: key.base_font.clone(),
+            color: gpui::black(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
         baseline(&text_system.shape_line(SharedString::from(" "), key.font_size, &[run], None))
     };
     // inline pictures count their own width (atoms are never cut)
-    let width_of = |range: Range<usize>| -> f32 { measure_with_objects(&key.objects, range, &text_width) };
+    let width_of =
+        |range: Range<usize>| -> f32 { measure_with_objects(&key.objects, range, &text_width) };
     let atoms: Vec<Range<usize>> = key.objects.iter().map(|(r, _)| r.clone()).collect();
 
     let layout = layout_paragraph(
         text,
-        &LayoutOptions { base: key.base, max_width: width, atoms: &atoms },
+        &LayoutOptions {
+            base: key.base,
+            max_width: width,
+            atoms: &atoms,
+        },
         |_, range| width_of(range),
     );
 
     let mut pieces = Vec::new();
     for (line_ix, line) in layout.lines.iter().enumerate() {
-        for run in line.runs.iter().filter(|r| !r.is_trailing_whitespace && !r.range.is_empty()) {
-            if let Some(ix) = run.atom.and_then(|a| layout.atoms.get(a)).and_then(|a| key.objects.iter().position(|(r, _)| r == a)) {
+        for run in line
+            .runs
+            .iter()
+            .filter(|r| !r.is_trailing_whitespace && !r.range.is_empty())
+        {
+            if let Some(ix) = run
+                .atom
+                .and_then(|a| layout.atoms.get(a))
+                .and_then(|a| key.objects.iter().position(|(r, _)| r == a))
+            {
                 // one invisible space stands for the picture
-                let mut space = spans_in(&key.spans, run.range.clone()).next().map(|(_, tr)| tr.clone()).unwrap_or_else(|| key.spans[0].1.clone());
+                let mut space = spans_in(&key.spans, run.range.clone())
+                    .next()
+                    .map(|(_, tr)| tr.clone())
+                    .unwrap_or_else(|| key.spans[0].1.clone());
                 space.len = 1;
                 // a picture inside a mention or an opened spoiler stands on
                 // the same background as the words beside it
                 let background = space.background_color.take();
                 space.underline = None;
                 space.strikethrough = None;
-                let shaped = text_system.shape_line(SharedString::from(" "), key.font_size, &[space], None);
+                let shaped =
+                    text_system.shape_line(SharedString::from(" "), key.font_size, &[space], None);
                 pieces.push(Piece {
                     line: line_ix,
                     x: run.x,
@@ -624,27 +761,61 @@ fn prepare(key: &Key, width: f32, window: &mut Window) -> Prepared {
                 continue;
             }
             let shaped: Vec<(Range<usize>, ShapedLine, Option<Hsla>)> =
-                spans_in(&key.spans, run.range.clone()).map(|(r, tr)| (r.clone(), shape(r, tr, run.is_rtl), tr.background_color)).collect();
+                spans_in(&key.spans, run.range.clone())
+                    .map(|(r, tr)| (r.clone(), shape(r, tr, run.is_rtl), tr.background_color))
+                    .collect();
             // a chip's room at its ends: the start is on the right in a
             // right-to-left run
             let edges: Vec<(f32, f32)> = shaped
                 .iter()
                 .map(|(r, _, _)| {
-                    let (start, end) = key.chips.as_ref().map_or((0., 0.), |c| chip_edges(&c.ranges, r, c.pad));
-                    if run.is_rtl { (end, start) } else { (start, end) }
+                    let (start, end) = key
+                        .chips
+                        .as_ref()
+                        .map_or((0., 0.), |c| chip_edges(&c.ranges, r, c.pad));
+                    if run.is_rtl {
+                        (end, start)
+                    } else {
+                        (start, end)
+                    }
                 })
                 .collect();
-            let widths: Vec<f32> = shaped.iter().zip(&edges).map(|((_, s, _), (l, r))| f32::from(s.width()) + l + r).collect();
+            let widths: Vec<f32> = shaped
+                .iter()
+                .zip(&edges)
+                .map(|((_, s, _), (l, r))| f32::from(s.width()) + l + r)
+                .collect();
             let xs = place_pieces(run.x, run.width, run.is_rtl, &widths);
             for (((range, shaped, background), x), pad) in shaped.into_iter().zip(xs).zip(edges) {
                 let font_size = f32::from(size_of(&range));
-                let dy = if font_size == f32::from(key.font_size) { 0. } else { (reference - baseline(&shaped)).round() };
+                let dy = if font_size == f32::from(key.font_size) {
+                    0.
+                } else {
+                    (reference - baseline(&shaped)).round()
+                };
                 let width = f32::from(shaped.width());
-                pieces.push(Piece { line: line_ix, x: x + pad.0, width, range, rtl: run.is_rtl, shaped, object: None, dy, pad, font_size, background });
+                pieces.push(Piece {
+                    line: line_ix,
+                    x: x + pad.0,
+                    width,
+                    range,
+                    rtl: run.is_rtl,
+                    shaped,
+                    object: None,
+                    dy,
+                    pad,
+                    font_size,
+                    background,
+                });
             }
         }
     }
-    Prepared { key: key.clone(), max_width: width, layout: Rc::new(layout), pieces: Rc::new(pieces) }
+    Prepared {
+        key: key.clone(),
+        max_width: width,
+        layout: Rc::new(layout),
+        pieces: Rc::new(pieces),
+    }
 }
 
 /// [`prepare`], and with `one_line` only the first line, ending in "…"
@@ -656,7 +827,10 @@ fn prepare_lines(key: &Key, width: f32, one_line: bool, window: &mut Window) -> 
     }
     let mut run = window.text_style().to_run("…".len());
     run.font = key.base_font.clone();
-    let dots = window.text_system().clone().shape_line("…".into(), key.font_size, &[run], None);
+    let dots = window
+        .text_system()
+        .clone()
+        .shape_line("…".into(), key.font_size, &[run], None);
     let room = f32::from(dots.width());
     let cut = prepare(key, (width - room).max(0.), window);
     let mut layout = (*cut.layout).clone();
@@ -682,14 +856,27 @@ fn prepare_lines(key: &Key, width: f32, one_line: bool, window: &mut Window) -> 
         background: None,
     });
     line.width += room;
-    Prepared { key: key.clone(), max_width: width, layout: Rc::new(layout), pieces: Rc::new(pieces) }
+    Prepared {
+        key: key.clone(),
+        max_width: width,
+        layout: Rc::new(layout),
+        pieces: Rc::new(pieces),
+    }
 }
 
 /// Room a chip adds at the start and the end of `range` (a piece inside
 /// one chip): `pad` where the range starts or ends one.
 fn chip_edges(chips: &[(Range<usize>, bool)], range: &Range<usize>, pad: f32) -> (f32, f32) {
-    let start = if chips.iter().any(|(c, _)| c.start == range.start) { pad } else { 0. };
-    let end = if chips.iter().any(|(c, _)| c.end == range.end) { pad } else { 0. };
+    let start = if chips.iter().any(|(c, _)| c.start == range.start) {
+        pad
+    } else {
+        0.
+    };
+    let end = if chips.iter().any(|(c, _)| c.end == range.end) {
+        pad
+    } else {
+        0.
+    };
     (start, end)
 }
 
@@ -724,7 +911,9 @@ fn chip_rects(pieces: &[Piece], line_height: f32) -> Vec<(usize, f32, f32, Hsla,
         let (left, right) = (p.x - reach(p.pad.0), p.x + p.width + reach(p.pad.1));
         let height = chip_height(p.font_size.max(0.), line_height);
         match out.last_mut() {
-            Some(last) if last.0 == p.line && last.3 == colour && (p.x - p.pad.0 - ended).abs() < 1. => {
+            Some(last)
+                if last.0 == p.line && last.3 == colour && (p.x - p.pad.0 - ended).abs() < 1. =>
+            {
                 last.2 = right;
                 last.4 = last.4.max(height);
             }
@@ -736,10 +925,17 @@ fn chip_rects(pieces: &[Piece], line_height: f32) -> Vec<(usize, f32, f32, Hsla,
 }
 
 /// Width of `range`: its text, plus each inline object wholly inside it.
-fn measure_with_objects(objects: &[(Range<usize>, f32)], range: Range<usize>, text_width: impl Fn(Range<usize>) -> f32) -> f32 {
+fn measure_with_objects(
+    objects: &[(Range<usize>, f32)],
+    range: Range<usize>,
+    text_width: impl Fn(Range<usize>) -> f32,
+) -> f32 {
     let mut width = 0.;
     let mut at = range.start;
-    for (r, w) in objects.iter().filter(|(r, _)| r.start >= range.start && r.end <= range.end) {
+    for (r, w) in objects
+        .iter()
+        .filter(|(r, _)| r.start >= range.start && r.end <= range.end)
+    {
         if at < r.start {
             width += text_width(at..r.start);
         }
@@ -753,7 +949,10 @@ fn measure_with_objects(objects: &[(Range<usize>, f32)], range: Range<usize>, te
 }
 
 /// The style spans intersecting `range`, cut to it.
-fn spans_in(spans: &[(Range<usize>, TextRun)], range: Range<usize>) -> impl Iterator<Item = (Range<usize>, &TextRun)> {
+fn spans_in(
+    spans: &[(Range<usize>, TextRun)],
+    range: Range<usize>,
+) -> impl Iterator<Item = (Range<usize>, &TextRun)> {
     spans.iter().filter_map(move |(r, run)| {
         let start = r.start.max(range.start);
         let end = r.end.min(range.end);
@@ -765,7 +964,11 @@ fn spans_in(spans: &[(Range<usize>, TextRun)], range: Range<usize>) -> impl Iter
 /// right-to-left piece is put between two RLMs so that the neutrals at its
 /// edges resolve to right to left under the shaper's left-to-right base.
 fn shaping_text(slice: &str, rtl: bool) -> (String, usize) {
-    if rtl { (format!("{RLM}{slice}{RLM}"), 2 * RLM.len()) } else { (slice.to_owned(), 0) }
+    if rtl {
+        (format!("{RLM}{slice}{RLM}"), 2 * RLM.len())
+    } else {
+        (slice.to_owned(), 0)
+    }
 }
 
 /// Every offset where the style or link changes, with 0 and `text.len()`,
@@ -817,23 +1020,41 @@ mod tests {
 
     #[test]
     fn a_card_side_overrides_the_line_direction() {
-        let options = LayoutOptions { base: BaseDirection::Auto { fallback: Direction::Rtl }, max_width: 100.0, atoms: &[] };
+        let options = LayoutOptions {
+            base: BaseDirection::Auto {
+                fallback: Direction::Rtl,
+            },
+            max_width: 100.0,
+            atoms: &[],
+        };
         let layout = layout_paragraph("0:44 / 3:39 Now", &options, |_, r| r.len() as f32);
         let line = &layout.lines[0];
         assert_eq!(line.direction, Direction::Ltr);
         // its own direction: on the left; in an Arabic card: on the right
         assert_eq!(line_x(line, 100.0, None), 0.0);
-        assert_eq!(line_x(line, 100.0, Some(Direction::Rtl)), 100.0 - line.width);
+        assert_eq!(
+            line_x(line, 100.0, Some(Direction::Rtl)),
+            100.0 - line.width
+        );
         assert_eq!(line_x(line, 100.0, Some(Direction::Ltr)), 0.0);
     }
 
     /// (qa27) A `text_center()` box centres every line, unless a side is set.
     #[test]
     fn a_centred_box_centres_each_line() {
-        let options = LayoutOptions { base: BaseDirection::Fixed(Direction::Rtl), max_width: 100.0, atoms: &[] };
-        let layout = layout_paragraph("أهد هذا السيرفر", &options, |_, r| r.len() as f32);
+        let options = LayoutOptions {
+            base: BaseDirection::Fixed(Direction::Rtl),
+            max_width: 100.0,
+            atoms: &[],
+        };
+        let layout = layout_paragraph("أهد هذا السيرفر", &options, |_, r| {
+            r.len() as f32
+        });
         let line = &layout.lines[0];
-        assert_eq!(line_x_in(line, 100.0, None, true), (100.0 - line.width) / 2.0);
+        assert_eq!(
+            line_x_in(line, 100.0, None, true),
+            (100.0 - line.width) / 2.0
+        );
         assert_eq!(line_x_in(line, 100.0, None, false), 100.0 - line.width);
         assert_eq!(line_x_in(line, 100.0, Some(Direction::Ltr), true), 0.0);
     }
@@ -856,9 +1077,15 @@ mod tests {
 
     #[test]
     fn pieces_go_left_to_right_or_right_to_left() {
-        assert_eq!(place_pieces(10.0, 30.0, false, &[10.0, 20.0]), vec![10.0, 20.0]);
+        assert_eq!(
+            place_pieces(10.0, 30.0, false, &[10.0, 20.0]),
+            vec![10.0, 20.0]
+        );
         // Logical first piece sits at the right edge of a right-to-left run.
-        assert_eq!(place_pieces(10.0, 30.0, true, &[10.0, 20.0]), vec![30.0, 10.0]);
+        assert_eq!(
+            place_pieces(10.0, 30.0, true, &[10.0, 20.0]),
+            vec![30.0, 10.0]
+        );
     }
 
     #[test]
@@ -886,7 +1113,11 @@ mod tests {
         assert_eq!(chip_pads(&chips, &(0..12), 4.), 16.);
         // any cut adds up to the whole
         for cut in 0..=12 {
-            assert_eq!(chip_pads(&chips, &(0..cut), 4.) + chip_pads(&chips, &(cut..12), 4.), 16., "cut at {cut}");
+            assert_eq!(
+                chip_pads(&chips, &(0..cut), 4.) + chip_pads(&chips, &(cut..12), 4.),
+                16.,
+                "cut at {cut}"
+            );
         }
         // a piece: its own ends only
         assert_eq!(chip_edges(&chips, &(2..6), 4.), (4., 4.));
@@ -940,17 +1171,32 @@ mod tests {
         let rects = chip_rects(&pieces, 20.);
         assert_eq!(rects.len(), 2);
         assert_eq!((rects[0].0, rects[0].1, rects[0].2), (0, 0., 66.));
-        assert_eq!((rects[1].0, rects[1].1, rects[1].2), (1, -CHIP_REACH, 50. + CHIP_REACH));
+        assert_eq!(
+            (rects[1].0, rects[1].1, rects[1].2),
+            (1, -CHIP_REACH, 50. + CHIP_REACH)
+        );
         assert_eq!(rects[0].4, 18.);
         // a gap between two spans: two chips
-        let apart = vec![piece(0, 4., 20., (4., 4.), code), piece(0, 40., 20., (4., 4.), code)];
+        let apart = vec![
+            piece(0, 4., 20., (4., 4.), code),
+            piece(0, 40., 20., (4., 4.), code),
+        ];
         assert_eq!(chip_rects(&apart, 20.).len(), 2);
         // two mentions with a space between them: two chips that do not touch
-        let two = chip_rects(&[piece(0, 0., 20., (0., 0.), mention), piece(0, 24., 20., (0., 0.), mention)], 20.);
+        let two = chip_rects(
+            &[
+                piece(0, 0., 20., (0., 0.), mention),
+                piece(0, 24., 20., (0., 0.), mention),
+            ],
+            20.,
+        );
         assert_eq!(two.len(), 2);
         assert!(two[0].2 < two[1].1);
         // a right-to-left run gives its pieces right to left: still one chip
-        let rtl = vec![piece(0, 42., 20., (0., 4.), code), piece(0, 4., 38., (4., 0.), code)];
+        let rtl = vec![
+            piece(0, 42., 20., (0., 4.), code),
+            piece(0, 4., 38., (4., 0.), code),
+        ];
         assert_eq!(chip_rects(&rtl, 20.).len(), 1);
     }
 

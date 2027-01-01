@@ -8,16 +8,21 @@
 //! when made and redraws while the meter moves), or [`render`] inside a
 //! view that observes `voice::entity`.
 
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 #[allow(unused_imports)]
 use crate::ui::side::Side as _;
-use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
-use gpui::{StatefulInteractiveElement, AnyElement, App, Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div, px, relative};
+use gpui::{
+    AnyElement, App, Context, Entity, IntoElement, ParentElement, Render,
+    StatefulInteractiveElement, Styled, Window, div, px, relative,
+};
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::t;
 use zrzur_voice::{Settings, Suppression};
 
 use super::colors;
-use super::settings::parts::{self, Variant, hrow, row, row_button, section, select, slider, slider_value};
+use super::settings::parts::{
+    self, Variant, hrow, row, row_button, section, select, slider, slider_value,
+};
 use crate::state::AppState;
 use crate::theme::Palette;
 use crate::voice;
@@ -57,10 +62,38 @@ pub fn render(_state: &Entity<AppState>, cx: &App) -> AnyElement {
 
     // `VoiceInputOptions`: each device and how loud it is, in one box
     let devices = section(t("Devices"))
-        .row(row("vs-mic", t("Microphone")).icon(L::Mic).control(device_select(&p, "vs-mic-s", &inputs, &settings.input, true)))
-        .row(row("vs-in-vol", t("Input volume")).icon_el(gpui::div()).control(volume(&p, "vs-in-vol-s", settings.input_volume, true)))
-        .row(row("vs-out", t("Speaker")).icon(L::Volume2).control(device_select(&p, "vs-out-s", &outputs, &settings.output, false)))
-        .row(row("vs-out-vol", t("Output volume")).icon_el(gpui::div()).control(volume(&p, "vs-out-vol-s", settings.output_volume, false)));
+        .row(
+            row("vs-mic", t("Microphone"))
+                .icon(L::Mic)
+                .control(device_select(
+                    &p,
+                    "vs-mic-s",
+                    &inputs,
+                    &settings.input,
+                    true,
+                )),
+        )
+        .row(
+            row("vs-in-vol", t("Input volume"))
+                .icon_el(gpui::div())
+                .control(volume(&p, "vs-in-vol-s", settings.input_volume, true)),
+        )
+        .row(
+            row("vs-out", t("Speaker"))
+                .icon(L::Volume2)
+                .control(device_select(
+                    &p,
+                    "vs-out-s",
+                    &outputs,
+                    &settings.output,
+                    false,
+                )),
+        )
+        .row(
+            row("vs-out-vol", t("Output volume"))
+                .icon_el(gpui::div())
+                .control(volume(&p, "vs-out-vol-s", settings.output_volume, false)),
+        );
     // `PushToTalkOptions` (lane setx: input mode, push-to-talk key, or the
     // input sensitivity under voice activity)
     let talking = section(t("Talking")).rows(super::settings::voice_ptt::rows(&p, _state, cx));
@@ -74,26 +107,47 @@ pub fn render(_state: &Entity<AppState>, cx: &App) -> AnyElement {
     // (lane toggles) `VoiceProcessingOptions`: echo cancellation and
     // automatic volume, both on by default, read by the audio path at once
     // (zrzur-voice `set_processing`). "Music mode" waits for stereo sending.
-    let flip_echo = |cx: &mut App| voice::update_settings(cx, |s: &mut Settings| s.echo_cancellation = !s.echo_cancellation);
-    let flip_gain = |cx: &mut App| voice::update_settings(cx, |s: &mut Settings| s.auto_gain = !s.auto_gain);
+    let flip_echo = |cx: &mut App| {
+        voice::update_settings(cx, |s: &mut Settings| {
+            s.echo_cancellation = !s.echo_cancellation
+        })
+    };
+    let flip_gain =
+        |cx: &mut App| voice::update_settings(cx, |s: &mut Settings| s.auto_gain = !s.auto_gain);
     let processing = processing
         .row(
             row("vs-echo", t("Echo cancellation"))
                 .icon(L::Volume2)
                 .description(t("For speakers instead of headphones."))
                 .on_click(move |_, cx| flip_echo(cx))
-                .control(parts::toggle(&p, "vs-echo-t", settings.echo_cancellation, move |_, _, cx| flip_echo(cx))),
+                .control(parts::toggle(
+                    &p,
+                    "vs-echo-t",
+                    settings.echo_cancellation,
+                    move |_, _, cx| flip_echo(cx),
+                )),
         )
         .row(
             row("vs-agc", t("Automatic volume"))
                 .icon(L::SlidersHorizontal)
                 .description(t("Evens out your volume."))
                 .on_click(move |_, cx| flip_gain(cx))
-                .control(parts::toggle(&p, "vs-agc-t", settings.auto_gain, move |_, _, cx| flip_gain(cx))),
+                .control(parts::toggle(
+                    &p,
+                    "vs-agc-t",
+                    settings.auto_gain,
+                    move |_, _, cx| flip_gain(cx),
+                )),
         );
     // what you hear, on your side only
-    let flip_even = |cx: &mut App| voice::update_settings(cx, |s: &mut Settings| s.even_voices = !s.even_voices);
-    let flip_over = |cx: &mut App| voice::update_settings(cx, |s: &mut Settings| s.voices_over_streams = !s.voices_over_streams);
+    let flip_even = |cx: &mut App| {
+        voice::update_settings(cx, |s: &mut Settings| s.even_voices = !s.even_voices)
+    };
+    let flip_over = |cx: &mut App| {
+        voice::update_settings(cx, |s: &mut Settings| {
+            s.voices_over_streams = !s.voices_over_streams
+        })
+    };
     let listening = section(t("What you hear"))
         .row(
             row("vs-even", t("Even out voices"))
@@ -110,16 +164,37 @@ pub fn render(_state: &Entity<AppState>, cx: &App) -> AnyElement {
                 .control(parts::toggle(&p, "vs-over-t", settings.voices_over_streams, move |_, _, cx| flip_over(cx))),
         );
     // `MicTestOptions`
-    let db = if level > 0.0 { 20.0 * level.log10() } else { -60.0 };
-    let fill = if testing || in_call { ((db + 60.0) / 60.0).clamp(0.0, 1.0) } else { 0.0 };
-    let mut test_button = row_button(&p, "vs-test", if testing { t("Stop") } else { t("Start") }, if testing { Variant::Tonal } else { Variant::Filled })
-        .h(px(32.))
-        .on_click(|_, _, cx| voice::toggle_mic_test(cx));
+    let db = if level > 0.0 {
+        20.0 * level.log10()
+    } else {
+        -60.0
+    };
+    let fill = if testing || in_call {
+        ((db + 60.0) / 60.0).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let mut test_button = row_button(
+        &p,
+        "vs-test",
+        if testing { t("Stop") } else { t("Start") },
+        if testing {
+            Variant::Tonal
+        } else {
+            Variant::Filled
+        },
+    )
+    .h(px(32.))
+    .on_click(|_, _, cx| voice::toggle_mic_test(cx));
     if in_call && !testing {
         test_button = test_button.opacity(0.5);
     }
-    let mut test = section("")
-        .row(row("vs-hear", t("Microphone test")).icon(L::AudioLines).description(t("Nothing is recorded or sent.")).control(test_button));
+    let mut test = section("").row(
+        row("vs-hear", t("Microphone test"))
+            .icon(L::AudioLines)
+            .description(t("Nothing is recorded or sent."))
+            .control(test_button),
+    );
     if testing {
         test = test
             .child(
@@ -130,14 +205,22 @@ pub fn render(_state: &Entity<AppState>, cx: &App) -> AnyElement {
                         .rounded(px(999.))
                         .overflow_hidden()
                         .bg(p.field)
-                        .child(div().h_full().rounded(px(999.)).bg(gpui::rgb(0x23A55A)).w(relative(fill))),
+                        .child(
+                            div()
+                                .h_full()
+                                .rounded(px(999.))
+                                .bg(gpui::rgb(0x23A55A))
+                                .w(relative(fill)),
+                        ),
                 ),
             )
             .row(
                 row("vs-hear-loop", t("Hear yourself"))
                     .icon(L::Headphones)
                     .description(t("Live, as others hear you. Use headphones."))
-                    .control(parts::toggle(&p, "vs-hear-t", hear, |v, _, cx| voice::set_hear_yourself(v, cx))),
+                    .control(parts::toggle(&p, "vs-hear-t", hear, |v, _, cx| {
+                        voice::set_hear_yourself(v, cx)
+                    })),
             );
     }
 
@@ -145,7 +228,10 @@ pub fn render(_state: &Entity<AppState>, cx: &App) -> AnyElement {
     let sb = crate::ui::voice::soundboard::choices();
     let toggle_muted = |cx: &mut App| {
         let c = crate::ui::voice::soundboard::choices();
-        crate::ui::voice::soundboard::set_choices(crate::ui::voice::soundboard::Choices { muted: !c.muted, ..c });
+        crate::ui::voice::soundboard::set_choices(crate::ui::voice::soundboard::Choices {
+            muted: !c.muted,
+            ..c
+        });
         cx.refresh_windows();
     };
     let soundboard = section(t("Soundboard"))
@@ -153,22 +239,32 @@ pub fn render(_state: &Entity<AppState>, cx: &App) -> AnyElement {
             row("vs-sb-mute", t("Mute the soundboard"))
                 .icon(L::VolumeX)
                 .on_click(move |_, cx| toggle_muted(cx))
-                .control(parts::toggle(&p, "vs-sb-mute-t", sb.muted, move |_, _, cx| toggle_muted(cx))),
+                .control(parts::toggle(
+                    &p,
+                    "vs-sb-mute-t",
+                    sb.muted,
+                    move |_, _, cx| toggle_muted(cx),
+                )),
         )
         .row(
-            row("vs-sb-vol", t("Soundboard volume")).icon(L::Music).disabled(sb.muted).control(
-                hrow()
-                    .items_center()
-                    .gap(px(12.))
-                    .child(slider(&p, "vs-sb-vol-s", sb.volume, 248., |f, _, cx| {
-                        // step 0.05
-                        let v = (f * 20.0).round() / 20.0;
-                        let c = crate::ui::voice::soundboard::choices();
-                        crate::ui::voice::soundboard::set_choices(crate::ui::voice::soundboard::Choices { volume: v, ..c });
-                        cx.refresh_windows();
-                    }))
-                    .child(slider_value(&p, format!("{:.0}%", sb.volume * 100.0))),
-            ),
+            row("vs-sb-vol", t("Soundboard volume"))
+                .icon(L::Music)
+                .disabled(sb.muted)
+                .control(
+                    hrow()
+                        .items_center()
+                        .gap(px(12.))
+                        .child(slider(&p, "vs-sb-vol-s", sb.volume, 248., |f, _, cx| {
+                            // step 0.05
+                            let v = (f * 20.0).round() / 20.0;
+                            let c = crate::ui::voice::soundboard::choices();
+                            crate::ui::voice::soundboard::set_choices(
+                                crate::ui::voice::soundboard::Choices { volume: v, ..c },
+                            );
+                            cx.refresh_windows();
+                        }))
+                        .child(slider_value(&p, format!("{:.0}%", sb.volume * 100.0))),
+                ),
         );
 
     parts::page()
@@ -182,24 +278,42 @@ pub fn render(_state: &Entity<AppState>, cx: &App) -> AnyElement {
 }
 
 /// The device menu (`SelectWidth` 280): the system's default first.
-fn device_select(p: &Palette, id: &'static str, names: &[String], chosen: &str, input: bool) -> impl IntoElement {
-    let shown = if chosen.is_empty() { t("Default").into_owned() } else { chosen.to_owned() };
+fn device_select(
+    p: &Palette,
+    id: &'static str,
+    names: &[String],
+    chosen: &str,
+    input: bool,
+) -> impl IntoElement {
+    let shown = if chosen.is_empty() {
+        t("Default").into_owned()
+    } else {
+        chosen.to_owned()
+    };
     let names = names.to_vec();
     let chosen = chosen.to_owned();
     select(p, id, shown, 280., move |mut menu, _, _| {
         for name in std::iter::once(String::new()).chain(names.iter().cloned()) {
-            let label = if name.is_empty() { t("Default").into_owned() } else { name.clone() };
+            let label = if name.is_empty() {
+                t("Default").into_owned()
+            } else {
+                name.clone()
+            };
             let checked = name == chosen;
-            menu = menu.item(SelectItem::new(label).checked(checked).on_click(move |_, _, cx| {
-                let pick = name.clone();
-                voice::update_settings(cx, move |s: &mut Settings| {
-                    if input {
-                        s.input = pick;
-                    } else {
-                        s.output = pick;
-                    }
-                })
-            }));
+            menu = menu.item(
+                SelectItem::new(label)
+                    .checked(checked)
+                    .on_click(move |_, _, cx| {
+                        let pick = name.clone();
+                        voice::update_settings(cx, move |s: &mut Settings| {
+                            if input {
+                                s.input = pick;
+                            } else {
+                                s.output = pick;
+                            }
+                        })
+                    }),
+            );
         }
         menu
     })
@@ -245,16 +359,26 @@ fn suppression_hint(level: Suppression) -> String {
 }
 
 fn suppression_select(p: &Palette, current: Suppression) -> impl IntoElement {
-    select(p, "vs-ns-s", suppression_name(current), 280., move |mut menu, _, _| {
-        for level in Suppression::ALL {
-            menu = menu.item(
-                SelectItem::new(suppression_name(level))
-                    .checked(level == current)
-                    .on_click(move |_, _, cx| voice::update_settings(cx, move |s: &mut Settings| s.suppression = level)),
-            );
-        }
-        menu
-    })
+    select(
+        p,
+        "vs-ns-s",
+        suppression_name(current),
+        280.,
+        move |mut menu, _, _| {
+            for level in Suppression::ALL {
+                menu = menu.item(
+                    SelectItem::new(suppression_name(level))
+                        .checked(level == current)
+                        .on_click(move |_, _, cx| {
+                            voice::update_settings(cx, move |s: &mut Settings| {
+                                s.suppression = level
+                            })
+                        }),
+                );
+            }
+            menu
+        },
+    )
 }
 
 /// For a view that shows the page without [`VoiceSettingsPage`]: read the

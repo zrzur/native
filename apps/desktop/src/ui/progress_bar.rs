@@ -35,15 +35,33 @@ const SEGMENT_MIN: f32 = 14.;
 // ------------------------------------------------------------- detection
 
 /// The bar's track characters.
-const TRACK: &[char] = &['▬', '━', '─', '=', '▭', '■', '□', '▰', '▱', '═', '—', '▂', '█', '░', '▒', '▓', '-'];
+const TRACK: &[char] = &[
+    '▬', '━', '─', '=', '▭', '■', '□', '▰', '▱', '═', '—', '▂', '█', '░', '▒', '▓', '-',
+];
 /// The position markers.
-const MARKERS: &[char] = &['🔘', '●', '○', '⚪', '⚫', '◉', '⬤', '◯', '◎', '⦿', '▶', '►', '◆', '♦', '⏺', '🔵', '🔴', '🟢', '🟣', '|'];
+const MARKERS: &[char] = &[
+    '🔘', '●', '○', '⚪', '⚫', '◉', '⬤', '◯', '◎', '⦿', '▶', '►', '◆', '♦', '⏺', '🔵', '🔴', '🟢',
+    '🟣', '|',
+];
 /// Filled / unfilled pairs (a bar without a marker). A line all of one kind
 /// is a divider or a pattern, not a bar (`─────`, `-----`, `■■■■■`).
-const PAIRS: &[(char, char)] = &[('▰', '▱'), ('■', '□'), ('█', '░'), ('▓', '░'), ('█', '▒'), ('━', '─'), ('▬', '▭'), ('=', '-'), ('═', '─')];
+const PAIRS: &[(char, char)] = &[
+    ('▰', '▱'),
+    ('■', '□'),
+    ('█', '░'),
+    ('▓', '░'),
+    ('█', '▒'),
+    ('━', '─'),
+    ('▬', '▭'),
+    ('=', '-'),
+    ('═', '─'),
+];
 /// What may stand beside a bar on its line: brackets, separators, the
 /// player's own icons.
-const DECOR: &[char] = &['[', ']', '(', ')', '|', '/', '•', '·', '`', '⏸', '⏯', '⏵', '⏹', '⏭', '⏮', '🔊', '🔉', '🔈', '🔇', '\u{FE0F}', '\u{200B}', '\u{2068}', '\u{2069}', '\u{200E}', '\u{200F}', ':'];
+const DECOR: &[char] = &[
+    '[', ']', '(', ')', '|', '/', '•', '·', '`', '⏸', '⏯', '⏵', '⏹', '⏭', '⏮', '🔊', '🔉', '🔈',
+    '🔇', '\u{FE0F}', '\u{200B}', '\u{2068}', '\u{2069}', '\u{200E}', '\u{200F}', ':',
+];
 
 /// A bar found in a bot's text.
 #[derive(Debug, Clone, PartialEq)]
@@ -75,7 +93,11 @@ fn is_track(c: char) -> bool {
 /// `m:ss`, `mm:ss`, `h:mm:ss`; seconds.
 fn time_secs(s: &str) -> Option<u64> {
     let parts: Vec<&str> = s.split(':').collect();
-    if !(2..=3).contains(&parts.len()) || parts.iter().any(|p| p.is_empty() || p.len() > 2 || !p.bytes().all(|b| b.is_ascii_digit())) {
+    if !(2..=3).contains(&parts.len())
+        || parts
+            .iter()
+            .any(|p| p.is_empty() || p.len() > 2 || !p.bytes().all(|b| b.is_ascii_digit()))
+    {
         return None;
     }
     // minutes and seconds after the first part are two digits
@@ -125,7 +147,9 @@ fn take_times(line: &str) -> Option<((String, String), String)> {
 /// A line that is only a time pair.
 fn times_line(line: &str) -> Option<(String, String)> {
     let (t, rest) = take_times(line)?;
-    rest.chars().all(|c| c.is_whitespace() || DECOR.contains(&c)).then_some(t)
+    rest.chars()
+        .all(|c| c.is_whitespace() || DECOR.contains(&c))
+        .then_some(t)
 }
 
 /// Reads a bar line; `None` for anything else.
@@ -141,7 +165,11 @@ pub fn parse_bar(line: &str) -> Option<TextBar> {
     // the longest run of track and marker characters
     let chars: Vec<char> = rest.chars().filter(|c| *c != '\u{FE0F}').collect();
     let (mut best, mut start) = ((0usize, 0usize), None::<usize>);
-    for (i, c) in chars.iter().enumerate().chain(std::iter::once((chars.len(), &' '))) {
+    for (i, c) in chars
+        .iter()
+        .enumerate()
+        .chain(std::iter::once((chars.len(), &' ')))
+    {
         let inside = i < chars.len() && (is_track(*c) || is_marker(*c));
         match (inside, start) {
             (true, None) => start = Some(i),
@@ -158,14 +186,22 @@ pub fn parse_bar(line: &str) -> Option<TextBar> {
     // the rest of the line: only spaces, brackets and the player's icons
     // (a leading ▶ before a space is an icon, not the marker)
     let outside = chars[..best.0].iter().chain(&chars[best.1..]);
-    if !outside.clone().all(|c| c.is_whitespace() || DECOR.contains(c) || matches!(c, '▶' | '►')) {
+    if !outside
+        .clone()
+        .all(|c| c.is_whitespace() || DECOR.contains(c) || matches!(c, '▶' | '►'))
+    {
         return None;
     }
     let tracks = run.iter().filter(|c| is_track(**c)).count();
     if tracks < 4 {
         return None;
     }
-    let markers: Vec<usize> = run.iter().enumerate().filter(|(_, c)| is_marker(**c)).map(|(i, _)| i).collect();
+    let markers: Vec<usize> = run
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| is_marker(**c))
+        .map(|(i, _)| i)
+        .collect();
     let ratio = match markers.as_slice() {
         // one marker: where it stands among the positions
         [at] => {
@@ -177,7 +213,9 @@ pub fn parse_bar(line: &str) -> Option<TextBar> {
         }
         [] => {
             // filled and unfilled characters of one pair, nothing else
-            let (filled, _) = PAIRS.iter().find(|(f, u)| run.iter().all(|c| c == f || c == u))?;
+            let (filled, _) = PAIRS
+                .iter()
+                .find(|(f, u)| run.iter().all(|c| c == f || c == u))?;
             let n = run.iter().filter(|c| *c == filled).count();
             if n == 0 || n == run.len() {
                 return None;
@@ -202,7 +240,10 @@ pub fn parse_bar(line: &str) -> Option<TextBar> {
         },
         None => ratio,
     };
-    Some(TextBar { ratio: ratio.clamp(0., 1.), times })
+    Some(TextBar {
+        ratio: ratio.clamp(0., 1.),
+        times,
+    })
 }
 
 /// Sorts a block's lines: `None` for a line that is not plain text (a
@@ -217,17 +258,25 @@ pub fn classify(lines: &[Option<String>]) -> Vec<LineKind> {
         if out[i] != LineKind::Text {
             continue;
         }
-        let Some(mut bar) = text(i).and_then(parse_bar) else { continue };
+        let Some(mut bar) = text(i).and_then(parse_bar) else {
+            continue;
+        };
         if bar.times.is_none() {
             let near = |j: usize| text(j).and_then(times_line);
-            let after = [i + 1, i + 2].into_iter().find(|&j| j < lines.len() && !empty(j)).filter(|&j| j == i + 1 || empty(i + 1));
+            let after = [i + 1, i + 2]
+                .into_iter()
+                .find(|&j| j < lines.len() && !empty(j))
+                .filter(|&j| j == i + 1 || empty(i + 1));
             let before = [i.checked_sub(1), i.checked_sub(2)]
                 .into_iter()
                 .flatten()
                 .find(|&j| !empty(j))
                 .filter(|&j| j + 1 == i || (i >= 1 && empty(i - 1)))
                 .filter(|&j| out[j] == LineKind::Text);
-            if let Some((j, t)) = after.and_then(|j| near(j).map(|t| (j, t))).or_else(|| before.and_then(|j| near(j).map(|t| (j, t)))) {
+            if let Some((j, t)) = after
+                .and_then(|j| near(j).map(|t| (j, t)))
+                .or_else(|| before.and_then(|j| near(j).map(|t| (j, t))))
+            {
                 if let (Some(c), Some(total)) = (time_secs(&t.0), time_secs(&t.1)) {
                     bar.ratio = (c as f32 / total as f32).clamp(0., 1.);
                 }
@@ -244,7 +293,11 @@ pub fn classify(lines: &[Option<String>]) -> Vec<LineKind> {
 pub fn clock(ms: u64) -> String {
     let s = ms / 1000;
     let (h, m, s) = (s / 3600, (s / 60) % 60, s % 60);
-    if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m}:{s:02}")
+    }
 }
 
 /// How many of the 14 segments are filled.
@@ -265,7 +318,10 @@ thread_local! {
 /// Draws a card's text with its colour (and whether a live bar replaces
 /// its text bars).
 pub fn with_card<R>(accent: Option<Hsla>, live: bool, f: impl FnOnce() -> R) -> R {
-    let before = (ACCENT.with(|a| a.replace(accent)), LIVE.with(|l| l.replace(live)));
+    let before = (
+        ACCENT.with(|a| a.replace(accent)),
+        LIVE.with(|l| l.replace(live)),
+    );
     let out = f();
     ACCENT.with(|a| a.set(before.0));
     LIVE.with(|l| l.set(before.1));
@@ -287,24 +343,53 @@ fn accent(p: &Palette) -> Hsla {
 /// the start side: the left in English, the right in Arabic.
 pub fn segments_left_to_right(ratio: f32, rtl: bool) -> Vec<bool> {
     let on = filled(ratio);
-    (0..SEGMENTS).map(|i| if rtl { i >= SEGMENTS - on } else { i < on }).collect()
+    (0..SEGMENTS)
+        .map(|i| if rtl { i >= SEGMENTS - on } else { i < on })
+        .collect()
 }
 
 /// The times from left to right: the current one on the start side.
 pub fn times_left_to_right<T>(current: T, total: T, rtl: bool) -> (T, T) {
-    if rtl { (total, current) } else { (current, total) }
+    if rtl {
+        (total, current)
+    } else {
+        (current, total)
+    }
 }
 
 /// Design C: the times (if any) around 14 rounded segments, starting on
 /// the `rtl` side (the interface's, [`crate::ui::embeds::message_rtl`]).
-pub fn bar(p: &Palette, ratio: f32, times: Option<(String, String)>, paused: bool, rtl: bool) -> AnyElement {
+pub fn bar(
+    p: &Palette,
+    ratio: f32,
+    times: Option<(String, String)>,
+    paused: bool,
+    rtl: bool,
+) -> AnyElement {
     let fill = accent(p);
     let fill = if paused { fill.opacity(0.5) } else { fill };
     // a real surface of the theme, a step above the card
     let track = p.slate2;
-    let segments = div().flex_1().min_w(px(SEGMENTS as f32 * SEGMENT_MIN + (SEGMENTS - 1) as f32 * SEGMENT_GAP)).flex().flex_row().items_center().gap(px(SEGMENT_GAP)).children(
-        segments_left_to_right(ratio, rtl).into_iter().map(|on| div().flex_1().h(px(SEGMENT_HEIGHT)).rounded(px(SEGMENT_HEIGHT / 2.)).bg(if on { fill } else { track })),
-    );
+    // its full width where there is room, smaller in a narrow chat (the card
+    // ran off the side of a call's chat)
+    let segments = div()
+        .w(px(
+            SEGMENTS as f32 * SEGMENT_MIN + (SEGMENTS - 1) as f32 * SEGMENT_GAP
+        ))
+        .flex_grow(1.)
+        .flex_shrink(1.)
+        .min_w(px(SEGMENTS as f32 * SEGMENT_GAP * 2.))
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(SEGMENT_GAP))
+        .children(segments_left_to_right(ratio, rtl).into_iter().map(|on| {
+            div()
+                .flex_1()
+                .h(px(SEGMENT_HEIGHT))
+                .rounded(px(SEGMENT_HEIGHT / 2.))
+                .bg(if on { fill } else { track })
+        }));
     let time = |t: String, colour: Hsla| {
         div()
             .flex_none()
@@ -314,12 +399,23 @@ pub fn bar(p: &Palette, ratio: f32, times: Option<(String, String)>, paused: boo
             .font_features(FontFeatures(Arc::new(vec![("tnum".into(), 1)])))
             .child(t)
     };
-    let (current_colour, total_colour) = (if paused { p.fg_muted } else { p.fg_secondary }, p.fg_secondary);
+    let (current_colour, total_colour) = (
+        if paused { p.fg_muted } else { p.fg_secondary },
+        p.fg_secondary,
+    );
     // laid out left to right in the order the interface reads: mirrored in Arabic
-    let mut row = div().w_full().min_w_0().flex().flex_row().items_center().gap(px(TIME_GAP)).py(px(2.));
+    let mut row = div()
+        .w_full()
+        .min_w_0()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(TIME_GAP))
+        .py(px(2.));
     match times {
         Some((c, t)) => {
-            let (left, right) = times_left_to_right(time(c, current_colour), time(t, total_colour), rtl);
+            let (left, right) =
+                times_left_to_right(time(c, current_colour), time(t, total_colour), rtl);
             row = row.child(left).child(segments).child(right);
         }
         None => row = row.child(segments),
@@ -341,7 +437,10 @@ thread_local! {
 }
 
 fn now_ms() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 /// A live bar where it stands now; while it moves, a redraw comes at the
@@ -349,7 +448,13 @@ fn now_ms() -> i64 {
 pub fn live(p: &Palette, progress: zrzur_core::embed_progress::Progress, rtl: bool) -> AnyElement {
     let now = now_ms();
     let at = progress.at(now);
-    let el = bar(p, at.ratio(), Some((clock(at.elapsed_ms), clock(at.duration_ms))), at.paused, rtl);
+    let el = bar(
+        p,
+        at.ratio(),
+        Some((clock(at.elapsed_ms), clock(at.duration_ms))),
+        at.paused,
+        rtl,
+    );
     if !at.running() {
         return el;
     }
@@ -359,9 +464,12 @@ pub fn live(p: &Palette, progress: zrzur_core::embed_progress::Progress, rtl: bo
         .relative()
         .child(el)
         .child(
-            gpui::canvas(|_, _, _| {}, move |_, _, _, cx: &mut App| schedule_tick(wait, cx))
-                .absolute()
-                .size_0(),
+            gpui::canvas(
+                |_, _, _| {},
+                move |_, _, _, cx: &mut App| schedule_tick(wait, cx),
+            )
+            .absolute()
+            .size_0(),
         )
         .into_any_element()
 }
@@ -371,7 +479,9 @@ fn schedule_tick(wait_ms: u64, cx: &mut App) {
         return;
     }
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
-        cx.background_executor().timer(Duration::from_millis(wait_ms.clamp(50, 1005))).await;
+        cx.background_executor()
+            .timer(Duration::from_millis(wait_ms.clamp(50, 1005)))
+            .await;
         TICK.with(|t| t.set(false));
         let _ = cx.update(|cx| cx.refresh_windows());
     })
@@ -427,7 +537,9 @@ mod tests {
     #[test]
     fn times_on_the_next_or_previous_line() {
         let k = classify(&lines("▬▬●▬▬▬▬▬▬▬▬\n0:44 / 3:39"));
-        assert!(matches!(&k[0], LineKind::Bar(b) if b.times == Some(("0:44".into(), "3:39".into()))));
+        assert!(
+            matches!(&k[0], LineKind::Bar(b) if b.times == Some(("0:44".into(), "3:39".into())))
+        );
         assert_eq!(k[1], LineKind::Consumed);
         let k = classify(&lines("[0:44/3:39]\n▬▬●▬▬▬▬▬▬▬▬"));
         assert_eq!(k[0], LineKind::Consumed);
@@ -445,7 +557,9 @@ mod tests {
 
     #[test]
     fn arabic_around_the_bar() {
-        let k = classify(&lines("يعمل الآن: سيف عامر\n▬▬▬🔘▬▬▬▬▬▬\n0:44 / 3:39\nطلب من ماهر"));
+        let k = classify(&lines(
+            "يعمل الآن: سيف عامر\n▬▬▬🔘▬▬▬▬▬▬\n0:44 / 3:39\nطلب من ماهر",
+        ));
         assert_eq!(k[0], LineKind::Text);
         assert!(matches!(&k[1], LineKind::Bar(_)));
         assert_eq!(k[2], LineKind::Consumed);
@@ -486,7 +600,10 @@ mod tests {
         // a lone times line stays text when no bar is near
         assert_eq!(classify(&lines("0:44 / 3:39")), vec![LineKind::Text]);
         // lines that are not plain text never take part
-        assert_eq!(classify(&[None, Some("0:44 / 3:39".into())]), vec![LineKind::Text, LineKind::Text]);
+        assert_eq!(
+            classify(&[None, Some("0:44 / 3:39".into())]),
+            vec![LineKind::Text, LineKind::Text]
+        );
     }
 
     #[test]

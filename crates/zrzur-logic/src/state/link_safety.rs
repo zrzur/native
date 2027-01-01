@@ -61,9 +61,18 @@ mod tests {
 
     #[test]
     fn origins() {
-        assert_eq!(url_origin("https://Example.COM/a?b#c"), "https://example.com");
-        assert_eq!(url_origin("https://u:p@example.com:443/"), "https://example.com");
-        assert_eq!(url_origin("http://example.com:8080"), "http://example.com:8080");
+        assert_eq!(
+            url_origin("https://Example.COM/a?b#c"),
+            "https://example.com"
+        );
+        assert_eq!(
+            url_origin("https://u:p@example.com:443/"),
+            "https://example.com"
+        );
+        assert_eq!(
+            url_origin("http://example.com:8080"),
+            "http://example.com:8080"
+        );
         assert_eq!(url_origin("http://[::1]:3000/x"), "http://[::1]:3000");
         assert_eq!(url_origin("mailto:a@b.c"), "null");
         assert_eq!(url_origin("javascript://x"), "null");

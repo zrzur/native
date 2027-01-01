@@ -16,7 +16,6 @@ use revolt_models::v0::{
     SoundboardSound, Sticker, User, UserSettings, UserVoiceState, Webhook,
 };
 
-
 /// Ping Packet
 #[derive(Serialize, Deserialize, Debug, Clone)]
 #[serde(untagged)]
@@ -737,14 +736,21 @@ pub enum EventV1 {
     CommunityItemUpdate(revolt_models::v0::CommunityItem),
     /// A design left the public gallery (suspended, archived, deleted).
     /// Ids of designs you never saw can arrive too: ignore them.
-    CommunityItemDelete { id: String },
+    CommunityItemDelete {
+        id: String,
+    },
     /// More people applied a public design
-    CommunityItemPopularity { id: String, popularity: i64 },
+    CommunityItemPopularity {
+        id: String,
+        popularity: i64,
+    },
 
     /// A team you are in changed, or you just joined it (proposal 0008)
     TeamUpdate(revolt_models::v0::Team),
     /// A team you were in ended
-    TeamDelete { id: String },
+    TeamDelete {
+        id: String,
+    },
     /// Someone's place in a team you are in changed. Absent `member`: they
     /// left or were removed (sent to them too).
     TeamMemberUpdate {

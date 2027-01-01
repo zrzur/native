@@ -572,8 +572,13 @@ impl CategoryPermissionsPage {
             &self.state,
             cx,
             move |api| async move {
-                api.put_category_permissions(&server, &category, Some(&role), &json!({ "permissions": { "allow": value.0, "deny": value.1 } }))
-                    .await
+                api.put_category_permissions(
+                    &server,
+                    &category,
+                    Some(&role),
+                    &json!({ "permissions": { "allow": value.0, "deny": value.1 } }),
+                )
+                .await
             },
             |this: &mut Self, r, cx| {
                 this.busy = false;

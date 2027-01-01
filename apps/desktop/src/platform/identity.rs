@@ -29,7 +29,8 @@ pub(crate) fn wide(s: &str) -> Vec<u16> {
 #[cfg(windows)]
 pub fn register() {
     use windows_sys::Win32::System::Registry::{
-        HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SZ, RegCloseKey, RegCreateKeyExW, RegSetValueExW,
+        HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SZ, RegCloseKey,
+        RegCreateKeyExW, RegSetValueExW,
     };
     use windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
 
@@ -57,7 +58,14 @@ pub fn register() {
         }
         let set = |name: &str, value: &str| {
             let v = wide(value);
-            RegSetValueExW(key, wide(name).as_ptr(), 0, REG_SZ, v.as_ptr() as *const u8, (v.len() * 2) as u32);
+            RegSetValueExW(
+                key,
+                wide(name).as_ptr(),
+                0,
+                REG_SZ,
+                v.as_ptr() as *const u8,
+                (v.len() * 2) as u32,
+            );
         };
         set("DisplayName", NAME);
         set("IconUri", &icon.to_string_lossy());
@@ -83,7 +91,14 @@ pub fn register() {
             ) == 0
             {
                 let v = wide(&format!("\"{}\" -ToastActivated", exe.display()));
-                RegSetValueExW(server, std::ptr::null(), 0, REG_SZ, v.as_ptr() as *const u8, (v.len() * 2) as u32);
+                RegSetValueExW(
+                    server,
+                    std::ptr::null(),
+                    0,
+                    REG_SZ,
+                    v.as_ptr() as *const u8,
+                    (v.len() * 2) as u32,
+                );
                 RegCloseKey(server);
             }
         }

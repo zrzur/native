@@ -52,7 +52,12 @@ impl Api {
 
     /// `/bots/:id/verification`: read, ask, change or withdraw a bot's
     /// verification request
-    pub async fn bot_verification_request(&self, bot: &str, op: Op, body: Option<Value>) -> Result<Value> {
+    pub async fn bot_verification_request(
+        &self,
+        bot: &str,
+        op: Op,
+        body: Option<Value>,
+    ) -> Result<Value> {
         self.bot_verification(bot, op.method(), body).await
     }
 
@@ -86,7 +91,10 @@ impl Api {
 /// `GET` on our own GIF service: the answer's `data`. The session token
 /// proves who asks and never follows a redirect (no redirects at all);
 /// `{ result: false }` and non-2xx answers are errors.
-pub async fn gif_service_get(url: &str, token: Option<String>) -> std::result::Result<Value, String> {
+pub async fn gif_service_get(
+    url: &str,
+    token: Option<String>,
+) -> std::result::Result<Value, String> {
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         // (secfix) never left waiting on a stalled answer

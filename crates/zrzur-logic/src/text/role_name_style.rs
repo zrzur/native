@@ -38,13 +38,25 @@ impl NameParts {
     /// From `{ name_font, name_colour, name_effect }` JSON; unknown or
     /// broken values are left out (the server checks them on save)
     pub fn from_json(v: &Value) -> Self {
-        let text = |k: &str| v.get(k).and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_owned);
+        let text = |k: &str| {
+            v.get(k)
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+        };
         NameParts {
             font: text("name_font").filter(|f| f != "default"),
             colours: v
                 .get("name_colour")
                 .and_then(Value::as_array)
-                .map(|a| a.iter().filter_map(Value::as_str).filter(|c| hex6(c)).take(MAX_COLOURS).map(str::to_owned).collect())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(Value::as_str)
+                        .filter(|c| hex6(c))
+                        .take(MAX_COLOURS)
+                        .map(str::to_owned)
+                        .collect()
+                })
                 .unwrap_or_default(),
             effect: text("name_effect"),
         }
@@ -121,7 +133,11 @@ pub fn style_role<'a>(roles: &[RoleEntry<'a>], off: bool) -> Option<&'a NamePart
 
 /// The member's role colour: their highest role that has one
 pub fn role_colour<'a>(roles: &[RoleEntry<'a>]) -> Option<&'a str> {
-    roles.iter().filter(|r| r.colour.is_some_and(|c| !c.is_empty())).min_by_key(|r| r.rank).and_then(|r| r.colour)
+    roles
+        .iter()
+        .filter(|r| r.colour.is_some_and(|c| !c.is_empty()))
+        .min_by_key(|r| r.rank)
+        .and_then(|r| r.colour)
 }
 
 /// The rule (see the module docs). `roles` are the member's roles in this
@@ -142,11 +158,21 @@ pub fn resolve(own: Option<&NameParts>, roles: &[RoleEntry<'_>], off: bool) -> R
         Some(own) => Resolved {
             font: own.font.clone(),
             effect: own.effect.clone(),
-            colours: if role_colour.is_some() { vec![] } else { own.colours.clone() },
+            colours: if role_colour.is_some() {
+                vec![]
+            } else {
+                own.colours.clone()
+            },
             role_colour,
             source: Source::Own,
         },
-        None => Resolved { font: None, effect: None, colours: vec![], role_colour, source: Source::Plain },
+        None => Resolved {
+            font: None,
+            effect: None,
+            colours: vec![],
+            role_colour,
+            source: Source::Plain,
+        },
     }
 }
 
@@ -156,7 +182,11 @@ mod tests {
     use serde_json::json;
 
     fn parts(font: &str, colours: &[&str], effect: Option<&str>) -> NameParts {
-        NameParts { font: Some(font.into()), colours: colours.iter().map(|c| c.to_string()).collect(), effect: effect.map(str::to_owned) }
+        NameParts {
+            font: Some(font.into()),
+            colours: colours.iter().map(|c| c.to_string()).collect(),
+            effect: effect.map(str::to_owned),
+        }
     }
 
     #[test]
@@ -164,10 +194,15 @@ mod tests {
         let v = json!({ "name_font": "kufi", "name_colour": ["#ff7a45", "red", "#FFD166"], "name_effect": "halo" });
         let p = NameParts::from_json(&v);
         assert_eq!(p, parts("kufi", &["#ff7a45", "#FFD166"], Some("halo")));
-        assert_eq!(p.to_json(), json!({ "name_font": "kufi", "name_colour": ["#ff7a45", "#FFD166"], "name_effect": "halo" }));
+        assert_eq!(
+            p.to_json(),
+            json!({ "name_font": "kufi", "name_colour": ["#ff7a45", "#FFD166"], "name_effect": "halo" })
+        );
         assert!(NameParts::from_json(&json!({ "name_font": "default" })).is_empty());
         assert_eq!(NameParts::default().to_json(), json!({}));
-        let many = NameParts::from_json(&json!({ "name_colour": ["#000000", "#000001", "#000002", "#000003", "#000004", "#000005"] }));
+        let many = NameParts::from_json(
+            &json!({ "name_colour": ["#000000", "#000001", "#000002", "#000003", "#000004", "#000005"] }),
+        );
         assert_eq!(many.colours.len(), MAX_COLOURS);
     }
 
@@ -177,9 +212,21 @@ mod tests {
         let mods = parts("kufi", &["#ff0000", "#0000ff"], Some("halo"));
         let vip = parts("mono", &[], None);
         let roles = [
-            RoleEntry { rank: 5, colour: Some("#123456"), style: Some(&vip) },
-            RoleEntry { rank: 1, colour: None, style: Some(&mods) },
-            RoleEntry { rank: 3, colour: Some("#abcdef"), style: None },
+            RoleEntry {
+                rank: 5,
+                colour: Some("#123456"),
+                style: Some(&vip),
+            },
+            RoleEntry {
+                rank: 1,
+                colour: None,
+                style: Some(&mods),
+            },
+            RoleEntry {
+                rank: 3,
+                colour: Some("#abcdef"),
+                style: None,
+            },
         ];
         let r = resolve(Some(&own), &roles, false);
         assert_eq!(r.source, Source::Role);
@@ -194,27 +241,45 @@ mod tests {
     fn a_role_style_without_colours_takes_the_role_colour() {
         let own = parts("script", &["#00ff00"], Some("sheen"));
         let plain = parts("mono", &[], None);
-        let roles = [RoleEntry { rank: 2, colour: Some("linear-gradient(90deg, #ff0000, #0000ff)"), style: Some(&plain) }];
+        let roles = [RoleEntry {
+            rank: 2,
+            colour: Some("linear-gradient(90deg, #ff0000, #0000ff)"),
+            style: Some(&plain),
+        }];
         let r = resolve(Some(&own), &roles, false);
         assert_eq!(r.source, Source::Role);
         assert!(r.colours.is_empty(), "never the member's own colours");
         assert_eq!(r.effect, None, "never the member's own effect");
-        assert_eq!(r.role_colour.as_deref(), Some("linear-gradient(90deg, #ff0000, #0000ff)"));
+        assert_eq!(
+            r.role_colour.as_deref(),
+            Some("linear-gradient(90deg, #ff0000, #0000ff)")
+        );
     }
 
     #[test]
     fn switched_off_or_no_styled_role_keeps_the_own_style() {
         let own = parts("script", &["#00ff00"], Some("sheen"));
         let mods = parts("kufi", &["#ff0000"], None);
-        let styled = [RoleEntry { rank: 1, colour: None, style: Some(&mods) }];
+        let styled = [RoleEntry {
+            rank: 1,
+            colour: None,
+            style: Some(&mods),
+        }];
         let r = resolve(Some(&own), &styled, true);
         assert_eq!(r.source, Source::Own);
         assert_eq!(r.colours, vec!["#00ff00"]);
 
         // a role colour wins over the own colour; font and effect stay
-        let coloured = [RoleEntry { rank: 1, colour: Some("#abcdef"), style: None }];
+        let coloured = [RoleEntry {
+            rank: 1,
+            colour: Some("#abcdef"),
+            style: None,
+        }];
         let r = resolve(Some(&own), &coloured, false);
-        assert_eq!((r.source, r.font.as_deref(), r.effect.as_deref()), (Source::Own, Some("script"), Some("sheen")));
+        assert_eq!(
+            (r.source, r.font.as_deref(), r.effect.as_deref()),
+            (Source::Own, Some("script"), Some("sheen"))
+        );
         assert!(r.colours.is_empty());
         assert_eq!(r.role_colour.as_deref(), Some("#abcdef"));
 
@@ -228,7 +293,18 @@ mod tests {
     fn an_empty_role_style_counts_as_none() {
         let empty = NameParts::default();
         let lower = parts("mono", &[], None);
-        let roles = [RoleEntry { rank: 0, colour: None, style: Some(&empty) }, RoleEntry { rank: 4, colour: None, style: Some(&lower) }];
+        let roles = [
+            RoleEntry {
+                rank: 0,
+                colour: None,
+                style: Some(&empty),
+            },
+            RoleEntry {
+                rank: 4,
+                colour: None,
+                style: Some(&lower),
+            },
+        ];
         assert_eq!(style_role(&roles, false), Some(&lower));
     }
 }

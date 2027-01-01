@@ -254,9 +254,7 @@ impl ForumTagsPage {
         api_call(
             &self.state,
             cx,
-            move |api| async move {
-                api.edit_channel_json(&channel, &body).await
-            },
+            move |api| async move { api.edit_channel_json(&channel, &body).await },
             |this: &mut Self, r, cx| {
                 this.saving = false;
                 if let Err(e) = r {
@@ -339,7 +337,10 @@ impl Render for ForumTagsPage {
                                 .min_w_0()
                                 .text_size(px(14.))
                                 .text_color(p.fg_primary)
-                                .child(crate::ui::dir_text::says_line(tf("Remove “{0}”?", &[arg(shown)]))),
+                                .child(crate::ui::dir_text::says_line(tf(
+                                    "Remove “{0}”?",
+                                    &[arg(shown)],
+                                ))),
                         )
                         .child(
                             parts::button(

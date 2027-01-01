@@ -16,8 +16,9 @@ pub mod studio;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement,
-    Styled, WeakEntity, Window, div, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, Render,
+    SharedString, StatefulInteractiveElement, Styled, WeakEntity, Window, div,
+    prelude::FluentBuilder, px,
 };
 use gpui_component::{
     Icon,
@@ -29,11 +30,16 @@ use serde_json::{Value, json};
 use zrzur_i18n::{t, t_args};
 
 use self::form::{FormBuilder, FormChanged};
-use self::model::{Draft, DraftType, Kind, MESSAGES, body_of, draft_of, form_problems, place_of, sample_name, starter_form, templates};
+use self::model::{
+    Draft, DraftType, Kind, MESSAGES, body_of, draft_of, form_problems, place_of, sample_name,
+    starter_form, templates,
+};
 use self::studio::{Studio, StudioChanged};
 use super::applications::role_chips;
 use super::channel::choose;
-use super::layout::{Need, SaveBar, anchor, bits, error_text, field, have, helper, missing, page_stack, start};
+use super::layout::{
+    Need, SaveBar, anchor, bits, error_text, field, have, helper, missing, page_stack, start,
+};
 use crate::state::{AppState, Route};
 use crate::theme::Palette;
 use crate::ui::pages::perks::{ServerPerks, level_lock, server_perks};
@@ -114,7 +120,10 @@ pub struct TicketsPage {
 }
 
 fn str_of(v: &Value, k: &str) -> String {
-    v.get(k).and_then(Value::as_str).unwrap_or_default().to_owned()
+    v.get(k)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
 }
 
 /// The server's categories: (id, title).
@@ -148,50 +157,76 @@ fn hash(name: &str) -> String {
 }
 
 impl TicketsPage {
-    pub fn new(state: Entity<AppState>, server: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let tickets = state.read(cx).store.servers.get(&server).and_then(|sv| serde_json::to_value(&sv.tickets).ok()).unwrap_or(Value::Null);
+    pub fn new(
+        state: Entity<AppState>,
+        server: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let tickets = state
+            .read(cx)
+            .store
+            .servers
+            .get(&server)
+            .and_then(|sv| serde_json::to_value(&sv.tickets).ok())
+            .unwrap_or(Value::Null);
         let draft = draft_of(&tickets);
-        let room_name = cx.new(|cx| InputState::new(window, cx).placeholder(t("open-a-ticket").into_owned()));
+        let room_name =
+            cx.new(|cx| InputState::new(window, cx).placeholder(t("open-a-ticket").into_owned()));
         cx.observe(&room_name, |_, _, cx| cx.notify()).detach();
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
         // debug: `tickets-tab <settings|panels|form|welcome|rules>`,
         // `tickets-message <welcome|answers|…>`, `tickets-save`,
         // `tickets-reset`, `tickets-reload`, `tickets-new-panel`,
         // `tickets-add-kind`, `tickets-form` (switch), `tickets-design` (switch)
-        cx.subscribe_in(&state, window, |this: &mut Self, _, ev: &crate::state::StateEvent, window, cx| {
-            if let crate::state::StateEvent::Dev(cmd) = ev {
-                let arg = cmd.arg.trim();
-                match cmd.name.as_str() {
-                    "tickets-tab" => {
-                        if let Some(tab) = ["settings", "panels", "form", "welcome", "rules"].into_iter().find(|x| *x == arg) {
-                            this.pick_tab(tab, cx);
+        cx.subscribe_in(
+            &state,
+            window,
+            |this: &mut Self, _, ev: &crate::state::StateEvent, window, cx| {
+                if let crate::state::StateEvent::Dev(cmd) = ev {
+                    let arg = cmd.arg.trim();
+                    match cmd.name.as_str() {
+                        "tickets-tab" => {
+                            if let Some(tab) = ["settings", "panels", "form", "welcome", "rules"]
+                                .into_iter()
+                                .find(|x| *x == arg)
+                            {
+                                this.pick_tab(tab, cx);
+                            }
                         }
-                    }
-                    "tickets-message" => {
-                        if let Some(m) = MESSAGES.into_iter().find(|x| *x == arg) {
-                            this.which_message = m;
+                        "tickets-message" => {
+                            if let Some(m) = MESSAGES.into_iter().find(|x| *x == arg) {
+                                this.which_message = m;
+                                cx.notify();
+                            }
+                        }
+                        "tickets-save" => this.save(window, cx),
+                        "tickets-reset" => this.reset(cx),
+                        "tickets-reload" => this.reload(cx),
+                        "tickets-new-panel" => this.start_panel(None, cx),
+                        "tickets-add-kind" => this.add_kind(window, cx),
+                        "tickets-form" => {
+                            let on = this.draft.form.is_none();
+                            this.set_form(on, window, cx);
+                        }
+                        "tickets-design" => {
+                            let next = if this.design().is_some() {
+                                None
+                            } else {
+                                templates(place_of(this.which_message), &[])
+                                    .into_iter()
+                                    .next()
+                                    .map(|t| t.blocks)
+                            };
+                            this.set_design(next);
+                            this.studio = None;
                             cx.notify();
                         }
+                        _ => {}
                     }
-                    "tickets-save" => this.save(window, cx),
-                    "tickets-reset" => this.reset(cx),
-                    "tickets-reload" => this.reload(cx),
-                    "tickets-new-panel" => this.start_panel(None, cx),
-                    "tickets-add-kind" => this.add_kind(window, cx),
-                    "tickets-form" => {
-                        let on = this.draft.form.is_none();
-                        this.set_form(on, window, cx);
-                    }
-                    "tickets-design" => {
-                        let next = if this.design().is_some() { None } else { templates(place_of(this.which_message), &[]).into_iter().next().map(|t| t.blocks) };
-                        this.set_design(next);
-                        this.studio = None;
-                        cx.notify();
-                    }
-                    _ => {}
                 }
-            }
-        })
+            },
+        )
         .detach();
         let mut this = Self {
             state,
@@ -238,7 +273,14 @@ impl TicketsPage {
     fn stored_raw(&self, cx: &App) -> Value {
         match &self.raw {
             Some(v) => v.clone(),
-            None => self.state.read(cx).store.servers.get(&self.server).and_then(|sv| serde_json::to_value(&sv.tickets).ok()).unwrap_or(Value::Null),
+            None => self
+                .state
+                .read(cx)
+                .store
+                .servers
+                .get(&self.server)
+                .and_then(|sv| serde_json::to_value(&sv.tickets).ok())
+                .unwrap_or(Value::Null),
         }
     }
 
@@ -254,12 +296,20 @@ impl TicketsPage {
         self.stored_raw(cx)
             .get("rooms")
             .and_then(Value::as_array)
-            .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(str::to_owned))
+                    .collect()
+            })
             .unwrap_or_default()
     }
 
     fn panels(&self, cx: &App) -> Vec<Value> {
-        self.stored_raw(cx).get("panels").and_then(Value::as_array).cloned().unwrap_or_default()
+        self.stored_raw(cx)
+            .get("panels")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
     }
 
     fn dirty(&self, cx: &App) -> bool {
@@ -269,7 +319,11 @@ impl TicketsPage {
     /// `typesReady`: every kind named, every form without problems.
     fn types_ready(&self) -> bool {
         let ok = |f: &Option<Value>| f.as_ref().is_none_or(|f| form_problems(f).is_empty());
-        self.draft.types.iter().all(|k| !k.name.trim().is_empty() && ok(&k.form)) && ok(&self.draft.form)
+        self.draft
+            .types
+            .iter()
+            .all(|k| !k.name.trim().is_empty() && ok(&k.form))
+            && ok(&self.draft.form)
     }
 
     fn pick_tab(&mut self, tab: &'static str, cx: &mut Context<Self>) {
@@ -294,7 +348,11 @@ impl TicketsPage {
                 match r {
                     Ok(v) => {
                         let was_clean = !this.dirty(cx);
-                        let tickets = v.get("tickets").filter(|x| x.is_object()).cloned().unwrap_or_else(|| json!({}));
+                        let tickets = v
+                            .get("tickets")
+                            .filter(|x| x.is_object())
+                            .cloned()
+                            .unwrap_or_else(|| json!({}));
                         this.raw = Some(tickets);
                         if was_clean || this.adopt {
                             this.adopt = false;
@@ -403,9 +461,18 @@ impl TicketsPage {
                 let mut after: Option<String> = None;
                 for _ in 0..20 {
                     let page: Value = api.members_page(&server, 1000, after.as_deref()).await?;
-                    for u in page["users"].as_array().into_iter().flatten().filter(|u| !u["bot"].is_null()) {
+                    for u in page["users"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter(|u| !u["bot"].is_null())
+                    {
                         let id = str_of(u, "_id");
-                        let name = u["display_name"].as_str().filter(|s| !s.is_empty()).map(str::to_owned).unwrap_or_else(|| str_of(u, "username"));
+                        let name = u["display_name"]
+                            .as_str()
+                            .filter(|s| !s.is_empty())
+                            .map(str::to_owned)
+                            .unwrap_or_else(|| str_of(u, "username"));
                         if !id.is_empty() {
                             out.push((id, name));
                         }
@@ -433,22 +500,47 @@ impl TicketsPage {
         self.confirm_panel = None;
         let Some(panel) = panel else {
             let kinds = self.saved_kinds(cx);
-            let blocks = templates("panel", &kinds).into_iter().next().map(|t| t.blocks).unwrap_or_else(|| json!([]));
-            self.starting = Some(PanelStart { id: None, name: t("Support").into_owned(), channel: String::new(), content: String::new(), blocks });
+            let blocks = templates("panel", &kinds)
+                .into_iter()
+                .next()
+                .map(|t| t.blocks)
+                .unwrap_or_else(|| json!([]));
+            self.starting = Some(PanelStart {
+                id: None,
+                name: t("Support").into_owned(),
+                channel: String::new(),
+                content: String::new(),
+                blocks,
+            });
             cx.notify();
             return;
         };
         let id = str_of(&panel, "id");
         let name = str_of(&panel, "name");
         let channel = str_of(&panel, "channel");
-        if panel["components"].as_array().is_some_and(|a| !a.is_empty()) {
-            self.starting = Some(PanelStart { id: Some(id), name, channel, content: str_of(&panel, "content"), blocks: panel["components"].clone() });
+        if panel["components"]
+            .as_array()
+            .is_some_and(|a| !a.is_empty())
+        {
+            self.starting = Some(PanelStart {
+                id: Some(id),
+                name,
+                channel,
+                content: str_of(&panel, "content"),
+                blocks: panel["components"].clone(),
+            });
             cx.notify();
             return;
         }
         let message = str_of(&panel, "message");
         if message.is_empty() {
-            self.starting = Some(PanelStart { id: Some(id), name, channel, content: String::new(), blocks: json!([]) });
+            self.starting = Some(PanelStart {
+                id: Some(id),
+                name,
+                channel,
+                content: String::new(),
+                blocks: json!([]),
+            });
             cx.notify();
             return;
         }
@@ -462,8 +554,18 @@ impl TicketsPage {
                 this.panels_busy = false;
                 // removed by someone: the panel is designed anew
                 let m = r.unwrap_or(Value::Null);
-                let blocks = m.get("components").filter(|c| c.is_array()).cloned().unwrap_or_else(|| json!([]));
-                this.starting = Some(PanelStart { id: Some(id), name, channel, content: str_of(&m, "content"), blocks });
+                let blocks = m
+                    .get("components")
+                    .filter(|c| c.is_array())
+                    .cloned()
+                    .unwrap_or_else(|| json!([]));
+                this.starting = Some(PanelStart {
+                    id: Some(id),
+                    name,
+                    channel,
+                    content: str_of(&m, "content"),
+                    blocks,
+                });
                 cx.notify();
             },
         );
@@ -486,7 +588,11 @@ impl TicketsPage {
     fn open_panel(&mut self, st: PanelStart, window: &mut Window, cx: &mut Context<Self>) {
         let rooms = self.rooms(cx);
         let all = plain_channels(self.state.read(cx), &self.server);
-        let in_rooms: Vec<String> = all.iter().filter(|c| rooms.contains(&c.0)).map(|c| c.0.clone()).collect();
+        let in_rooms: Vec<String> = all
+            .iter()
+            .filter(|c| rooms.contains(&c.0))
+            .map(|c| c.0.clone())
+            .collect();
         // where a panel starts: its room, else the first room, else any channel
         let room = rooms.contains(&st.channel) || (st.channel.is_empty() && !in_rooms.is_empty());
         let channel = if !st.channel.is_empty() {
@@ -502,16 +608,34 @@ impl TicketsPage {
         let name = cx.new(|cx| InputState::new(window, cx).default_value(name_value));
         cx.observe(&name, |_, _, cx| cx.notify()).detach();
         let (content, blocks) = (st.content.clone(), st.blocks.clone());
-        let studio = cx.new(|cx| Studio::new("ticket-panel-studio", "panel", kinds, Some(content), blocks, has_bot, window, cx));
+        let studio = cx.new(|cx| {
+            Studio::new(
+                "ticket-panel-studio",
+                "panel",
+                kinds,
+                Some(content),
+                blocks,
+                has_bot,
+                window,
+                cx,
+            )
+        });
         cx.observe(&studio, |_, _, cx| cx.notify()).detach();
-        self.editing = Some(PanelEdit { id: st.id, room, channel, name, studio });
+        self.editing = Some(PanelEdit {
+            id: st.id,
+            room,
+            channel,
+            name,
+            studio,
+        });
     }
 
     fn publish(&mut self, cx: &mut Context<Self>) {
         let Some(edit) = &self.editing else { return };
         let name = edit.name.read(cx).value().trim().to_owned();
         let (content, blocks) = edit.studio.read(cx).value(cx);
-        let mut body = json!({ "name": name, "channel": edit.channel, "components": model::clean(&blocks) });
+        let mut body =
+            json!({ "name": name, "channel": edit.channel, "components": model::clean(&blocks) });
         if !content.trim().is_empty() {
             body["content"] = content.into();
         }
@@ -522,9 +646,7 @@ impl TicketsPage {
         api_call(
             &self.state,
             cx,
-            move |api| async move {
-                api.save_ticket_panel(&server, id.as_deref(), &body).await
-            },
+            move |api| async move { api.save_ticket_panel(&server, id.as_deref(), &body).await },
             |this: &mut Self, r: Result<Value, String>, cx| {
                 this.panels_busy = false;
                 match r {
@@ -564,7 +686,12 @@ impl TicketsPage {
 
     // ------------------------------------------------------------ fields
 
-    fn line(value: &str, placeholder: Option<String>, window: &mut Window, cx: &mut Context<Self>) -> Entity<InputState> {
+    fn line(
+        value: &str,
+        placeholder: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<InputState> {
         let v = value.to_owned();
         let input = cx.new(|cx| {
             let i = InputState::new(window, cx).default_value(v);
@@ -578,7 +705,11 @@ impl TicketsPage {
     }
 
     /// Typing in `input` sets the draft through `set`.
-    fn follow(input: &Entity<InputState>, cx: &mut Context<Self>, set: impl Fn(&mut Draft, String) + 'static) {
+    fn follow(
+        input: &Entity<InputState>,
+        cx: &mut Context<Self>,
+        set: impl Fn(&mut Draft, String) + 'static,
+    ) {
         cx.subscribe(input, move |this: &mut Self, input, ev: &InputEvent, cx| {
             if matches!(ev, InputEvent::Change) {
                 let v = input.read(cx).value().to_string();
@@ -589,7 +720,14 @@ impl TicketsPage {
         .detach();
     }
 
-    fn form_builder(&self, form: Value, id: String, kind: Option<String>, window: &mut Window, cx: &mut Context<Self>) -> Entity<FormBuilder> {
+    fn form_builder(
+        &self,
+        form: Value,
+        id: String,
+        kind: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<FormBuilder> {
         let disabled = !self.can(cx);
         let b = cx.new(|cx| FormBuilder::new(form, disabled, id, window, cx));
         cx.subscribe(&b, move |this: &mut Self, b, _: &FormChanged, cx| {
@@ -608,10 +746,20 @@ impl TicketsPage {
         b
     }
 
-    fn kind_inputs(&self, k: &DraftType, window: &mut Window, cx: &mut Context<Self>) -> KindInputs {
+    fn kind_inputs(
+        &self,
+        k: &DraftType,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> KindInputs {
         let emoji = Self::line(&k.emoji, Some("🎫".into()), window, cx);
         let name = Self::line(&k.name, Some(t("Support").into_owned()), window, cx);
-        let description = Self::line(&k.description, Some(t("Questions, problems with your account…").into_owned()), window, cx);
+        let description = Self::line(
+            &k.description,
+            Some(t("Questions, problems with your account…").into_owned()),
+            window,
+            cx,
+        );
         for (input, which) in [(&emoji, 0), (&name, 1), (&description, 2)] {
             let id = k.id.clone();
             Self::follow(input, cx, move |d, v| {
@@ -624,8 +772,22 @@ impl TicketsPage {
                 }
             });
         }
-        let form = k.form.clone().map(|f| self.form_builder(f, format!("ticket-kind-form-{}", k.id), Some(k.id.clone()), window, cx));
-        KindInputs { id: k.id.clone(), emoji, name, description, form }
+        let form = k.form.clone().map(|f| {
+            self.form_builder(
+                f,
+                format!("ticket-kind-form-{}", k.id),
+                Some(k.id.clone()),
+                window,
+                cx,
+            )
+        });
+        KindInputs {
+            id: k.id.clone(),
+            emoji,
+            name,
+            description,
+            form,
+        }
     }
 
     /// Every field made again from the draft (after a load or a reset).
@@ -634,7 +796,8 @@ impl TicketsPage {
         let label = Self::line(&d.label, Some(t("Open a ticket").into_owned()), window, cx);
         Self::follow(&label, cx, |d, v| d.label = v);
         let message = cx.new(|cx| {
-            TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker())
+            TextareaState::new(window, cx)
+                .spell_checker(crate::ui::spellcheck::checker())
                 .auto_grow(2, 12)
                 .default_value(d.message.clone())
                 .placeholder(t("Tell us what you need and we will answer here.").into_owned())
@@ -649,9 +812,16 @@ impl TicketsPage {
         .detach();
         let name_format = Self::line(&d.name_format, Some("ticket-{number}".into()), window, cx);
         Self::follow(&name_format, cx, |d, v| d.name_format = v);
-        let kinds: Vec<KindInputs> = d.types.iter().map(|k| self.kind_inputs(k, window, cx)).collect();
+        let kinds: Vec<KindInputs> = d
+            .types
+            .iter()
+            .map(|k| self.kind_inputs(k, window, cx))
+            .collect();
         self.kinds = kinds;
-        self.form = d.form.clone().map(|f| self.form_builder(f, "ticket-form".into(), None, window, cx));
+        self.form = d
+            .form
+            .clone()
+            .map(|f| self.form_builder(f, "ticket-form".into(), None, window, cx));
         self.label = Some(label);
         self.message = Some(message);
         self.name_format = Some(name_format);
@@ -695,13 +865,27 @@ impl TicketsPage {
     }
 
     fn set_kind_form(&mut self, id: &str, on: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(k) = self.draft.types.iter().find(|t| t.id == id).cloned() else { return };
+        let Some(k) = self.draft.types.iter().find(|t| t.id == id).cloned() else {
+            return;
+        };
         let form = on.then(|| {
             let name: String = k.name.chars().take(45).collect();
-            let title = if name.is_empty() { t("Tell us more").into_owned() } else { name };
+            let title = if name.is_empty() {
+                t("Tell us more").into_owned()
+            } else {
+                name
+            };
             starter_form(&title)
         });
-        let builder = form.clone().map(|f| self.form_builder(f, format!("ticket-kind-form-{id}"), Some(id.to_owned()), window, cx));
+        let builder = form.clone().map(|f| {
+            self.form_builder(
+                f,
+                format!("ticket-kind-form-{id}"),
+                Some(id.to_owned()),
+                window,
+                cx,
+            )
+        });
         if let Some(inputs) = self.kinds.iter_mut().find(|i| i.id == id) {
             inputs.form = builder;
         }
@@ -714,7 +898,12 @@ impl TicketsPage {
     /// The design of the message being changed in Messages.
     fn design(&self) -> Option<Value> {
         if self.which_message == "welcome" && !self.which_kind.is_empty() {
-            return self.draft.types.iter().find(|t| t.id == self.which_kind).and_then(|t| t.welcome.clone());
+            return self
+                .draft
+                .types
+                .iter()
+                .find(|t| t.id == self.which_kind)
+                .and_then(|t| t.welcome.clone());
         }
         self.draft.design(self.which_message).cloned()
     }
@@ -759,12 +948,21 @@ impl TicketsPage {
 // ---------------------------------------------------------------- pieces
 
 /// `PerkNote`: a ticket feature the server's level does not include.
-fn perk_note(p: &Palette, state: &Entity<AppState>, server: &str, perks: &ServerPerks, perk: &str, in_use: bool) -> Option<AnyElement> {
+fn perk_note(
+    p: &Palette,
+    state: &Entity<AppState>,
+    server: &str,
+    perks: &ServerPerks,
+    perk: &str,
+    in_use: bool,
+) -> Option<AnyElement> {
     if !perks.locked(perk) {
         return None;
     }
     let words = if in_use {
-        t("Paused until Level 3: what you saved here is kept and works again once the server is at Level 3.")
+        t(
+            "Paused until Level 3: what you saved here is kept and works again once the server is at Level 3.",
+        )
     } else {
         t("This needs a server at Level 3.")
     };
@@ -778,15 +976,32 @@ fn perk_note(p: &Palette, state: &Entity<AppState>, server: &str, perks: &Server
             .py(px(8.))
             .rounded(px(8.))
             .bg(p.card)
-            .child(Icon::new(if in_use { L::Pause } else { L::Lock }).size(px(14.)).text_color(p.fg_secondary))
-            .child(div().flex_1().min_w_0().child(start(text(words.into_owned(), 13., 18., FontWeight::NORMAL, p.fg_secondary))))
+            .child(
+                Icon::new(if in_use { L::Pause } else { L::Lock })
+                    .size(px(14.))
+                    .text_color(p.fg_secondary),
+            )
+            .child(div().flex_1().min_w_0().child(start(text(
+                words.into_owned(),
+                13.,
+                18.,
+                FontWeight::NORMAL,
+                p.fg_secondary,
+            ))))
             .child(level_lock(state, Some(server.to_owned()), None, None))
             .into_any_element(),
     )
 }
 
 /// `TicketCounter`: "3 of 5", and the lock when the level raises it.
-fn counter(p: &Palette, state: &Entity<AppState>, server: &str, used: usize, max: usize, raised: bool) -> AnyElement {
+fn counter(
+    p: &Palette,
+    state: &Entity<AppState>,
+    server: &str,
+    used: usize,
+    max: usize,
+    raised: bool,
+) -> AnyElement {
     hrow()
         .w_full()
         .items_center()
@@ -796,9 +1011,15 @@ fn counter(p: &Palette, state: &Entity<AppState>, server: &str, used: usize, max
             13.,
             18.,
             FontWeight::NORMAL,
-            if used >= max { p.warning } else { p.fg_secondary },
+            if used >= max {
+                p.warning
+            } else {
+                p.fg_secondary
+            },
         ))))
-        .when(raised && used >= max, |d| d.child(level_lock(state, Some(server.to_owned()), None, None)))
+        .when(raised && used >= max, |d| {
+            d.child(level_lock(state, Some(server.to_owned()), None, None))
+        })
         .into_any_element()
 }
 
@@ -818,8 +1039,23 @@ fn category_options(first: String, cats: &[(String, String)]) -> Vec<(String, St
 }
 
 /// A choice of 1 to `max` (`number()`).
-fn number_choice(p: &Palette, id: &'static str, value: i64, max: i64, on_pick: impl Fn(i64, &mut App) + 'static) -> AnyElement {
-    choose(p, id, None, &value, (1..=max).map(|n| (n, n.to_string())).collect(), 120., move |n, _, cx| on_pick(n, cx)).into_any_element()
+fn number_choice(
+    p: &Palette,
+    id: &'static str,
+    value: i64,
+    max: i64,
+    on_pick: impl Fn(i64, &mut App) + 'static,
+) -> AnyElement {
+    choose(
+        p,
+        id,
+        None,
+        &value,
+        (1..=max).map(|n| (n, n.to_string())).collect(),
+        120.,
+        move |n, _, cx| on_pick(n, cx),
+    )
+    .into_any_element()
 }
 
 fn notice(p: &Palette, words: String) -> gpui::Div {
@@ -832,7 +1068,13 @@ fn notice(p: &Palette, words: String) -> gpui::Div {
         .rounded(px(8.))
         .bg(p.accent.opacity(0.12))
         .child(Icon::new(L::Info).size(px(16.)).text_color(p.fg_primary))
-        .child(div().flex_1().min_w_0().child(start(text(words, 13., 18., FontWeight::NORMAL, p.fg_primary))))
+        .child(div().flex_1().min_w_0().child(start(text(
+            words,
+            13.,
+            18.,
+            FontWeight::NORMAL,
+            p.fg_primary,
+        ))))
 }
 
 impl Render for TicketsPage {
@@ -842,7 +1084,8 @@ impl Render for TicketsPage {
         }
         if self.clear_room_name {
             self.clear_room_name = false;
-            self.room_name.update(cx, |i, cx| i.set_value("", window, cx));
+            self.room_name
+                .update(cx, |i, cx| i.set_value("", window, cx));
         }
         if let Some(st) = self.starting.take() {
             self.open_panel(st, window, cx);
@@ -861,30 +1104,39 @@ impl Render for TicketsPage {
 
         let mut body = v_flex().w_full().gap(px(32.));
         if !on {
-            body = body.child(notice(&p, t("Tickets are switched off: members can't open any. Switch them on in Features.").into_owned()));
+            body = body.child(notice(
+                &p,
+                t("Tickets are switched off: members can't open any. Switch them on in Features.")
+                    .into_owned(),
+            ));
         }
         if self.tab == "settings" || !can {
             let pg = page.clone();
             body = body.child(
                 parts::untitled()
                     .row(
-                        row("tickets-category-row", t("Category for new tickets").into_owned())
-                            .icon(L::Folder)
-                            .description(t("Where a new ticket appears in the channel list.").into_owned())
-                            .control(choose(
-                                &p,
-                                "tickets-category",
-                                None,
-                                &self.draft.category,
-                                category_options(t("No category").into_owned(), &cats),
-                                260.,
-                                move |v, _, cx| {
-                                    let _ = pg.update(cx, |this, cx| {
-                                        this.draft.category = v;
-                                        cx.notify();
-                                    });
-                                },
-                            )),
+                        row(
+                            "tickets-category-row",
+                            t("Category for new tickets").into_owned(),
+                        )
+                        .icon(L::Folder)
+                        .description(
+                            t("Where a new ticket appears in the channel list.").into_owned(),
+                        )
+                        .control(choose(
+                            &p,
+                            "tickets-category",
+                            None,
+                            &self.draft.category,
+                            category_options(t("No category").into_owned(), &cats),
+                            260.,
+                            move |v, _, cx| {
+                                let _ = pg.update(cx, |this, cx| {
+                                    this.draft.category = v;
+                                    cx.notify();
+                                });
+                            },
+                        )),
                     )
                     .render(&p),
             );
@@ -927,24 +1179,39 @@ impl Render for TicketsPage {
 
         let dirty = can && self.dirty(cx);
         let (p1, p2) = (page.clone(), page);
-        let bar = SaveBar::new(dirty).saving(self.pending).error(self.error.clone()).can_save(self.types_ready()).render(
-            &p,
-            "tickets",
-            move |_, cx| {
-                let _ = p1.update(cx, |this, cx| this.reset(cx));
-            },
-            move |w, cx| {
-                let _ = p2.update(cx, |this, cx| this.save(w, cx));
-            },
-        );
-        page_stack().child(anchor(&p, "tickets", None, None, needs, body)).children(bar)
+        let bar = SaveBar::new(dirty)
+            .saving(self.pending)
+            .error(self.error.clone())
+            .can_save(self.types_ready())
+            .render(
+                &p,
+                "tickets",
+                move |_, cx| {
+                    let _ = p1.update(cx, |this, cx| this.reset(cx));
+                },
+                move |w, cx| {
+                    let _ = p2.update(cx, |this, cx| this.save(w, cx));
+                },
+            );
+        page_stack()
+            .child(anchor(&p, "tickets", None, None, needs, body))
+            .children(bar)
     }
 }
 
 impl TicketsPage {
-    fn render_settings(&mut self, p: &Palette, perks: &ServerPerks, cats: &[(String, String)], can: bool, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn render_settings(
+        &mut self,
+        p: &Palette,
+        perks: &ServerPerks,
+        cats: &[(String, String)],
+        can: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let page = cx.entity().downgrade();
-        let has_roles = !super::channel::ordered_roles(self.state.read(cx), &self.server).is_empty();
+        let has_roles =
+            !super::channel::ordered_roles(self.state.read(cx), &self.server).is_empty();
 
         // who answers
         let pg = page.clone();
@@ -978,7 +1245,9 @@ impl TicketsPage {
         let max = limit.map(|m| m as usize).unwrap_or(MAX_TYPES);
         let mut kinds = inside();
         for k in self.draft.types.clone() {
-            let Some(inputs) = self.kinds.iter().find(|i| i.id == k.id) else { continue };
+            let Some(inputs) = self.kinds.iter().find(|i| i.id == k.id) else {
+                continue;
+            };
             let id = k.id.clone();
             let (pg1, pg2, pg3, pg4) = (page.clone(), page.clone(), page.clone(), page.clone());
             let remove_id = id.clone();
@@ -1007,11 +1276,16 @@ impl TicketsPage {
                 .when(can, |d| {
                     let tip = t("Remove this kind").into_owned();
                     d.child(
-                        parts::toolbar_button(p, SharedString::from(format!("tickets-kind-remove-{id}")), L::Trash, 18.)
-                            .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
-                            .on_click(move |_, _, cx| {
-                                let _ = pg1.update(cx, |this, cx| this.remove_kind(&remove_id, cx));
-                            }),
+                        parts::toolbar_button(
+                            p,
+                            SharedString::from(format!("tickets-kind-remove-{id}")),
+                            L::Trash,
+                            18.,
+                        )
+                        .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
+                        .on_click(move |_, _, cx| {
+                            let _ = pg1.update(cx, |this, cx| this.remove_kind(&remove_id, cx));
+                        }),
                     )
                 });
             let roles_id = id.clone();
@@ -1027,7 +1301,8 @@ impl TicketsPage {
                     !can,
                     Rc::new(move |roles, _, cx| {
                         let _ = pg2.update(cx, |this, cx| {
-                            if let Some(t) = this.draft.types.iter_mut().find(|t| t.id == roles_id) {
+                            if let Some(t) = this.draft.types.iter_mut().find(|t| t.id == roles_id)
+                            {
                                 t.staff_roles = roles;
                             }
                             cx.notify();
@@ -1058,15 +1333,29 @@ impl TicketsPage {
                 .w_full()
                 .items_center()
                 .gap(px(12.))
-                .child(parts::toggle(p, SharedString::from(format!("tickets-kind-form-switch-{id}")), k.form.is_some(), move |on, w, cx| {
-                    let _ = pg4.update(cx, |this, cx| this.set_kind_form(&form_id, on, w, cx));
-                }))
+                .child(parts::toggle(
+                    p,
+                    SharedString::from(format!("tickets-kind-form-switch-{id}")),
+                    k.form.is_some(),
+                    move |on, w, cx| {
+                        let _ = pg4.update(cx, |this, cx| this.set_kind_form(&form_id, on, w, cx));
+                    },
+                ))
                 .child(
                     v_flex()
                         .flex_1()
                         .min_w_0()
-                        .child(start(text(t("Its own form when opening").into_owned(), 14., 20., FontWeight::MEDIUM, p.fg_primary)))
-                        .child(helper(p, t("Off: the form for every ticket, if there is one.").into_owned())),
+                        .child(start(text(
+                            t("Its own form when opening").into_owned(),
+                            14.,
+                            20.,
+                            FontWeight::MEDIUM,
+                            p.fg_primary,
+                        )))
+                        .child(helper(
+                            p,
+                            t("Off: the form for every ticket, if there is one.").into_owned(),
+                        )),
                 );
             let card = v_flex()
                 .w_full()
@@ -1085,7 +1374,13 @@ impl TicketsPage {
                     window,
                     cx,
                 ))
-                .when_some(chips, |d, chips| d.child(label(p, t("Answered by (none: the roles above)").into_owned())).child(chips))
+                .when_some(chips, |d, chips| {
+                    d.child(label(
+                        p,
+                        t("Answered by (none: the roles above)").into_owned(),
+                    ))
+                    .child(chips)
+                })
                 .child(
                     v_flex()
                         .w_full()
@@ -1093,18 +1388,41 @@ impl TicketsPage {
                         .pt(px(4.))
                         .child(extras_cat)
                         .child(own_form)
-                        .when_some(inputs.form.clone(), |d, f| d.child(div().w_full().p(px(12.)).rounded(px(8.)).bg(p.card).child(f))),
+                        .when_some(inputs.form.clone(), |d, f| {
+                            d.child(
+                                div()
+                                    .w_full()
+                                    .p(px(12.))
+                                    .rounded(px(8.))
+                                    .bg(p.card)
+                                    .child(f),
+                            )
+                        }),
                 );
             kinds = kinds.child(card);
         }
-        kinds = kinds.child(counter(p, &self.state, &self.server, self.draft.types.len(), max, raised));
+        kinds = kinds.child(counter(
+            p,
+            &self.state,
+            &self.server,
+            self.draft.types.len(),
+            max,
+            raised,
+        ));
         if self.draft.types.len() < max {
             kinds = kinds.child(
                 hrow().child(
-                    parts::button(p, "tickets-add-type", t("Add a kind").into_owned(), Variant::Tonal)
-                        .h(px(32.))
-                        .when(!can, |d| d.opacity(0.5))
-                        .when(can, |d| d.on_click(cx.listener(|this, _, w, cx| this.add_kind(w, cx)))),
+                    parts::button(
+                        p,
+                        "tickets-add-type",
+                        t("Add a kind").into_owned(),
+                        Variant::Tonal,
+                    )
+                    .h(px(32.))
+                    .when(!can, |d| d.opacity(0.5))
+                    .when(can, |d| {
+                        d.on_click(cx.listener(|this, _, w, cx| this.add_kind(w, cx)))
+                    }),
                 ),
             );
         }
@@ -1118,47 +1436,102 @@ impl TicketsPage {
 
         let entry = self.label.as_ref().map(|l| {
             parts::section(t("Name of the entry").into_owned())
-                .description(t("What members see in the server's menu. Empty: \"Open a ticket\".").into_owned())
+                .description(
+                    t("What members see in the server's menu. Empty: \"Open a ticket\".")
+                        .into_owned(),
+                )
                 .child(inside().child(field(p, "tickets-label", None, l, Some(32), window, cx)))
                 .render(p)
         });
         let first = self.message.as_ref().map(|m| {
             parts::section(t("First message in a ticket").into_owned())
-                .child(inside().child(studio::area(p, "tickets-message".into(), String::new(), m, 500, window, cx)))
+                .child(inside().child(studio::area(
+                    p,
+                    "tickets-message".into(),
+                    String::new(),
+                    m,
+                    500,
+                    window,
+                    cx,
+                )))
                 .render(p)
         });
-        v_flex().w_full().gap(px(32.)).child(who).child(kinds).children(entry).children(first).into_any_element()
+        v_flex()
+            .w_full()
+            .gap(px(32.))
+            .child(who)
+            .child(kinds)
+            .children(entry)
+            .children(first)
+            .into_any_element()
     }
 
-    fn render_rules(&mut self, p: &Palette, perks: &ServerPerks, cats: &[(String, String)], window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn render_rules(
+        &mut self,
+        p: &Palette,
+        perks: &ServerPerks,
+        cats: &[(String, String)],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let page = cx.entity().downgrade();
         let d = self.draft.clone();
         // ticket channels
         let mut names = inside();
         if let Some(input) = &self.name_format {
-            names = names.child(field(p, "tickets-name-format", Some(t("Name of a new ticket").into_owned().into()), input, Some(32), window, cx));
-            let mut fill = hrow().flex_wrap().items_center().gap(px(6.)).child(text(t("Fill in:").into_owned(), 13., 18., FontWeight::NORMAL, p.fg_secondary));
+            names = names.child(field(
+                p,
+                "tickets-name-format",
+                Some(t("Name of a new ticket").into_owned().into()),
+                input,
+                Some(32),
+                window,
+                cx,
+            ));
+            let mut fill = hrow().flex_wrap().items_center().gap(px(6.)).child(text(
+                t("Fill in:").into_owned(),
+                13.,
+                18.,
+                FontWeight::NORMAL,
+                p.fg_secondary,
+            ));
             for part in NAME_PARTS {
                 let input = input.clone();
-                fill = fill.child(parts::button(p, SharedString::from(format!("tickets-name-part-{part}")), part, Variant::Outlined).h(px(26.)).on_click(
-                    move |_, w, cx| {
+                fill = fill.child(
+                    parts::button(
+                        p,
+                        SharedString::from(format!("tickets-name-part-{part}")),
+                        part,
+                        Variant::Outlined,
+                    )
+                    .h(px(26.))
+                    .on_click(move |_, w, cx| {
                         input.update(cx, |i, cx| {
                             let v = format!("{}{part}", i.value());
                             i.set_value(v, w, cx);
                         });
-                    },
-                ));
+                    }),
+                );
             }
             names = names.child(fill).child(
                 hrow()
                     .items_center()
                     .gap(px(6.))
                     .child(Icon::new(L::Hash).size(px(16.)).text_color(p.fg_muted))
-                    .child(text(sample_name(&d.name_format, &t("support"), "sara"), 14., 20., FontWeight::MEDIUM, p.fg_secondary)),
+                    .child(text(
+                        sample_name(&d.name_format, &t("support"), "sara"),
+                        14.,
+                        20.,
+                        FontWeight::MEDIUM,
+                        p.fg_secondary,
+                    )),
             );
         }
         let channels = parts::section(t("Ticket channels").into_owned())
-            .description(t("The name a new ticket's channel gets. Closed tickets are called closed-0042.").into_owned())
+            .description(
+                t("The name a new ticket's channel gets. Closed tickets are called closed-0042.")
+                    .into_owned(),
+            )
             .child(names)
             .render(p);
 
@@ -1174,43 +1547,63 @@ impl TicketsPage {
         };
         let limits = parts::section(t("Limits").into_owned())
             .row(
-                row("tickets-max-open-row", t("Open tickets per member").into_owned())
-                    .icon(L::Ticket)
-                    .description(t("With one, opening again takes them to the ticket they have.").into_owned())
-                    .control(number("tickets-max-open", d.max_open, 5, |d, n| d.max_open = n)),
+                row(
+                    "tickets-max-open-row",
+                    t("Open tickets per member").into_owned(),
+                )
+                .icon(L::Ticket)
+                .description(
+                    t("With one, opening again takes them to the ticket they have.").into_owned(),
+                )
+                .control(number("tickets-max-open", d.max_open, 5, |d, n| {
+                    d.max_open = n
+                })),
             )
             .row(
-                row("tickets-per-hour-row", t("New tickets per member in an hour").into_owned())
-                    .icon(L::Clock)
-                    .description(t("Keeps one member from filling the channel list.").into_owned())
-                    .control(number("tickets-per-hour", d.per_hour, 10, |d, n| d.per_hour = n)),
+                row(
+                    "tickets-per-hour-row",
+                    t("New tickets per member in an hour").into_owned(),
+                )
+                .icon(L::Clock)
+                .description(t("Keeps one member from filling the channel list.").into_owned())
+                .control(number("tickets-per-hour", d.per_hour, 10, |d, n| {
+                    d.per_hour = n
+                })),
             )
             .render(p);
 
         // who can open
         let pg = page.clone();
-        let openers: AnyElement = if super::channel::ordered_roles(self.state.read(cx), &self.server).is_empty() {
-            parts::note(p, t("This server has no roles yet: every member can.").into_owned()).into_any_element()
-        } else {
-            role_chips(
-                p,
-                self.state.read(cx),
-                "tickets-open-roles",
-                &self.server,
-                &d.open_roles,
-                Some(MAX_ROLES),
-                None,
-                false,
-                Rc::new(move |roles, _, cx| {
-                    let _ = pg.update(cx, |this, cx| {
-                        this.draft.open_roles = roles;
-                        cx.notify();
-                    });
-                }),
-            )
-        };
+        let openers: AnyElement =
+            if super::channel::ordered_roles(self.state.read(cx), &self.server).is_empty() {
+                parts::note(
+                    p,
+                    t("This server has no roles yet: every member can.").into_owned(),
+                )
+                .into_any_element()
+            } else {
+                role_chips(
+                    p,
+                    self.state.read(cx),
+                    "tickets-open-roles",
+                    &self.server,
+                    &d.open_roles,
+                    Some(MAX_ROLES),
+                    None,
+                    false,
+                    Rc::new(move |roles, _, cx| {
+                        let _ = pg.update(cx, |this, cx| {
+                            this.draft.open_roles = roles;
+                            cx.notify();
+                        });
+                    }),
+                )
+            };
         let who = parts::section(t("Who can open a ticket").into_owned())
-            .description(t("No role chosen: every member. With roles: only members who have one of them.").into_owned())
+            .description(
+                t("No role chosen: every member. With roles: only members who have one of them.")
+                    .into_owned(),
+            )
             .child(inside().child(openers))
             .render(p);
 
@@ -1218,7 +1611,14 @@ impl TicketsPage {
         let archive_locked = perks.locked("ticket_archive") && d.closed_category.is_empty();
         let pg = page.clone();
         let closed_to: AnyElement = if archive_locked {
-            text(t("They stay where they are").into_owned(), 14., 20., FontWeight::NORMAL, p.fg_muted).into_any_element()
+            text(
+                t("They stay where they are").into_owned(),
+                14.,
+                20.,
+                FontWeight::NORMAL,
+                p.fg_muted,
+            )
+            .into_any_element()
         } else {
             choose(
                 p,
@@ -1238,7 +1638,14 @@ impl TicketsPage {
         };
         let (pg1, pg2) = (page.clone(), page.clone());
         let mut closing = parts::section(t("Closing").into_owned());
-        if let Some(n) = perk_note(p, &self.state, &self.server, perks, "ticket_archive", !d.closed_category.is_empty()) {
+        if let Some(n) = perk_note(
+            p,
+            &self.state,
+            &self.server,
+            perks,
+            "ticket_archive",
+            !d.closed_category.is_empty(),
+        ) {
             closing = closing.child(div().p(px(12.)).child(n));
         }
         let closing = closing
@@ -1249,32 +1656,51 @@ impl TicketsPage {
                     .control(closed_to),
             )
             .row(
-                row("tickets-staff-close-row", t("Only the team closes tickets").into_owned())
-                    .icon(L::ShieldCheck)
-                    .description(t("The member who opened it can't close it.").into_owned())
-                    .control(parts::toggle(p, "tickets-staff-close", d.staff_close_only, move |on, _, cx| {
+                row(
+                    "tickets-staff-close-row",
+                    t("Only the team closes tickets").into_owned(),
+                )
+                .icon(L::ShieldCheck)
+                .description(t("The member who opened it can't close it.").into_owned())
+                .control(parts::toggle(
+                    p,
+                    "tickets-staff-close",
+                    d.staff_close_only,
+                    move |on, _, cx| {
                         let _ = pg1.update(cx, |this, cx| {
                             this.draft.staff_close_only = on;
                             cx.notify();
                         });
-                    })),
+                    },
+                )),
             )
             .row(
                 row("tickets-rating-row", t("Ask how the help was").into_owned())
                     .icon(L::Star)
-                    .description(t("A member closing their ticket gives 1 to 5 stars.").into_owned())
-                    .control(parts::toggle(p, "tickets-rating", !d.no_rating, move |on, _, cx| {
-                        let _ = pg2.update(cx, |this, cx| {
-                            this.draft.no_rating = !on;
-                            cx.notify();
-                        });
-                    })),
+                    .description(
+                        t("A member closing their ticket gives 1 to 5 stars.").into_owned(),
+                    )
+                    .control(parts::toggle(
+                        p,
+                        "tickets-rating",
+                        !d.no_rating,
+                        move |on, _, cx| {
+                            let _ = pg2.update(cx, |this, cx| {
+                                this.draft.no_rating = !on;
+                                cx.notify();
+                            });
+                        },
+                    )),
             )
             .render(p);
 
         // the log
         let mut logs = vec![(String::new(), t("No log").into_owned())];
-        logs.extend(super::joining::text_channels(self.state.read(cx), &self.server).into_iter().map(|(id, name)| (id, hash(&name))));
+        logs.extend(
+            super::joining::text_channels(self.state.read(cx), &self.server)
+                .into_iter()
+                .map(|(id, name)| (id, hash(&name))),
+        );
         let pg = page.clone();
         let log = parts::section(t("Ticket log").into_owned())
             .description(t("The server writes a line there when a ticket is opened, taken, closed or opened again, with who did it.").into_owned())
@@ -1304,17 +1730,34 @@ impl TicketsPage {
         }
         let pg = page.clone();
         let bot_control: AnyElement = if bot_locked {
-            text(t("No bot").into_owned(), 14., 20., FontWeight::NORMAL, p.fg_muted).into_any_element()
+            text(
+                t("No bot").into_owned(),
+                14.,
+                20.,
+                FontWeight::NORMAL,
+                p.fg_muted,
+            )
+            .into_any_element()
         } else {
-            choose(p, "ticket-bot", None, &d.bot, options, 220., move |v, _, cx| {
-                let _ = pg.update(cx, |this, cx| {
-                    this.draft.bot = v;
-                    cx.notify();
-                });
-            })
+            choose(
+                p,
+                "ticket-bot",
+                None,
+                &d.bot,
+                options,
+                220.,
+                move |v, _, cx| {
+                    let _ = pg.update(cx, |this, cx| {
+                        this.draft.bot = v;
+                        cx.notify();
+                    });
+                },
+            )
             .into_any_element()
         };
-        let mut bot_row = row("tickets-bot-row", t("Connected bot").into_owned()).icon(L::Bot).control(bot_control);
+        let mut bot_row = row("tickets-bot-row", t("Connected bot").into_owned())
+            .icon(L::Bot)
+            .control(bot_control);
         if self.bots.as_ref().is_some_and(|b| b.is_empty()) {
             bot_row = bot_row.description(t("Add a bot to the server first (Apps).").into_owned());
         }
@@ -1322,15 +1765,37 @@ impl TicketsPage {
             t("A bot of this server joins every ticket. It can open tickets for members, close, take and remind, and it answers the buttons and menus of your own on the ticket messages.")
                 .into_owned(),
         );
-        if let Some(n) = perk_note(p, &self.state, &self.server, perks, "ticket_bot", !d.bot.is_empty()) {
+        if let Some(n) = perk_note(
+            p,
+            &self.state,
+            &self.server,
+            perks,
+            "ticket_bot",
+            !d.bot.is_empty(),
+        ) {
             bot = bot.child(div().p(px(12.)).child(n));
         }
         let bot = bot.row(bot_row).render(p);
 
-        v_flex().w_full().gap(px(32.)).child(channels).child(limits).child(who).child(closing).child(log).child(bot).into_any_element()
+        v_flex()
+            .w_full()
+            .gap(px(32.))
+            .child(channels)
+            .child(limits)
+            .child(who)
+            .child(closing)
+            .child(log)
+            .child(bot)
+            .into_any_element()
     }
 
-    fn render_rooms(&mut self, p: &Palette, cats: &[(String, String)], window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn render_rooms(
+        &mut self,
+        p: &Palette,
+        cats: &[(String, String)],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let page = cx.entity().downgrade();
         let rooms = self.rooms(cx);
         let busy = self.rooms_busy || self.pending;
@@ -1340,23 +1805,35 @@ impl TicketsPage {
         );
         let shown: Vec<(String, String)> = {
             let s = self.state.read(cx);
-            rooms.iter().filter(|id| s.store.channels.contains_key(*id)).map(|id| (id.clone(), channel_name(s, id))).collect()
+            rooms
+                .iter()
+                .filter(|id| s.store.channels.contains_key(*id))
+                .map(|id| (id.clone(), channel_name(s, id)))
+                .collect()
         };
         for (id, name) in &shown {
             let pg = page.clone();
             let (all, gone) = (rooms.clone(), id.clone());
             section = section.row(
-                row(SharedString::from(format!("tickets-room-{id}")), hash(name)).icon(L::Ticket).control(
-                    parts::button(p, SharedString::from(format!("tickets-room-drop-{id}")), t("Not a room any more").into_owned(), Variant::Text)
+                row(SharedString::from(format!("tickets-room-{id}")), hash(name))
+                    .icon(L::Ticket)
+                    .control(
+                        parts::button(
+                            p,
+                            SharedString::from(format!("tickets-room-drop-{id}")),
+                            t("Not a room any more").into_owned(),
+                            Variant::Text,
+                        )
                         .h(px(32.))
                         .when(busy, |d| d.opacity(0.5))
                         .when(!busy, |d| {
                             d.on_click(move |_, _, cx| {
-                                let next: Vec<String> = all.iter().filter(|r| **r != gone).cloned().collect();
+                                let next: Vec<String> =
+                                    all.iter().filter(|r| **r != gone).cloned().collect();
                                 let _ = pg.update(cx, |this, cx| this.set_rooms(next, cx));
                             })
                         }),
-                ),
+                    ),
             );
         }
         let mut more = inside();
@@ -1372,7 +1849,15 @@ impl TicketsPage {
                     .flex_wrap()
                     .items_end()
                     .gap(px(12.))
-                    .child(div().flex_1().min_w(px(200.)).child(field(p, "room-name", Some(t("New ticket room").into_owned().into()), &self.room_name, Some(32), window, cx)))
+                    .child(div().flex_1().min_w(px(200.)).child(field(
+                        p,
+                        "room-name",
+                        Some(t("New ticket room").into_owned().into()),
+                        &self.room_name,
+                        Some(32),
+                        window,
+                        cx,
+                    )))
                     .child(choose(
                         p,
                         "room-category",
@@ -1388,13 +1873,23 @@ impl TicketsPage {
                         },
                     ))
                     .child(
-                        parts::button(p, "room-create", t("Make the room").into_owned(), Variant::Filled)
-                            .h(px(38.))
-                            .when(!ready, |d| d.opacity(0.5))
-                            .when(ready, |d| d.on_click(cx.listener(|this, _, _, cx| this.make_room(cx)))),
+                        parts::button(
+                            p,
+                            "room-create",
+                            t("Make the room").into_owned(),
+                            Variant::Filled,
+                        )
+                        .h(px(38.))
+                        .when(!ready, |d| d.opacity(0.5))
+                        .when(ready, |d| {
+                            d.on_click(cx.listener(|this, _, _, cx| this.make_room(cx)))
+                        }),
                     ),
             );
-            let others: Vec<(String, String)> = plain_channels(self.state.read(cx), &self.server).into_iter().filter(|c| !rooms.contains(&c.0)).collect();
+            let others: Vec<(String, String)> = plain_channels(self.state.read(cx), &self.server)
+                .into_iter()
+                .filter(|c| !rooms.contains(&c.0))
+                .collect();
             if !others.is_empty() {
                 let mut options = vec![(String::new(), t("Choose a channel").into_owned())];
                 options.extend(others.into_iter().map(|(id, n)| (id, hash(&n))));
@@ -1422,9 +1917,16 @@ impl TicketsPage {
                                 });
                             },
                         ))
-                        .child(parts::button(p, "room-adopt", t("Make it a room").into_owned(), Variant::Tonal).h(px(38.)).when(!ready, |d| d.opacity(0.5)).when(
-                            ready,
-                            |d| {
+                        .child(
+                            parts::button(
+                                p,
+                                "room-adopt",
+                                t("Make it a room").into_owned(),
+                                Variant::Tonal,
+                            )
+                            .h(px(38.))
+                            .when(!ready, |d| d.opacity(0.5))
+                            .when(ready, |d| {
                                 d.on_click(move |_, _, cx| {
                                     let mut next = all.clone();
                                     next.push(add.clone());
@@ -1433,8 +1935,8 @@ impl TicketsPage {
                                         this.set_rooms(next, cx);
                                     });
                                 })
-                            },
-                        )),
+                            }),
+                        ),
                 );
             }
         }
@@ -1444,7 +1946,13 @@ impl TicketsPage {
         section.child(more).render(p)
     }
 
-    fn render_panels(&mut self, p: &Palette, perks: &ServerPerks, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn render_panels(
+        &mut self,
+        p: &Palette,
+        perks: &ServerPerks,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let page = cx.entity().downgrade();
         let busy = self.panels_busy;
         let rooms = self.rooms(cx);
@@ -1465,7 +1973,10 @@ impl TicketsPage {
                 section = section.child(
                     inside()
                         .child(start(text(
-                            t_args("Delete “{0}” and its message in #{1}? Open tickets stay.", &[("0", name.as_str().into()), ("1", ch.as_str().into())]),
+                            t_args(
+                                "Delete “{0}” and its message in #{1}? Open tickets stay.",
+                                &[("0", name.as_str().into()), ("1", ch.as_str().into())],
+                            ),
                             13.,
                             18.,
                             FontWeight::NORMAL,
@@ -1475,23 +1986,39 @@ impl TicketsPage {
                             hrow()
                                 .map(crate::ui::kit::justify_row_end)
                                 .gap(px(8.))
-                                .child(parts::button(p, SharedString::from(format!("panel-cancel-{id}")), t("Cancel").into_owned(), Variant::Text).h(px(32.)).on_click(
-                                    move |_, _, cx| {
-                                        let _ = pg1.update(cx, |this, cx| {
-                                            this.confirm_panel = None;
-                                            cx.notify();
-                                        });
-                                    },
-                                ))
                                 .child(
-                                    parts::button(p, SharedString::from(format!("panel-delete-{id}")), t("Delete panel").into_owned(), Variant::Danger)
-                                        .h(px(32.))
-                                        .when(busy, |d| d.opacity(0.5))
-                                        .when(!busy, |d| {
-                                            d.on_click(move |_, _, cx| {
-                                                let _ = pg2.update(cx, |this, cx| this.delete_panel(gone.clone(), cx));
-                                            })
-                                        }),
+                                    parts::button(
+                                        p,
+                                        SharedString::from(format!("panel-cancel-{id}")),
+                                        t("Cancel").into_owned(),
+                                        Variant::Text,
+                                    )
+                                    .h(px(32.))
+                                    .on_click(
+                                        move |_, _, cx| {
+                                            let _ = pg1.update(cx, |this, cx| {
+                                                this.confirm_panel = None;
+                                                cx.notify();
+                                            });
+                                        },
+                                    ),
+                                )
+                                .child(
+                                    parts::button(
+                                        p,
+                                        SharedString::from(format!("panel-delete-{id}")),
+                                        t("Delete panel").into_owned(),
+                                        Variant::Danger,
+                                    )
+                                    .h(px(32.))
+                                    .when(busy, |d| d.opacity(0.5))
+                                    .when(!busy, |d| {
+                                        d.on_click(move |_, _, cx| {
+                                            let _ = pg2.update(cx, |this, cx| {
+                                                this.delete_panel(gone.clone(), cx)
+                                            });
+                                        })
+                                    }),
                                 ),
                         ),
                 );
@@ -1500,28 +2027,45 @@ impl TicketsPage {
             let (pg1, pg2) = (page.clone(), page.clone());
             let (open, ask) = (panel.clone(), id.clone());
             section = section.row(
-                row(SharedString::from(format!("panel-{id}")), name).icon(L::Megaphone).description(hash(&ch)).control(
-                    hrow()
-                        .gap(px(8.))
-                        .child(
-                            parts::button(p, SharedString::from(format!("panel-edit-{id}")), t("Edit").into_owned(), Variant::Tonal)
+                row(SharedString::from(format!("panel-{id}")), name)
+                    .icon(L::Megaphone)
+                    .description(hash(&ch))
+                    .control(
+                        hrow()
+                            .gap(px(8.))
+                            .child(
+                                parts::button(
+                                    p,
+                                    SharedString::from(format!("panel-edit-{id}")),
+                                    t("Edit").into_owned(),
+                                    Variant::Tonal,
+                                )
                                 .h(px(32.))
                                 .when(busy, |d| d.opacity(0.5))
                                 .when(!busy, |d| {
                                     d.on_click(move |_, _, cx| {
-                                        let _ = pg1.update(cx, |this, cx| this.start_panel(Some(open.clone()), cx));
+                                        let _ = pg1.update(cx, |this, cx| {
+                                            this.start_panel(Some(open.clone()), cx)
+                                        });
                                     })
                                 }),
-                        )
-                        .child(parts::button(p, SharedString::from(format!("panel-ask-{id}")), t("Delete").into_owned(), Variant::Text).h(px(32.)).on_click(
-                            move |_, _, cx| {
-                                let _ = pg2.update(cx, |this, cx| {
-                                    this.confirm_panel = Some(ask.clone());
-                                    cx.notify();
-                                });
-                            },
-                        )),
-                ),
+                            )
+                            .child(
+                                parts::button(
+                                    p,
+                                    SharedString::from(format!("panel-ask-{id}")),
+                                    t("Delete").into_owned(),
+                                    Variant::Text,
+                                )
+                                .h(px(32.))
+                                .on_click(move |_, _, cx| {
+                                    let _ = pg2.update(cx, |this, cx| {
+                                        this.confirm_panel = Some(ask.clone());
+                                        cx.notify();
+                                    });
+                                }),
+                            ),
+                    ),
             );
         }
         let (limit, raised) = perks.limit_of("ticket_panels");
@@ -1530,7 +2074,14 @@ impl TicketsPage {
         if panels.is_empty() {
             more = more.child(parts::note(p, t("No panels yet.").into_owned()));
         }
-        more = more.child(counter(p, &self.state, &self.server, panels.len(), max, raised));
+        more = more.child(counter(
+            p,
+            &self.state,
+            &self.server,
+            panels.len(),
+            max,
+            raised,
+        ));
         if panels.len() < max {
             let ready = !busy && any_channel;
             more = more.child(
@@ -1538,7 +2089,9 @@ impl TicketsPage {
                     parts::button(p, "panel-new", t("New panel").into_owned(), Variant::Filled)
                         .h(px(32.))
                         .when(!ready, |d| d.opacity(0.5))
-                        .when(ready, |d| d.on_click(cx.listener(|this, _, _, cx| this.start_panel(None, cx)))),
+                        .when(ready, |d| {
+                            d.on_click(cx.listener(|this, _, _, cx| this.start_panel(None, cx)))
+                        }),
                 ),
             );
         }
@@ -1548,21 +2101,44 @@ impl TicketsPage {
         section.child(more).render(p)
     }
 
-    fn render_panel_edit(&self, p: &Palette, rooms: &[String], page: WeakEntity<Self>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let Some(edit) = &self.editing else { return div().into_any_element() };
+    fn render_panel_edit(
+        &self,
+        p: &Palette,
+        rooms: &[String],
+        page: WeakEntity<Self>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Some(edit) = &self.editing else {
+            return div().into_any_element();
+        };
         let all = plain_channels(self.state.read(cx), &self.server);
-        let channels: Vec<(String, String)> = all.iter().filter(|c| !edit.room || rooms.contains(&c.0)).map(|(id, n)| (id.clone(), hash(n))).collect();
+        let channels: Vec<(String, String)> = all
+            .iter()
+            .filter(|c| !edit.room || rooms.contains(&c.0))
+            .map(|(id, n)| (id.clone(), hash(n)))
+            .collect();
         let kinds_unsaved = self.draft.types != self.stored(cx).types;
         let issues = edit.studio.read(cx).issues(cx);
-        let ready = !self.panels_busy && !edit.name.read(cx).value().trim().is_empty() && !edit.channel.is_empty() && issues.is_empty() && !kinds_unsaved;
+        let ready = !self.panels_busy
+            && !edit.name.read(cx).value().trim().is_empty()
+            && !edit.channel.is_empty()
+            && issues.is_empty()
+            && !kinds_unsaved;
         let (pg1, pg2, pg3, pg4) = (page.clone(), page.clone(), page.clone(), page);
-        let first_room: Option<String> = all.iter().find(|c| rooms.contains(&c.0)).map(|c| c.0.clone());
+        let first_room: Option<String> = all
+            .iter()
+            .find(|c| rooms.contains(&c.0))
+            .map(|c| c.0.clone());
         let first_any: Option<String> = all.first().map(|c| c.0.clone());
         let where_ = parts::segmented(
             p,
             "panel-where",
             &edit.room,
-            vec![(true, t("A ticket room").into_owned().into(), None), (false, t("Any channel").into_owned().into(), None)],
+            vec![
+                (true, t("A ticket room").into_owned().into(), None),
+                (false, t("Any channel").into_owned().into(), None),
+            ],
             move |room, _, cx| {
                 let (fr, fa) = (first_room.clone(), first_any.clone());
                 let _ = pg1.update(cx, |this, cx| {
@@ -1580,16 +2156,28 @@ impl TicketsPage {
             },
         );
         let picker: AnyElement = if channels.is_empty() {
-            helper(p, t("No ticket room yet: make one above, or choose Any channel.").into_owned()).into_any_element()
+            helper(
+                p,
+                t("No ticket room yet: make one above, or choose Any channel.").into_owned(),
+            )
+            .into_any_element()
         } else {
-            choose(p, "panel-channel", None, &edit.channel, channels, 260., move |v, _, cx| {
-                let _ = pg2.update(cx, |this, cx| {
-                    if let Some(e) = this.editing.as_mut() {
-                        e.channel = v;
-                    }
-                    cx.notify();
-                });
-            })
+            choose(
+                p,
+                "panel-channel",
+                None,
+                &edit.channel,
+                channels,
+                260.,
+                move |v, _, cx| {
+                    let _ = pg2.update(cx, |this, cx| {
+                        if let Some(e) = this.editing.as_mut() {
+                            e.channel = v;
+                        }
+                        cx.notify();
+                    });
+                },
+            )
             .into_any_element()
         };
         let mut col = inside().child(
@@ -1598,11 +2186,31 @@ impl TicketsPage {
                 .flex_wrap()
                 .items_start()
                 .gap(px(12.))
-                .child(div().flex_1().min_w(px(220.)).child(field(p, "panel-name", Some(t("Name (only managers see it)").into_owned().into()), &edit.name, Some(32), window, cx)))
-                .child(v_flex().flex_1().min_w(px(220.)).gap(px(8.)).child(label(p, t("Channel to post it in").into_owned())).child(where_).child(picker)),
+                .child(div().flex_1().min_w(px(220.)).child(field(
+                    p,
+                    "panel-name",
+                    Some(t("Name (only managers see it)").into_owned().into()),
+                    &edit.name,
+                    Some(32),
+                    window,
+                    cx,
+                )))
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w(px(220.))
+                        .gap(px(8.))
+                        .child(label(p, t("Channel to post it in").into_owned()))
+                        .child(where_)
+                        .child(picker),
+                ),
         );
         if kinds_unsaved {
-            col = col.child(notice(p, t("Save your kinds of ticket first: a panel opens the kinds the server has saved.").into_owned()));
+            col = col.child(notice(
+                p,
+                t("Save your kinds of ticket first: a panel opens the kinds the server has saved.")
+                    .into_owned(),
+            ));
         }
         col = col.child(edit.studio.clone());
         if let Some(e) = self.panels_error.clone() {
@@ -1612,27 +2220,55 @@ impl TicketsPage {
             hrow()
                 .map(crate::ui::kit::justify_row_end)
                 .gap(px(8.))
-                .child(parts::button(p, "panel-cancel", t("Cancel").into_owned(), Variant::Text).h(px(36.)).on_click(move |_, _, cx| {
-                    let _ = pg3.update(cx, |this, cx| {
-                        this.editing = None;
-                        cx.notify();
-                    });
-                }))
                 .child(
-                    parts::button(p, "panel-publish", if edit.id.is_none() { t("Post the panel") } else { t("Save and update the message") }.into_owned(), Variant::Filled)
+                    parts::button(p, "panel-cancel", t("Cancel").into_owned(), Variant::Text)
                         .h(px(36.))
-                        .when(!ready, |d| d.opacity(0.5))
-                        .when(ready, |d| {
-                            d.on_click(move |_, _, cx| {
-                                let _ = pg4.update(cx, |this, cx| this.publish(cx));
-                            })
+                        .on_click(move |_, _, cx| {
+                            let _ = pg3.update(cx, |this, cx| {
+                                this.editing = None;
+                                cx.notify();
+                            });
                         }),
+                )
+                .child(
+                    parts::button(
+                        p,
+                        "panel-publish",
+                        if edit.id.is_none() {
+                            t("Post the panel")
+                        } else {
+                            t("Save and update the message")
+                        }
+                        .into_owned(),
+                        Variant::Filled,
+                    )
+                    .h(px(36.))
+                    .when(!ready, |d| d.opacity(0.5))
+                    .when(ready, |d| {
+                        d.on_click(move |_, _, cx| {
+                            let _ = pg4.update(cx, |this, cx| this.publish(cx));
+                        })
+                    }),
                 ),
         );
-        parts::section(if edit.id.is_none() { t("New panel") } else { t("Edit panel") }.into_owned()).child(col).render(p)
+        parts::section(
+            if edit.id.is_none() {
+                t("New panel")
+            } else {
+                t("Edit panel")
+            }
+            .into_owned(),
+        )
+        .child(col)
+        .render(p)
     }
 
-    fn render_form(&mut self, p: &Palette, perks: &ServerPerks, cx: &mut Context<Self>) -> AnyElement {
+    fn render_form(
+        &mut self,
+        p: &Palette,
+        perks: &ServerPerks,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let page = cx.entity().downgrade();
         let stored = self.stored(cx);
         let in_use = stored.form.is_some() || stored.types.iter().any(|t| t.form.is_some());
@@ -1654,14 +2290,39 @@ impl TicketsPage {
         if let Some(f) = &self.form {
             section = section.child(inside().child(f.clone()));
         }
-        v_flex().w_full().gap(px(12.)).children(note).child(section.render(p)).into_any_element()
+        v_flex()
+            .w_full()
+            .gap(px(12.))
+            .children(note)
+            .child(section.render(p))
+            .into_any_element()
     }
 
-    fn render_messages(&mut self, p: &Palette, perks: &ServerPerks, cx: &mut Context<Self>) -> AnyElement {
+    fn render_messages(
+        &mut self,
+        p: &Palette,
+        perks: &ServerPerks,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let page = cx.entity().downgrade();
         let stored = self.stored(cx);
-        let in_use = [&stored.reminder, &stored.answers, &stored.reopened, &stored.claimed, &stored.deleted].iter().any(|b| b.is_some());
-        let note = perk_note(p, &self.state, &self.server, perks, "ticket_custom_messages", in_use);
+        let in_use = [
+            &stored.reminder,
+            &stored.answers,
+            &stored.reopened,
+            &stored.claimed,
+            &stored.deleted,
+        ]
+        .iter()
+        .any(|b| b.is_some());
+        let note = perk_note(
+            p,
+            &self.state,
+            &self.server,
+            perks,
+            "ticket_custom_messages",
+            in_use,
+        );
         let which = self.which_message;
         let names: Vec<(&'static str, String)> = vec![
             ("welcome", t("When it opens").into_owned()),
@@ -1673,12 +2334,20 @@ impl TicketsPage {
             ("deleted", t("When it's deleted").into_owned()),
         ];
         let pg = page.clone();
-        let pick = choose(p, "tickets-which-message", None, &which, names, 260., move |m, _, cx| {
-            let _ = pg.update(cx, |this, cx| {
-                this.which_message = m;
-                cx.notify();
-            });
-        });
+        let pick = choose(
+            p,
+            "tickets-which-message",
+            None,
+            &which,
+            names,
+            260.,
+            move |m, _, cx| {
+                let _ = pg.update(cx, |this, cx| {
+                    this.which_message = m;
+                    cx.notify();
+                });
+            },
+        );
         let hint = match which {
             "welcome" => t("The first words in a new ticket. Its buttons close, take, save the ticket or remind the member.").into_owned(),
             "answers" => t_args("The card with what the member filled in on the form. Put {slot} where the answers go.", &[("slot", "{answers}".into())]),
@@ -1695,16 +2364,35 @@ impl TicketsPage {
         if which == "welcome" && !self.draft.types.is_empty() {
             let mut kinds = vec![(String::new(), t("Every ticket").into_owned())];
             kinds.extend(self.draft.types.iter().map(|k| {
-                let name = if k.name.is_empty() { t("(no name)").into_owned() } else { k.name.clone() };
-                (k.id.clone(), [k.emoji.as_str(), name.as_str()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" "))
+                let name = if k.name.is_empty() {
+                    t("(no name)").into_owned()
+                } else {
+                    k.name.clone()
+                };
+                (
+                    k.id.clone(),
+                    [k.emoji.as_str(), name.as_str()]
+                        .into_iter()
+                        .filter(|s| !s.is_empty())
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                )
             }));
             let pg = page.clone();
-            top = top.child(choose(p, "tickets-which-kind", Some(t("For").into_owned()), &self.which_kind, kinds, 260., move |k, _, cx| {
-                let _ = pg.update(cx, |this, cx| {
-                    this.which_kind = k;
-                    cx.notify();
-                });
-            }));
+            top = top.child(choose(
+                p,
+                "tickets-which-kind",
+                Some(t("For").into_owned()),
+                &self.which_kind,
+                kinds,
+                260.,
+                move |k, _, cx| {
+                    let _ = pg.update(cx, |this, cx| {
+                        this.which_kind = k;
+                        cx.notify();
+                    });
+                },
+            ));
         }
         let designed = self.design().is_some();
         let own = which == "welcome" && !self.which_kind.is_empty();
@@ -1718,7 +2406,14 @@ impl TicketsPage {
         let pg = page.clone();
         let flip: Rc<dyn Fn(&mut App)> = Rc::new(move |cx: &mut App| {
             let _ = pg.update(cx, |this, cx| {
-                let next = if this.design().is_some() { None } else { templates(place_of(this.which_message), &[]).into_iter().next().map(|t| t.blocks) };
+                let next = if this.design().is_some() {
+                    None
+                } else {
+                    templates(place_of(this.which_message), &[])
+                        .into_iter()
+                        .next()
+                        .map(|t| t.blocks)
+                };
                 this.set_design(next);
                 this.studio = None;
                 cx.notify();
@@ -1739,14 +2434,25 @@ impl TicketsPage {
                     .control(parts::toggle(p, "welcome-switch", designed, move |_, _, cx| f2(cx))),
             )
             .render(p);
-        let studio = self.studio.as_ref().map(|(_, s)| parts::untitled().child(inside().child(s.clone())).render(p));
-        v_flex().w_full().gap(px(32.)).children(note).child(section).children(studio).into_any_element()
+        let studio = self
+            .studio
+            .as_ref()
+            .map(|(_, s)| parts::untitled().child(inside().child(s.clone())).render(p));
+        v_flex()
+            .w_full()
+            .gap(px(32.))
+            .children(note)
+            .child(section)
+            .children(studio)
+            .into_any_element()
     }
 
     /// `TicketBoard`: the tickets the viewer can see, newest first.
     fn render_board(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
         let s = self.state.read(cx);
-        let Some(sv) = s.store.servers.get(&self.server) else { return div().into_any_element() };
+        let Some(sv) = s.store.servers.get(&self.server) else {
+            return div().into_any_element();
+        };
         let mut tickets: Vec<(String, String, Value)> = sv
             .channels
             .iter()
@@ -1762,8 +2468,16 @@ impl TicketsPage {
         tickets.sort_by_key(|(_, _, tk)| std::cmp::Reverse(tk["number"].as_u64().unwrap_or(0)));
         let closed = |tk: &Value| tk["closed"].as_bool() == Some(true);
         let open = tickets.iter().filter(|x| !closed(&x.2)).count();
-        let taken = tickets.iter().filter(|x| !closed(&x.2) && x.2["claimed_by"].is_string()).count();
-        let name_of = |id: &str| s.store.user(id).map(|u| u.display_name.clone().unwrap_or_else(|| u.username.clone())).unwrap_or_default();
+        let taken = tickets
+            .iter()
+            .filter(|x| !closed(&x.2) && x.2["claimed_by"].is_string())
+            .count();
+        let name_of = |id: &str| {
+            s.store
+                .user(id)
+                .map(|u| u.display_name.clone().unwrap_or_else(|| u.username.clone()))
+                .unwrap_or_default()
+        };
         let count = |n: usize, l: String| {
             v_flex()
                 .flex_1()
@@ -1772,7 +2486,13 @@ impl TicketsPage {
                 .p(px(12.))
                 .rounded(px(8.))
                 .bg(p.card)
-                .child(start(text(n.to_string(), 20., 26., FontWeight::BOLD, p.fg_primary)))
+                .child(start(text(
+                    n.to_string(),
+                    20.,
+                    26.,
+                    FontWeight::BOLD,
+                    p.fg_primary,
+                )))
                 .child(start(text(l, 12., 16., FontWeight::NORMAL, p.fg_secondary)))
         };
         let counts = hrow()
@@ -1793,19 +2513,29 @@ impl TicketsPage {
             } else {
                 t("Waiting").into_owned()
             };
-            let line = [tk["kind"].as_str().unwrap_or_default().to_owned(), name_of(tk["opener"].as_str().unwrap_or_default()), state_word]
-                .into_iter()
-                .filter(|x| !x.is_empty())
-                .collect::<Vec<_>>()
-                .join(" · ");
+            let line = [
+                tk["kind"].as_str().unwrap_or_default().to_owned(),
+                name_of(tk["opener"].as_str().unwrap_or_default()),
+                state_word,
+            ]
+            .into_iter()
+            .filter(|x| !x.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · ");
             let (st, server, channel) = (self.state.clone(), self.server.clone(), id.clone());
-            section = section.row(row(SharedString::from(format!("ticket-board-{id}")), name).icon(L::Ticket).description(line).navigational().on_click(move |_, cx| {
-                let (server, channel) = (server.clone(), channel.clone());
-                st.update(cx, |s, cx| {
-                    s.close_settings(cx);
-                    s.navigate(Route::Channel { server, channel }, cx);
-                });
-            }));
+            section = section.row(
+                row(SharedString::from(format!("ticket-board-{id}")), name)
+                    .icon(L::Ticket)
+                    .description(line)
+                    .navigational()
+                    .on_click(move |_, cx| {
+                        let (server, channel) = (server.clone(), channel.clone());
+                        st.update(cx, |s, cx| {
+                            s.close_settings(cx);
+                            s.navigate(Route::Channel { server, channel }, cx);
+                        });
+                    }),
+            );
         }
         section.render(p)
     }

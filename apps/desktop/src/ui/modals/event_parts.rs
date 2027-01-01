@@ -3,8 +3,8 @@
 //! make): the line of steps, the heading, the choices and the field labels.
 
 use gpui::{
-    AnyElement, App, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
-    Styled, Window, div, prelude::FluentBuilder, px,
+    AnyElement, App, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{Icon, v_flex};
 use gpui_kit_assets::IconName as L;
@@ -75,7 +75,11 @@ pub fn steps_line(
                         .w_full()
                         .h(px(4.))
                         .rounded_full()
-                        .bg(if here { accent } else { muted.opacity(if i <= reached { 0.7 } else { 0.35 }) })
+                        .bg(if here {
+                            accent
+                        } else {
+                            muted.opacity(if i <= reached { 0.7 } else { 0.35 })
+                        })
                         .when(open, |d| d.group_hover(group, move |d| d.bg(primary))),
                 )
         });
@@ -91,8 +95,20 @@ pub fn steps_line(
                     .text_size(px(12.))
                     .line_height(px(18.))
                     .font_weight(FontWeight::MEDIUM)
-                    .child(div().flex_1().min_w_0().truncate().text_color(accent_text).child(says_line(name)))
-                    .child(div().flex_none().text_color(muted).child(format!("{}/{count}", now + 1))),
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_color(accent_text)
+                            .child(says_line(name)),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_color(muted)
+                            .child(format!("{}/{count}", now + 1)),
+                    ),
             )
             .into_any_element();
     }
@@ -118,9 +134,15 @@ pub fn steps_line(
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(if here { accent_text } else { muted })
                 .when(open, |d| {
-                    d.cursor_pointer().hover(move |d| d.text_color(primary)).on_click(move |_, window, cx| f(i, window, cx))
+                    d.cursor_pointer()
+                        .hover(move |d| d.text_color(primary))
+                        .on_click(move |_, window, cx| f(i, window, cx))
                 })
-                .child(div().w_full().h(px(4.)).rounded_full().bg(if here { accent } else { muted.opacity(0.7) }))
+                .child(div().w_full().h(px(4.)).rounded_full().bg(if here {
+                    accent
+                } else {
+                    muted.opacity(0.7)
+                }))
                 .child(div().w_full().truncate().child(says_line(word)))
         }))
         .into_any_element()
@@ -148,7 +170,14 @@ pub fn heading_of(p: &Palette, title: Option<AnyElement>, line: Option<AnyElemen
             )
         })
         .when_some(line, |d, line| {
-            d.child(div().w_full().text_size(px(14.)).line_height(px(20.)).text_color(p.fg_secondary).child(line))
+            d.child(
+                div()
+                    .w_full()
+                    .text_size(px(14.))
+                    .line_height(px(20.))
+                    .text_color(p.fg_secondary)
+                    .child(line),
+            )
         })
         .into_any_element()
 }
@@ -163,7 +192,10 @@ pub fn choice(
     on: bool,
     on_pick: impl Fn(&mut Window, &mut App) + 'static,
 ) -> AnyElement {
-    let sign = Icon::new(icon).size(px(24.)).text_color(p.fg_secondary).into_any_element();
+    let sign = Icon::new(icon)
+        .size(px(24.))
+        .text_color(p.fg_secondary)
+        .into_any_element();
     choice_of(p, id, sign, label, line, on, false, None, on_pick)
 }
 
@@ -204,7 +236,15 @@ pub fn choice_of(
                 .when(!on, |d| d.hover(move |d| d.border_color(hover)))
                 .on_click(move |_, window, cx| on_pick(window, cx))
         })
-        .child(div().flex_none().size(px(24.)).flex().items_center().justify_center().child(sign))
+        .child(
+            div()
+                .flex_none()
+                .size(px(24.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(sign),
+        )
         .child(
             v_flex()
                 .flex_1()
@@ -222,7 +262,14 @@ pub fn choice_of(
                         .child(div().min_w_0().child(says_line(label)))
                         .children(after),
                 )
-                .child(div().w_full().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_secondary).child(says(line))),
+                .child(
+                    div()
+                        .w_full()
+                        .text_size(px(13.))
+                        .line_height(px(18.))
+                        .text_color(p.fg_secondary)
+                        .child(says(line)),
+                ),
         )
         .child(
             div()
@@ -282,7 +329,12 @@ pub fn tile(
 
 /// [`tile`]s, two in a row.
 pub fn tiles(all: Vec<AnyElement>) -> gpui::Div {
-    hrow().w_full().flex_wrap().gap_x(px(WIDE - 2. * HALF)).gap_y(px(8.)).children(all)
+    hrow()
+        .w_full()
+        .flex_wrap()
+        .gap_x(px(WIDE - 2. * HALF))
+        .gap_y(px(8.))
+        .children(all)
 }
 
 /// The parts of one step, one on screen at a time, as the crest of a team has
@@ -313,7 +365,11 @@ pub fn part_tabs<T: Copy + PartialEq + 'static>(
                 .justify_center()
                 .rounded(px(8.))
                 .border_2()
-                .border_color(if on { p.accent } else { gpui::transparent_black() })
+                .border_color(if on {
+                    p.accent
+                } else {
+                    gpui::transparent_black()
+                })
                 .text_size(px(14.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(if on { p.fg_primary } else { p.fg_secondary })
@@ -327,8 +383,18 @@ pub fn part_tabs<T: Copy + PartialEq + 'static>(
 
 /// A list that may grow without end, inside a card: it scrolls by itself, so
 /// the card's own body stays still.
-pub fn own_list(id: &'static str, tallest: f32, rows: impl IntoElement) -> gpui::Stateful<gpui::Div> {
-    div().id(id).w_full().min_w_0().max_h(px(tallest)).overflow_y_scroll().child(rows)
+pub fn own_list(
+    id: &'static str,
+    tallest: f32,
+    rows: impl IntoElement,
+) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .w_full()
+        .min_w_0()
+        .max_h(px(tallest))
+        .overflow_y_scroll()
+        .child(rows)
 }
 
 /// `part` hanging under its field (`down` px from the top of it), over the
@@ -360,8 +426,12 @@ pub fn label(p: &Palette, text: String, required: bool) -> gpui::Div {
     // the star follows the last word, also when the name takes two lines
     if required && !crate::ui::is_rtl() {
         let at = text.len();
-        let star = gpui::HighlightStyle { color: Some(p.danger), ..Default::default() };
-        let words = gpui::StyledText::new(format!("{text}\u{a0}*")).with_highlights([(at..at + "\u{a0}*".len(), star)]);
+        let star = gpui::HighlightStyle {
+            color: Some(p.danger),
+            ..Default::default()
+        };
+        let words = gpui::StyledText::new(format!("{text}\u{a0}*"))
+            .with_highlights([(at..at + "\u{a0}*".len(), star)]);
         return div()
             .w_full()
             .text_size(px(16.))
@@ -383,28 +453,58 @@ pub fn label(p: &Palette, text: String, required: bool) -> gpui::Div {
 
 /// A name over its field, 8 px apart.
 pub fn labelled(p: &Palette, text: String, required: bool, field: impl IntoElement) -> gpui::Div {
-    v_flex().w_full().min_w_0().gap(px(8.)).child(label(p, text, required)).child(field)
+    v_flex()
+        .w_full()
+        .min_w_0()
+        .gap(px(8.))
+        .child(label(p, text, required))
+        .child(field)
 }
 
 /// [`labelled`] for a text: its count shows when the end is near, and what is
 /// wrong with it (or a hint) stands under it.
-pub fn text_part(p: &Palette, text: String, required: bool, (len, max): (usize, usize), field: impl IntoElement, wrong: Option<String>) -> gpui::Div {
+pub fn text_part(
+    p: &Palette,
+    text: String,
+    required: bool,
+    (len, max): (usize, usize),
+    field: impl IntoElement,
+    wrong: Option<String>,
+) -> gpui::Div {
     labelled(p, text, required, field)
         .when(len * 10 >= max * 8, |d| {
             d.child(
                 div()
                     .text_size(px(12.))
                     .line_height(px(16.))
-                    .text_color(if len * 10 >= max * 9 { p.warning } else { p.fg_muted })
+                    .text_color(if len * 10 >= max * 9 {
+                        p.warning
+                    } else {
+                        p.fg_muted
+                    })
                     .child(format!("{len}/{max}")),
             )
         })
-        .when_some(wrong, |d, w| d.child(div().w_full().text_size(px(12.)).line_height(px(16.)).text_color(p.error).child(says(w))))
+        .when_some(wrong, |d, w| {
+            d.child(
+                div()
+                    .w_full()
+                    .text_size(px(12.))
+                    .line_height(px(16.))
+                    .text_color(p.error)
+                    .child(says(w)),
+            )
+        })
 }
 
 /// A quiet line under a field or a group.
 pub fn hint(p: &Palette, text: String) -> gpui::Div {
-    div().w_full().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_muted).child(says(text))
+    div()
+        .w_full()
+        .text_size(px(13.))
+        .line_height(px(18.))
+        .text_color(p.fg_muted)
+        .child(says(text))
 }
 
 /// A setting that is on or off, in its own box: the name, a line, the switch.
@@ -417,7 +517,12 @@ pub fn switch_box(
     on: bool,
     change: impl Fn(bool, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
-    let mut row = parts::row(id, title).control(parts::toggle(p, SharedString::from(format!("{id}-toggle")), on, change));
+    let mut row = parts::row(id, title).control(parts::toggle(
+        p,
+        SharedString::from(format!("{id}-toggle")),
+        on,
+        change,
+    ));
     if let Some(icon) = icon {
         row = row.icon(icon);
     }
@@ -436,8 +541,18 @@ pub fn fact(p: &Palette, icon: L, text: impl Into<SharedString>) -> AnyElement {
         .text_size(px(14.))
         .line_height(px(20.))
         .text_color(p.fg_secondary)
-        .child(div().flex_none().h(px(20.)).flex().items_center().child(Icon::new(icon).size(px(16.)).text_color(p.fg_muted)))
-        .child(div().flex_1().min_w_0().child(crate::ui::dir_text::auto_at(text.into(), crate::ui::is_rtl())))
+        .child(
+            div()
+                .flex_none()
+                .h(px(20.))
+                .flex()
+                .items_center()
+                .child(Icon::new(icon).size(px(16.)).text_color(p.fg_muted)),
+        )
+        .child(div().flex_1().min_w_0().child(crate::ui::dir_text::auto_at(
+            text.into(),
+            crate::ui::is_rtl(),
+        )))
         .into_any_element()
 }
 
@@ -459,7 +574,13 @@ pub fn agree_row(
             zrzur_i18n::RichNode::Element { children, .. } => {
                 let text: String = children
                     .into_iter()
-                    .filter_map(|c| if let zrzur_i18n::RichNode::Text(s) = c { Some(s.to_string()) } else { None })
+                    .filter_map(|c| {
+                        if let zrzur_i18n::RichNode::Text(s) = c {
+                            Some(s.to_string())
+                        } else {
+                            None
+                        }
+                    })
                     .collect();
                 label = label.child(
                     div()
@@ -489,5 +610,10 @@ pub fn agree_row(
         .cursor_pointer()
         .on_click(move |_, window, cx| row(!on, window, cx))
         .child(label)
-        .child(parts::toggle(p, SharedString::from(format!("{id}-toggle")), on, move |v, window, cx| change(v, window, cx)))
+        .child(parts::toggle(
+            p,
+            SharedString::from(format!("{id}-toggle")),
+            on,
+            move |v, window, cx| change(v, window, cx),
+        ))
 }

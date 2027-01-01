@@ -65,6 +65,10 @@ fn main() -> zrzur_core::Result<()> {
 fn print_message(client: &Client, m: &v0::Message) {
     let name = client.display_name(&m.author, None);
     let files = m.attachments.as_ref().map(|a| a.len()).unwrap_or(0);
-    let extra = if files > 0 { format!(" [{files} file(s)]") } else { String::new() };
+    let extra = if files > 0 {
+        format!(" [{files} file(s)]")
+    } else {
+        String::new()
+    };
     println!("<{name}> {}{extra}", m.content.as_deref().unwrap_or(""));
 }

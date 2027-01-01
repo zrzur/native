@@ -26,7 +26,12 @@ pub enum Dialog {
     UserSettingsProfile,
     /// `report_content` (`kind`: Server, Channel, Message, Attachment, Webhook,
     /// User, CommunityItem)
-    ReportContent { kind: &'static str, id: String, message: Option<String>, label: Option<String> },
+    ReportContent {
+        kind: &'static str,
+        id: String,
+        message: Option<String>,
+        label: Option<String>,
+    },
     /// `supercharge_server`
     SuperchargeServer { server: String },
     /// `promote_server`
@@ -40,7 +45,10 @@ pub enum Dialog {
     /// The status line of a voice room
     VoiceStatus { channel: String },
     /// `create_channel`
-    CreateChannel { server: String, category: Option<String> },
+    CreateChannel {
+        server: String,
+        category: Option<String>,
+    },
     /// `create_category`
     CreateCategory { server: String },
     /// `delete_channel` (also leaves a group, closes a DM)
@@ -54,7 +62,11 @@ pub enum Dialog {
     /// `forward_message`
     ForwardMessage { channel: String, message: String },
     /// `create_thread`
-    CreateThread { channel: String, message: String, name: String },
+    CreateThread {
+        channel: String,
+        message: String,
+        name: String,
+    },
     /// `delete_message`
     DeleteMessage { channel: String, message: String },
     /// `remove_link_previews`
@@ -70,7 +82,10 @@ pub enum Dialog {
     /// `end_poll`
     EndPoll { channel: String, message: String },
     /// `user_profile`
-    UserProfile { user: String, server: Option<String> },
+    UserProfile {
+        user: String,
+        server: Option<String>,
+    },
     /// `user_profile_roles`
     UserProfileRoles { server: String, user: String },
     /// `timeout_member`
@@ -108,13 +123,31 @@ pub fn open(dialog: Dialog, window: &mut Window, cx: &mut App, state: &Entity<Ap
         }
         Dialog::ChannelSettings { channel } => {
             // the full channel settings (`ChannelSettings.tsx`), as on the web
-            state.update(cx, |s, cx| s.open_settings(SettingsTarget::Channel { channel, page: "overview".into() }, cx));
+            state.update(cx, |s, cx| {
+                s.open_settings(
+                    SettingsTarget::Channel {
+                        channel,
+                        page: "overview".into(),
+                    },
+                    cx,
+                )
+            });
         }
         Dialog::ServerSettings { server } => {
-            state.update(cx, |s, cx| s.open_settings(SettingsTarget::Server { server, page: "overview".into() }, cx));
+            state.update(cx, |s, cx| {
+                s.open_settings(
+                    SettingsTarget::Server {
+                        server,
+                        page: "overview".into(),
+                    },
+                    cx,
+                )
+            });
         }
         Dialog::UserSettingsProfile => {
-            state.update(cx, |s, cx| s.open_settings(SettingsTarget::User("profile".into()), cx));
+            state.update(cx, |s, cx| {
+                s.open_settings(SettingsTarget::User("profile".into()), cx)
+            });
         }
         Dialog::UserProfile { user, server } => {
             crate::ui::profile::open(window, cx, state, &user, server);
@@ -128,8 +161,19 @@ pub fn open(dialog: Dialog, window: &mut Window, cx: &mut App, state: &Entity<Ap
         Dialog::DeleteCategory { server, category } => {
             modals::manage::open_delete_category(window, cx, state, &server, &category, None);
         }
-        Dialog::CreateThread { channel, message, name } => {
-            modals::manage::open_create_thread(window, cx, state, &channel, Some(message), Some(name));
+        Dialog::CreateThread {
+            channel,
+            message,
+            name,
+        } => {
+            modals::manage::open_create_thread(
+                window,
+                cx,
+                state,
+                &channel,
+                Some(message),
+                Some(name),
+            );
         }
         Dialog::VoiceStatus { channel } => {
             modals::manage::open_voice_status(window, cx, state, &channel);
@@ -151,8 +195,19 @@ pub fn open(dialog: Dialog, window: &mut Window, cx: &mut App, state: &Entity<Ap
             modals::server_manage::open_edit_folder(window, cx, state, &folder);
         }
         // lane dlgmsg: moderation and message dialogs
-        Dialog::ReportContent { kind, id, message, label } => {
-            let spec = modals::moderation::ReportTarget::from_store(state.read(cx), kind, &id, message, label);
+        Dialog::ReportContent {
+            kind,
+            id,
+            message,
+            label,
+        } => {
+            let spec = modals::moderation::ReportTarget::from_store(
+                state.read(cx),
+                kind,
+                &id,
+                message,
+                label,
+            );
             modals::moderation::open_report_content(window, cx, state, spec);
         }
         Dialog::RemindMessage { channel, message } => {
@@ -199,7 +254,15 @@ pub fn open(dialog: Dialog, window: &mut Window, cx: &mut App, state: &Entity<Ap
         }
         // (lane routes) `CategorySettings.tsx` opens like a channel's settings
         Dialog::CategorySettings { category, .. } => {
-            state.update(cx, |s, cx| s.open_settings(SettingsTarget::Channel { channel: category, page: "overview".into() }, cx));
+            state.update(cx, |s, cx| {
+                s.open_settings(
+                    SettingsTarget::Channel {
+                        channel: category,
+                        page: "overview".into(),
+                    },
+                    cx,
+                )
+            });
         }
         // (lane routes) `UserProfileRoles.tsx`
         Dialog::UserProfileRoles { server, user } => {

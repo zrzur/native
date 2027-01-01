@@ -5,8 +5,8 @@
 //! (`components/modal/modals/LinkWarning.tsx`, ported below).
 
 use gpui::{
-    App, AppContext as _, Context, Entity, FontWeight, Global, IntoElement, ParentElement, Render, Styled, WeakEntity,
-    Window, div, prelude::FluentBuilder, px,
+    App, AppContext as _, Context, Entity, FontWeight, Global, IntoElement, ParentElement, Render,
+    Styled, WeakEntity, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 use url::Url;
@@ -60,7 +60,11 @@ pub fn open_user_link(url: &str, display: &str, window: &mut Window, cx: &mut Ap
         return;
     }
     let Ok(parsed) = Url::parse(url) else { return };
-    let saved = crate::logic::stores().lock().link_safety.saved_origins.clone();
+    let saved = crate::logic::stores()
+        .lock()
+        .link_safety
+        .saved_origins
+        .clone();
     let origin = crate::ui::modals::app_origin();
     // the desktop app has no in-app browser: links open in the system one
     match safety::link_click(&parsed, display, &saved, false, Some(origin.as_str())) {
@@ -85,7 +89,13 @@ pub fn open_file_link(url: &str, window: &mut Window, cx: &mut App) {
     let files = cx
         .try_global::<LinkState>()
         .and_then(|s| s.0.upgrade())
-        .and_then(|st| st.read(cx).config.as_ref().and_then(|c| c.files_url()).map(|u| u.to_string()));
+        .and_then(|st| {
+            st.read(cx)
+                .config
+                .as_ref()
+                .and_then(|c| c.files_url())
+                .map(|u| u.to_string())
+        });
     let same_origin = |a: &str, b: &str| match (Url::parse(a), Url::parse(b)) {
         (Ok(a), Ok(b)) => a.origin() == b.origin(),
         _ => false,
@@ -103,8 +113,18 @@ pub fn open_link_warning(url: Url, display: &str, window: &mut Window, cx: &mut 
 }
 
 /// [`open_link_warning`]; `opened` hears of the yes
-pub fn open_link_warning_then(url: Url, display: &str, window: &mut Window, cx: &mut App, opened: impl Fn(&mut App) + 'static) {
-    let view = cx.new(|_| LinkWarningView { warning: safety::LinkWarning::new(url, display), checked: false, opened: std::rc::Rc::new(opened) });
+pub fn open_link_warning_then(
+    url: Url,
+    display: &str,
+    window: &mut Window,
+    cx: &mut App,
+    opened: impl Fn(&mut App) + 'static,
+) {
+    let view = cx.new(|_| LinkWarningView {
+        warning: safety::LinkWarning::new(url, display),
+        checked: false,
+        opened: std::rc::Rc::new(opened),
+    });
     frame::open(window, cx, Size::Md, false, view);
 }
 
@@ -121,19 +141,37 @@ fn link_text(text: String) -> gpui::Div {
 
 /// `Scrutinise`: a danger-coloured column, 14/20
 fn scrutinise() -> gpui::Div {
-    v_flex().gap(px(4.)).text_size(px(14.)).line_height(px(20.)).text_color(crate::ui::frame::tok::danger())
+    v_flex()
+        .gap(px(4.))
+        .text_size(px(14.))
+        .line_height(px(20.))
+        .text_color(crate::ui::frame::tok::danger())
 }
 
 /// `<0>Be careful!</0><1/>This is not the same …`: bold first part, a line
 /// break, then the rest.
 fn be_careful() -> gpui::Div {
     let full = t(msg::BE_CAREFUL).into_owned();
-    let bold = full.split("<0>").nth(1).and_then(|r| r.split("</0>").next()).unwrap_or_default().to_owned();
-    let rest = full.split("<1/>").nth(1).unwrap_or_default().trim().to_owned();
+    let bold = full
+        .split("<0>")
+        .nth(1)
+        .and_then(|r| r.split("</0>").next())
+        .unwrap_or_default()
+        .to_owned();
+    let rest = full
+        .split("<1/>")
+        .nth(1)
+        .unwrap_or_default()
+        .trim()
+        .to_owned();
     // (lane polish3) `says`: in Arabic the "!" and ":" end the sentence on
     // the left (GPUI shaped them at the right end)
     v_flex()
-        .child(div().font_weight(FontWeight::BOLD).child(crate::ui::dir_text::says(&bold)))
+        .child(
+            div()
+                .font_weight(FontWeight::BOLD)
+                .child(crate::ui::dir_text::says(&bold)),
+        )
         .child(div().child(crate::ui::dir_text::says(&rest)))
 }
 
@@ -143,13 +181,20 @@ impl Render for LinkWarningView {
         let me = cx.weak_entity();
         let checkbox = |id: &'static str, label: String, checked: bool| {
             let me = me.clone();
-            crate::ui::modals::kit::checkbox(id, checked, false, label, cx, move |v: bool, _: &mut Window, cx: &mut App| {
-                me.update(cx, |this, cx| {
-                    this.checked = v;
-                    cx.notify();
-                })
-                .ok();
-            })
+            crate::ui::modals::kit::checkbox(
+                id,
+                checked,
+                false,
+                label,
+                cx,
+                move |v: bool, _: &mut Window, cx: &mut App| {
+                    me.update(cx, |this, cx| {
+                        this.checked = v;
+                        cx.notify();
+                    })
+                    .ok();
+                },
+            )
         };
         let scrutiny = w.scrutiny();
         let (url, remember) = (w.url.to_string(), w.remember_on_continue(self.checked));
@@ -170,25 +215,55 @@ impl Render for LinkWarningView {
                     .border_1()
                     .border_color(tokens::box_border())
                     .bg(tokens::box_bg())
-                    .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).text_color(z_fg).child(w.hostname().to_owned()))
-                    .child(div().text_size(px(13.)).text_color(z_muted).child(w.url.to_string())),
+                    .child(
+                        div()
+                            .text_size(px(15.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(z_fg)
+                            .child(w.hostname().to_owned()),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .text_color(z_muted)
+                            .child(w.url.to_string()),
+                    ),
             )
-            .when(w.insecure(), |d| d.child(scrutinise().child(crate::ui::dir_text::says(t(msg::INSECURE)))))
-            .when(w.lookalike(), |d| d.child(scrutinise().child(crate::ui::dir_text::says(t(msg::LOOKALIKE)))))
+            .when(w.insecure(), |d| {
+                d.child(scrutinise().child(crate::ui::dir_text::says(t(msg::INSECURE))))
+            })
+            .when(w.lookalike(), |d| {
+                d.child(scrutinise().child(crate::ui::dir_text::says(t(msg::LOOKALIKE))))
+            })
             .when(w.shows_understand_box(), |d| {
-                d.child(checkbox("link-understand", t(msg::UNDERSTAND).into_owned(), self.checked))
+                d.child(checkbox(
+                    "link-understand",
+                    t(msg::UNDERSTAND).into_owned(),
+                    self.checked,
+                ))
             })
             .map(|d| match scrutiny {
-                Scrutiny::Words => d.child(div().child(crate::ui::dir_text::says(tf(msg::CLICKED_ON, &[arg(w.display.clone())])))),
+                Scrutiny::Words => d.child(div().child(crate::ui::dir_text::says(tf(
+                    msg::CLICKED_ON,
+                    &[arg(w.display.clone())],
+                )))),
                 Scrutiny::OtherAddress => d.child(
                     scrutinise()
                         .child(be_careful())
                         .child(link_text(w.display.clone()))
-                        .child(checkbox("link-understand-2", t(msg::UNDERSTAND).into_owned(), self.checked)),
+                        .child(checkbox(
+                            "link-understand-2",
+                            t(msg::UNDERSTAND).into_owned(),
+                            self.checked,
+                        )),
                 ),
                 Scrutiny::Same => d.when(w.shows_dont_ask_box(), |d| {
                     let origin = w.url.origin().ascii_serialization();
-                    d.child(checkbox("link-dont-ask", format!("{}{origin}", t(msg::DONT_ASK)), self.checked))
+                    d.child(checkbox(
+                        "link-dont-ask",
+                        format!("{}{origin}", t(msg::DONT_ASK)),
+                        self.checked,
+                    ))
                 }),
             });
 

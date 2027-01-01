@@ -56,7 +56,9 @@ pub fn take_kept(user_id: &str) -> Option<serde_json::Value> {
         return None;
     }
     let cipher = Box::new(zrzur_cache::XChaCha::new(&key));
-    let mut cache = zrzur_cache::Cache::open_with(&dir, user_id, zrzur_cache::Options::default(), cipher).ok()?;
+    let mut cache =
+        zrzur_cache::Cache::open_with(&dir, user_id, zrzur_cache::Options::default(), cipher)
+            .ok()?;
     let kept = cache.get_value::<serde_json::Value>(KEPT).ok()??;
     let _ = cache.remove_value(KEPT);
     Some(kept)

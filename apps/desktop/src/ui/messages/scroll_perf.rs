@@ -104,7 +104,12 @@ pub fn probe() -> Option<gpui::AnyElement> {
     if !on() {
         return None;
     }
-    Some(gpui::canvas(|_, _, _| frame_end(), |_, _, _, _| {}).absolute().size_0().into_any_element())
+    Some(
+        gpui::canvas(|_, _, _| frame_end(), |_, _, _, _| {})
+            .absolute()
+            .size_0()
+            .into_any_element(),
+    )
 }
 
 fn frame_end() {

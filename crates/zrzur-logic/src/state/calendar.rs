@@ -23,8 +23,11 @@ pub const LIMIT: usize = 300;
 
 /// `ENTRY_ID`: `/^p[0-9a-z]{6,24}$/`.
 pub fn is_entry_id(id: &str) -> bool {
-    id.strip_prefix('p')
-        .is_some_and(|r| (6..=24).contains(&r.len()) && r.bytes().all(|b| b.is_ascii_digit() || b.is_ascii_lowercase()))
+    id.strip_prefix('p').is_some_and(|r| {
+        (6..=24).contains(&r.len())
+            && r.bytes()
+                .all(|b| b.is_ascii_digit() || b.is_ascii_lowercase())
+    })
 }
 
 fn to_base36(mut n: u64) -> String {
@@ -143,7 +146,10 @@ fn clean_entry(id: &str, item: &Value) -> Option<CalendarEntry> {
         return None;
     }
     let start = parse_iso(item.get("starts_at").and_then(Value::as_str)?)?;
-    let end = item.get("ends_at").and_then(Value::as_str).and_then(parse_iso);
+    let end = item
+        .get("ends_at")
+        .and_then(Value::as_str)
+        .and_then(parse_iso);
     let note = item
         .get("note")
         .and_then(Value::as_str)
@@ -173,7 +179,10 @@ impl StoreKind for Calendar {
             .into_iter()
             .filter_map(|(id, item)| Some((id.clone(), clean_entry(id, item)?)))
             .collect();
-        Self { tournaments, entries }
+        Self {
+            tournaments,
+            entries,
+        }
     }
 }
 
@@ -209,7 +218,11 @@ impl Calendar {
 
     /// `tournaments()`: soonest first.
     pub fn tournaments_sorted(&self) -> Vec<(&str, &CalendarTournament)> {
-        let mut v: Vec<_> = self.tournaments.iter().map(|(k, t)| (k.as_str(), t)).collect();
+        let mut v: Vec<_> = self
+            .tournaments
+            .iter()
+            .map(|(k, t)| (k.as_str(), t))
+            .collect();
         v.sort_by_key(|(_, t)| parse_iso(&t.starts_at).unwrap_or(i64::MAX));
         v
     }
@@ -244,7 +257,10 @@ mod tests {
     use serde_json::json;
 
     fn id(n: u32) -> String {
-        new_entry_id(1_765_000_000_000 + i64::from(n), [n.wrapping_mul(2_654_435_761), n])
+        new_entry_id(
+            1_765_000_000_000 + i64::from(n),
+            [n.wrapping_mul(2_654_435_761), n],
+        )
     }
 
     // Calendar.test.ts
@@ -277,7 +293,10 @@ mod tests {
             id(2): {"title": "   ", "starts_at": "2026-12-10T09:00:00Z"},
             id(3): {"title": "No date", "starts_at": "soon"},
         }}));
-        assert_eq!(out.entries.keys().cloned().collect::<Vec<_>>(), vec![a.clone()]);
+        assert_eq!(
+            out.entries.keys().cloned().collect::<Vec<_>>(),
+            vec![a.clone()]
+        );
         assert_eq!(out.entries[&a].ends_at, None);
     }
 

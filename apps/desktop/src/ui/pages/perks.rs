@@ -13,8 +13,9 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AppContext, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, Entity, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder, px,
 };
 use serde_json::Value;
 
@@ -59,16 +60,29 @@ impl ServerPerks {
 
     /// `perkLocked`: a switch that is off (false when unknown: the server decides).
     pub fn locked(&self, key: &str) -> bool {
-        matches!(self.limits.get(key), Some(Limit::Switch(false))) || matches!(self.limits.get(key), Some(Limit::Number(n)) if *n == 0.)
+        matches!(self.limits.get(key), Some(Limit::Switch(false)))
+            || matches!(self.limits.get(key), Some(Limit::Number(n)) if *n == 0.)
     }
 }
 
-const NOT_LIMITS: [&str; 6] = ["level", "chosen", "active", "catalog", "wings", "supercharge"];
+const NOT_LIMITS: [&str; 6] = [
+    "level",
+    "chosen",
+    "active",
+    "catalog",
+    "wings",
+    "supercharge",
+];
 
 /// `perksOf`: `{level, limits: {…}}` or the limits beside the level.
 pub fn perks_of(raw: &Value) -> ServerPerks {
-    let Some(value) = raw.as_object() else { return ServerPerks::default() };
-    let source = value.get("limits").and_then(Value::as_object).unwrap_or(value);
+    let Some(value) = raw.as_object() else {
+        return ServerPerks::default();
+    };
+    let source = value
+        .get("limits")
+        .and_then(Value::as_object)
+        .unwrap_or(value);
     let mut limits = HashMap::new();
     for (key, item) in source {
         if NOT_LIMITS.contains(&key.as_str()) {
@@ -77,12 +91,18 @@ pub fn perks_of(raw: &Value) -> ServerPerks {
         let limit = match item {
             Value::Bool(b) => Limit::Switch(*b),
             Value::Number(n) => Limit::Number(n.as_f64().unwrap_or(0.)),
-            Value::Array(a) => Limit::Names(a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect()),
+            Value::Array(a) => Limit::Names(
+                a.iter()
+                    .filter_map(|x| x.as_str().map(str::to_owned))
+                    .collect(),
+            ),
             _ => continue,
         };
         limits.insert(key.clone(), limit);
     }
-    let bought = (value.get("chosen").is_some_and(Value::is_array) || value.get("active").is_some_and(Value::is_array)).then(|| {
+    let bought = (value.get("chosen").is_some_and(Value::is_array)
+        || value.get("active").is_some_and(Value::is_array))
+    .then(|| {
         let mut m = serde_json::Map::new();
         for k in ["chosen", "active", "catalog", "wings"] {
             if let Some(v) = value.get(k) {
@@ -91,7 +111,11 @@ pub fn perks_of(raw: &Value) -> ServerPerks {
         }
         Value::Object(m)
     });
-    ServerPerks { level: value.get("level").and_then(Value::as_i64), limits, bought }
+    ServerPerks {
+        level: value.get("level").and_then(Value::as_i64),
+        limits,
+        bought,
+    }
 }
 
 /// `levelRequired`: the level a refused request asked for.
@@ -100,7 +124,10 @@ pub fn level_required(error_type: Option<&Value>) -> Option<(i64, Option<String>
     if v.get("type").and_then(Value::as_str) != Some("LevelRequired") {
         return None;
     }
-    Some((v.get("level").and_then(Value::as_i64).unwrap_or(TOP_LEVEL), v.get("feature").and_then(Value::as_str).map(str::to_owned)))
+    Some((
+        v.get("level").and_then(Value::as_i64).unwrap_or(TOP_LEVEL),
+        v.get("feature").and_then(Value::as_str).map(str::to_owned),
+    ))
 }
 
 /// The cache of every server's perks (the web's module signals).
@@ -140,7 +167,9 @@ pub fn load_perks(state: &Entity<AppState>, server: &str, force: bool, cx: &mut 
         return;
     }
     // before the sign-in nothing is asked, so the next draw asks again
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     cache.update(cx, |c, _| {
         c.asked.insert(server.to_owned());
     });
@@ -164,7 +193,12 @@ pub fn load_perks(state: &Entity<AppState>, server: &str, force: bool, cx: &mut 
 /// `serverPerks`: empty until loaded, or when the server sends none.
 pub fn server_perks(state: &Entity<AppState>, server: &str, cx: &mut App) -> ServerPerks {
     load_perks(state, server, false, cx);
-    perks_cache(cx).read(cx).perks.get(server).cloned().unwrap_or_default()
+    perks_cache(cx)
+        .read(cx)
+        .perks
+        .get(server)
+        .cloned()
+        .unwrap_or_default()
 }
 
 /// `LevelLock`: a small "Level 3" lock; it opens the server's Wings page
@@ -205,11 +239,22 @@ pub fn level_lock(
                 return f(window, cx);
             }
             if let Some(server) = server.clone() {
-                st.update(cx, |s, cx| s.open_settings(SettingsTarget::Server { server, page: "wings".into() }, cx));
+                st.update(cx, |s, cx| {
+                    s.open_settings(
+                        SettingsTarget::Server {
+                            server,
+                            page: "wings".into(),
+                        },
+                        cx,
+                    )
+                });
             }
         })
         .child(kit::icon("lock-simple", 12., tok::fg_secondary()))
-        .child(crate::ui::dir_text::says_line(crate::ui::tf("Level {0}", &[level.into()])))
+        .child(crate::ui::dir_text::says_line(crate::ui::tf(
+            "Level {0}",
+            &[level.into()],
+        )))
         .into_any_element()
 }
 
@@ -223,7 +268,11 @@ pub fn limit_hint(
     on_open: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
 ) -> Option<AnyElement> {
     let max = max?;
-    let number = if max.fract() == 0. { format!("{}", max as i64) } else { format!("{max}") };
+    let number = if max.fract() == 0. {
+        format!("{}", max as i64)
+    } else {
+        format!("{max}")
+    };
     Some(
         hrow()
             .flex_wrap()
@@ -231,8 +280,13 @@ pub fn limit_hint(
             .gap(px(6.))
             .text_size(px(12.))
             .text_color(tok::fg_secondary())
-            .child(div().child(crate::ui::dir_text::says_line(crate::ui::tf("Up to {0}", &[number.as_str().into()]))))
-            .when(raised, |d| d.child(level_lock(state, server, None, on_open)))
+            .child(div().child(crate::ui::dir_text::says_line(crate::ui::tf(
+                "Up to {0}",
+                &[number.as_str().into()],
+            ))))
+            .when(raised, |d| {
+                d.child(level_lock(state, server, None, on_open))
+            })
             .into_any_element(),
     )
 }

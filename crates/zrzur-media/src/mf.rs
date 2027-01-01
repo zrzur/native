@@ -141,14 +141,24 @@ fn d3d() -> Result<(ID3D11Device, IMFDXGIDeviceManager)> {
 /// subtype must be a FOURCC / wave-format GUID
 /// (`xxxxxxxx-0000-0010-8000-00AA00389B71`) with a listed code.
 fn check_codec(t: &IMFMediaType, video: bool) -> Result<()> {
-    let sub = unsafe { t.GetGUID(&MF_MT_SUBTYPE) }.map_err(|_| anyhow!("the stream has no codec"))?;
-    let base = sub.data2 == 0x0000 && sub.data3 == 0x0010 && sub.data4 == [0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71];
+    let sub =
+        unsafe { t.GetGUID(&MF_MT_SUBTYPE) }.map_err(|_| anyhow!("the stream has no codec"))?;
+    let base = sub.data2 == 0x0000
+        && sub.data3 == 0x0010
+        && sub.data4 == [0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71];
     let ok = base
-        && if video { crate::sniff::video_codec_allowed(sub.data1) } else { crate::sniff::audio_codec_allowed(sub.data1) };
+        && if video {
+            crate::sniff::video_codec_allowed(sub.data1)
+        } else {
+            crate::sniff::audio_codec_allowed(sub.data1)
+        };
     if ok {
         Ok(())
     } else {
-        Err(anyhow!("a {} codec this player does not decode ({sub:?})", if video { "video" } else { "sound" }))
+        Err(anyhow!(
+            "a {} codec this player does not decode ({sub:?})",
+            if video { "video" } else { "sound" }
+        ))
     }
 }
 
@@ -263,7 +273,14 @@ impl Reader {
             let mut kind = MF_OBJECT_INVALID;
             let mut obj = None;
             resolver
-                .CreateObjectFromByteStream(&bs, &hint, MF_RESOLUTION_MEDIASOURCE.0 as u32, None, &mut kind, &mut obj)
+                .CreateObjectFromByteStream(
+                    &bs,
+                    &hint,
+                    MF_RESOLUTION_MEDIASOURCE.0 as u32,
+                    None,
+                    &mut kind,
+                    &mut obj,
+                )
                 .context("open")?;
             let source: IMFMediaSource = obj.ok_or_else(|| anyhow!("no source"))?.cast()?;
             MFCreateSourceReaderFromMediaSource(&source, &a).context("open")?
@@ -302,7 +319,11 @@ impl Reader {
                         if let Some(size) = r.natural
                             && !crate::sniff::size_allowed(size)
                         {
-                            return Err(anyhow!("the picture is too large ({}x{})", size.0, size.1));
+                            return Err(anyhow!(
+                                "the picture is too large ({}x{})",
+                                size.0,
+                                size.1
+                            ));
                         }
                     }
                     Some(g) if g == MFMediaType_Audio && r.audio_stream.is_none() => {
@@ -488,7 +509,13 @@ pub fn copy_video(sample: &IMFSample, size: (u32, u32), out: &mut Vec<u8>) -> Re
             let mut pitch = 0i32;
             let mut start: *mut u8 = std::ptr::null_mut();
             let mut len = 0u32;
-            b2.Lock2DSize(MF2DBuffer_LockFlags_Read, &mut p, &mut pitch, &mut start, &mut len)?;
+            b2.Lock2DSize(
+                MF2DBuffer_LockFlags_Read,
+                &mut p,
+                &mut pitch,
+                &mut start,
+                &mut len,
+            )?;
             if !p.is_null() && !start.is_null() {
                 let (first, end) = (p as isize - start as isize, len as isize);
                 let inside = |y: usize| {

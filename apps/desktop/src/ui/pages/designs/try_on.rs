@@ -9,8 +9,8 @@ use serde_json::{Value, json};
 use zrzur_i18n::t;
 
 use super::super::super::home_kit as kit;
-use super::data;
 use super::Page;
+use super::data;
 
 /// The draft and how saving went (`createTryOn`).
 #[derive(Default)]
@@ -36,7 +36,16 @@ pub fn tapped_at(at: Point<Pixels>) {
     TAPPED.with(|c| c.set(Some(at)));
 }
 
-const KEYS: [&str; 8] = ["theme", "name_font", "name_colour", "name_effect", "decoration", "nameplate", "effect", "profile_frame"];
+const KEYS: [&str; 8] = [
+    "theme",
+    "name_font",
+    "name_colour",
+    "name_effect",
+    "decoration",
+    "nameplate",
+    "effect",
+    "profile_frame",
+];
 
 /// `sameStyle`: whether two styles show the same thing.
 pub fn same_style(a: &Value, b: &Value) -> bool {
@@ -54,7 +63,8 @@ pub fn same_style(a: &Value, b: &Value) -> bool {
             Some(v) => v.clone(),
         }
     };
-    KEYS.iter().all(|k| norm(a.get(*k), k) == norm(b.get(*k), k))
+    KEYS.iter()
+        .all(|k| norm(a.get(*k), k) == norm(b.get(*k), k))
 }
 
 impl Page {
@@ -65,11 +75,19 @@ impl Page {
 
     /// `changed`
     pub(super) fn try_on_changed(&self) -> bool {
-        self.try_on.draft.as_ref().is_some_and(|d| !same_style(d, &self.current()))
+        self.try_on
+            .draft
+            .as_ref()
+            .is_some_and(|d| !same_style(d, &self.current()))
     }
 
     /// A tap: on, or off again when it is already on (`toggle`).
-    pub(super) fn try_on_toggle(&mut self, wear: Value, name: Option<String>, cx: &mut Context<Self>) {
+    pub(super) fn try_on_toggle(
+        &mut self,
+        wear: Value,
+        name: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
         let shown = self.style();
         let on = data::is_on(&shown, &wear);
         self.try_on.error = None;
@@ -104,7 +122,12 @@ impl Page {
                 this.try_on.saving = false;
                 match r {
                     Ok(user) => {
-                        this.style = Some(user.get("style").cloned().filter(Value::is_object).unwrap_or(next));
+                        this.style = Some(
+                            user.get("style")
+                                .cloned()
+                                .filter(Value::is_object)
+                                .unwrap_or(next),
+                        );
                         this.try_on.draft = None;
                         this.try_on.saved = before;
                         this.try_on.last_name = None;
@@ -128,7 +151,9 @@ impl Page {
 
     /// `undo`: back to the style before the last save.
     pub(super) fn try_on_undo(&mut self, cx: &mut Context<Self>) {
-        let Some(before) = self.try_on.saved.take() else { return };
+        let Some(before) = self.try_on.saved.take() else {
+            return;
+        };
         self.try_on.draft = Some(before.clone());
         self.send_style(before, None, cx);
     }
@@ -138,21 +163,47 @@ impl Page {
     pub(super) fn try_on_parts(&self) -> Vec<String> {
         let style = self.style();
         let mut list = Vec::new();
-        let str_of = |k: &str| style.get(k).and_then(Value::as_str).filter(|s| !s.is_empty());
+        let str_of = |k: &str| {
+            style
+                .get(k)
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+        };
         if str_of("decoration").is_some() {
             list.push(t("Community decoration").into_owned());
         }
-        if let Some(theme) = style.get("theme").and_then(Value::as_array).filter(|a| !a.is_empty()) {
-            let preset = data::THEME_PRESETS
-                .iter()
-                .find(|(_, c)| theme.len() == 2 && theme[0] == json!(data::hex(c[0])) && theme[1] == json!(data::hex(c[1])));
-            list.push(preset.map(|(id, _)| data::theme_label(id)).unwrap_or_else(|| t("Own colours").into_owned()));
+        if let Some(theme) = style
+            .get("theme")
+            .and_then(Value::as_array)
+            .filter(|a| !a.is_empty())
+        {
+            let preset = data::THEME_PRESETS.iter().find(|(_, c)| {
+                theme.len() == 2
+                    && theme[0] == json!(data::hex(c[0]))
+                    && theme[1] == json!(data::hex(c[1]))
+            });
+            list.push(
+                preset
+                    .map(|(id, _)| data::theme_label(id))
+                    .unwrap_or_else(|| t("Own colours").into_owned()),
+            );
         }
         if let Some(f) = str_of("name_font").filter(|f| *f != "default") {
             list.push(data::font_label(f));
         }
-        if let Some(c) = style.get("name_colour").and_then(Value::as_array).filter(|a| !a.is_empty()) {
-            list.push(if c.len() == 2 { t("Gradient name") } else { t("Coloured name") }.into_owned());
+        if let Some(c) = style
+            .get("name_colour")
+            .and_then(Value::as_array)
+            .filter(|a| !a.is_empty())
+        {
+            list.push(
+                if c.len() == 2 {
+                    t("Gradient name")
+                } else {
+                    t("Coloured name")
+                }
+                .into_owned(),
+            );
         }
         list
     }

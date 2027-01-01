@@ -27,7 +27,7 @@ use zrzur_i18n::{t, t_args};
 use super::layout::{self, Need, anchor, bits, have, missing, page_stack};
 use super::members::{date, unix};
 use crate::state::AppState;
-use crate::theme::{Palette};
+use crate::theme::Palette;
 use crate::ui::avatar::{avatar, file_url, user_avatar};
 use crate::ui::settings::parts::{self, Variant, hrow, row, section, text};
 use crate::ui::{api_call, arg, colors, is_rtl, tf};
@@ -640,7 +640,12 @@ impl InvitesPage {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(div().size(px(6.)).rounded_full().bg(if ok { success } else { p.error }))
+                    .child(
+                        div()
+                            .size(px(6.))
+                            .rounded_full()
+                            .bg(if ok { success } else { p.error }),
+                    )
             };
             let e = e.unwrap_or_default();
             sec = sec
@@ -920,7 +925,9 @@ impl InvitesPage {
             .rounded(px(8.))
             .when(!has_channel, |d| {
                 d.opacity(0.5).tooltip(|w, cx| {
-                    crate::ui::kit::tooltip::tooltip(t("Create a channel before inviting others!").into_owned())(w, cx)
+                    crate::ui::kit::tooltip::tooltip(
+                        t("Create a channel before inviting others!").into_owned(),
+                    )(w, cx)
                 })
             })
             .when(has_channel, |d| {
@@ -986,7 +993,10 @@ impl InvitesPage {
                             "{0} of {1} uses",
                             &[arg(inv.uses.to_string()), arg(max.to_string())],
                         ),
-                        _ => t_args("{0, plural, =0 {Not used yet} one {# use} other {# uses}}", &[("0", (inv.uses as i64).into())]),
+                        _ => t_args(
+                            "{0, plural, =0 {Not used yet} one {# use} other {# uses}}",
+                            &[("0", (inv.uses as i64).into())],
+                        ),
                     };
                     let left = time_left(inv.expires, now);
                     let copy_code = inv.code.clone();
@@ -994,15 +1004,17 @@ impl InvitesPage {
                     let delete_page = page.clone();
                     sec = sec.row(
                         row(SharedString::from(format!("invite-{}", inv.code)), "")
-                            .icon_el(crate::ui::people::opens_profile(
-                                SharedString::from(format!("invite-by-{}", inv.code)),
-                                &self.state,
-                                &inv.creator,
-                                Some(&self.server),
-                                avatar(url, 32., &p, None),
+                            .icon_el(
+                                crate::ui::people::opens_profile(
+                                    SharedString::from(format!("invite-by-{}", inv.code)),
+                                    &self.state,
+                                    &inv.creator,
+                                    Some(&self.server),
+                                    avatar(url, 32., &p, None),
+                                )
+                                // keeps its width, so the text stays off it
+                                .flex_none(),
                             )
-                            // keeps its width, so the text stays off it
-                            .flex_none())
                             .title_extra(
                                 v_flex()
                                     .min_w_0()
@@ -1025,15 +1037,16 @@ impl InvitesPage {
                                             .text_color(p.fg_muted)
                                             .child(channel)
                                             .child("·")
-                                            .child(
-                                                crate::ui::people::opens_profile(
-                                                    SharedString::from(format!("invite-name-{}", inv.code)),
-                                                    &self.state,
-                                                    &inv.creator,
-                                                    Some(&self.server),
-                                                    crate::ui::dir_text::auto_line(&who),
-                                                ),
-                                            )
+                                            .child(crate::ui::people::opens_profile(
+                                                SharedString::from(format!(
+                                                    "invite-name-{}",
+                                                    inv.code
+                                                )),
+                                                &self.state,
+                                                &inv.creator,
+                                                Some(&self.server),
+                                                crate::ui::dir_text::auto_line(&who),
+                                            ))
                                             .child("·")
                                             .child(uses)
                                             .child("·")
@@ -1048,7 +1061,9 @@ impl InvitesPage {
                                     18.,
                                 )
                                 .tooltip(|w, cx| {
-                                    crate::ui::kit::tooltip::tooltip(t("Copy invite link").into_owned())(w, cx)
+                                    crate::ui::kit::tooltip::tooltip(
+                                        t("Copy invite link").into_owned(),
+                                    )(w, cx)
                                 })
                                 .on_click(move |_, _, cx| {
                                     crate::ui::modals::copy(
@@ -1065,7 +1080,9 @@ impl InvitesPage {
                                     18.,
                                 )
                                 .tooltip(|w, cx| {
-                                    crate::ui::kit::tooltip::tooltip(t("Delete invite").into_owned())(w, cx)
+                                    crate::ui::kit::tooltip::tooltip(
+                                        t("Delete invite").into_owned(),
+                                    )(w, cx)
                                 })
                                 .on_click(move |_, w, cx| {
                                     delete_page.update(cx, |this, cx| {
@@ -1098,7 +1115,10 @@ fn time_left(expires: Option<i64>, now: i64) -> String {
     if hours < 24 {
         return tf("{0} h left", &[arg(hours.to_string())]);
     }
-    t_args("{0, plural, one {# day left} other {# days left}}", &[("0", ((secs + DAY - 1) / DAY).into())])
+    t_args(
+        "{0, plural, one {# day left} other {# days left}}",
+        &[("0", ((secs + DAY - 1) / DAY).into())],
+    )
 }
 
 fn start(d: gpui::Div) -> gpui::Div {

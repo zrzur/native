@@ -8,8 +8,8 @@
 use crate::ui::side::Side as _;
 use chrono::{DateTime, Local, TimeZone, Utc};
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
-    Styled, Window, div, prelude::FluentBuilder, px,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 use serde_json::Value;
@@ -40,13 +40,23 @@ pub struct Extras {
 
 /// `vetoRemaining`
 fn veto_remaining(veto: &Value, m: &Value) -> Vec<String> {
-    let used: Vec<&str> = data::list(m, "veto").iter().filter_map(|st| s(st, "map")).collect();
-    data::strs(veto, "maps").into_iter().filter(|map| !used.contains(&map.as_str())).collect()
+    let used: Vec<&str> = data::list(m, "veto")
+        .iter()
+        .filter_map(|st| s(st, "map"))
+        .collect();
+    data::strs(veto, "maps")
+        .into_iter()
+        .filter(|map| !used.contains(&map.as_str()))
+        .collect()
 }
 
 /// `seriesMaps`: the maps in play order (picks, then the decider).
 fn series_maps(m: &Value) -> Vec<String> {
-    data::list(m, "veto").iter().filter(|st| s(st, "action") != Some("Ban")).filter_map(|st| s(st, "map").map(str::to_owned)).collect()
+    data::list(m, "veto")
+        .iter()
+        .filter(|st| s(st, "action") != Some("Ban"))
+        .filter_map(|st| s(st, "map").map(str::to_owned))
+        .collect()
 }
 
 /// `vetoTurn`: whose turn and what they do; None once the veto is over.
@@ -55,7 +65,14 @@ fn veto_turn(veto: &Value, m: &Value) -> Option<(&'static str, &'static str)> {
     if series_maps(m).len() as i64 >= n(m, "best_of") || veto_remaining(veto, m).is_empty() {
         return None;
     }
-    Some((if steps % 2 == 0 { "a" } else { "b" }, if steps < n(veto, "bans") { "Ban" } else { "Pick" }))
+    Some((
+        if steps % 2 == 0 { "a" } else { "b" },
+        if steps < n(veto, "bans") {
+            "Ban"
+        } else {
+            "Pick"
+        },
+    ))
 }
 
 /// `schedulable`: league and group matches get a time agreed.
@@ -78,7 +95,10 @@ fn round_window(tv: &Value, round: i64, ready_at: Option<i64>) -> Option<(i64, i
 }
 
 fn local(ms: i64) -> DateTime<Local> {
-    Local.timestamp_millis_opt(ms).single().unwrap_or_else(Local::now)
+    Local
+        .timestamp_millis_opt(ms)
+        .single()
+        .unwrap_or_else(Local::now)
 }
 
 impl Detail {
@@ -94,7 +114,10 @@ impl Detail {
         self.extras.news = Some(seq);
         let mut changed = false;
         if let Some(list) = self.matches.as_mut() {
-            for m in news.into_iter().filter(|m| data::s(m, "tournament") == Some(self.tid.as_str())) {
+            for m in news
+                .into_iter()
+                .filter(|m| data::s(m, "tournament") == Some(self.tid.as_str()))
+            {
                 data::upsert_match(list, m);
                 changed = true;
             }
@@ -132,23 +155,44 @@ impl Detail {
     fn extras_for(&mut self, m: &Value) {
         let id = data::id(m).to_owned();
         if self.extras.match_id.as_deref() != Some(&id) {
-            self.extras = Extras { match_id: Some(id), ..Default::default() };
+            self.extras = Extras {
+                match_id: Some(id),
+                ..Default::default()
+            };
         }
     }
 
     /// `useRun`: one request, its own error, the new match handed up.
     /// Development: agree to the open match's proposal (`agree`) or send a time.
     pub(super) fn dev_schedule(&mut self, what: &str, cx: &mut Context<Self>) {
-        let Some(mid) = self.match_id.clone() else { return };
+        let Some(mid) = self.match_id.clone() else {
+            return;
+        };
         let iso = if what == "agree" {
-            let m = self.matches.as_ref().and_then(|l| l.iter().find(|m| data::id(m) == mid));
-            let ms = m.and_then(|m| m.get("proposal")).and_then(|p| data::at(p, "at"));
+            let m = self
+                .matches
+                .as_ref()
+                .and_then(|l| l.iter().find(|m| data::id(m) == mid));
+            let ms = m
+                .and_then(|m| m.get("proposal"))
+                .and_then(|p| data::at(p, "at"));
             let Some(ms) = ms else { return };
-            Utc.timestamp_millis_opt(ms).single().map(|d| d.to_rfc3339()).unwrap_or_default()
+            Utc.timestamp_millis_opt(ms)
+                .single()
+                .map(|d| d.to_rfc3339())
+                .unwrap_or_default()
         } else {
             what.to_owned()
         };
-        self.run_extra(Tc::Schedule { t: self.tr(), m: mid, at: iso }, false, cx);
+        self.run_extra(
+            Tc::Schedule {
+                t: self.tr(),
+                m: mid,
+                at: iso,
+            },
+            false,
+            cx,
+        );
     }
 
     fn run_extra(&mut self, call: Tc, veto: bool, cx: &mut Context<Self>) {
@@ -180,7 +224,13 @@ impl Detail {
     }
 
     /// `VetoPanel`
-    pub(super) fn render_veto(&mut self, tv: &Value, m: &Value, my_side: Option<&str>, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn render_veto(
+        &mut self,
+        tv: &Value,
+        m: &Value,
+        my_side: Option<&str>,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let veto = tv.get("veto").filter(|v| v.is_object())?.clone();
         if s(m, "a").is_none() || s(m, "b").is_none() {
             return None;
@@ -191,23 +241,38 @@ impl Detail {
         let turn = veto_turn(&veto, m);
         let reports = m.get("reports");
         let open = matches!(s(m, "status"), Some("Ready" | "Running"))
-            && !reports.and_then(|r| r.get("a")).is_some_and(Value::is_object)
-            && !reports.and_then(|r| r.get("b")).is_some_and(Value::is_object);
+            && !reports
+                .and_then(|r| r.get("a"))
+                .is_some_and(Value::is_object)
+            && !reports
+                .and_then(|r| r.get("b"))
+                .is_some_and(Value::is_object);
         let my_turn = open && turn.is_some_and(|(slot, _)| Some(slot) == my_side);
         let series = series_maps(m);
         let steps = data::list(m, "veto");
         let maps = data::strs(&veto, "maps");
         let status = match turn {
-            None if !series.is_empty() => t("The veto is over. Maps in play order below.").into_owned(),
+            None if !series.is_empty() => {
+                t("The veto is over. Maps in play order below.").into_owned()
+            }
             None => t("The veto is over.").into_owned(),
             Some(_) if !open => t("The veto starts when the match is ready.").into_owned(),
             Some((slot, action)) => {
                 let name = self.side_name(m, slot);
                 match (Some(slot) == my_side, action) {
                     (true, "Ban") => t("Your turn: ban a map.").into_owned(),
-                    (true, _) => tf("Your turn: pick the map for game {0}.", &[(series.len() as i64 + 1).into()]),
-                    (false, "Ban") => zrzur_i18n::t_args("Waiting for {name} to ban a map.", &[("name", arg(name))]),
-                    (false, _) => zrzur_i18n::t_args("Waiting for {name} to pick a map.", &[("name", arg(name))]),
+                    (true, _) => tf(
+                        "Your turn: pick the map for game {0}.",
+                        &[(series.len() as i64 + 1).into()],
+                    ),
+                    (false, "Ban") => zrzur_i18n::t_args(
+                        "Waiting for {name} to ban a map.",
+                        &[("name", arg(name))],
+                    ),
+                    (false, _) => zrzur_i18n::t_args(
+                        "Waiting for {name} to pick a map.",
+                        &[("name", arg(name))],
+                    ),
                 }
             }
         };
@@ -221,38 +286,73 @@ impl Detail {
                 None,
                 tok::fg_muted(),
                 tok::fg_secondary(),
-                tf("{0} of {1} steps", &[arg(labels::number(steps.len() as i64)), arg(labels::number(total))]),
+                tf(
+                    "{0} of {1} steps",
+                    &[
+                        arg(labels::number(steps.len() as i64)),
+                        arg(labels::number(total)),
+                    ],
+                ),
             ));
         // `repeat(auto-fill, minmax(132px, 1fr))`: wrapped tiles 132 px and up;
         // empty fillers keep the last row's tiles as wide as the others
         let mut grid = hrow().flex_wrap().gap(px(8.)).w_full();
         for (i, map) in maps.iter().enumerate() {
-            let step = steps.iter().find(|st| s(st, "map") == Some(map.as_str())).copied();
+            let step = steps
+                .iter()
+                .find(|st| s(st, "map") == Some(map.as_str()))
+                .copied();
             let state = step.and_then(|st| s(st, "action")).unwrap_or("open");
-            let game = series.iter().position(|x| x == map).map(|p| p as i64 + 1).unwrap_or(0);
+            let game = series
+                .iter()
+                .position(|x| x == map)
+                .map(|p| p as i64 + 1)
+                .unwrap_or(0);
             let small: Option<AnyElement> = match step {
                 Some(st) if s(st, "action") == Some("Ban") => Some(
                     hrow()
                         .items_center()
                         .gap(px(4.))
-                        .child(crate::ui::menus::icons::icon("prohibit", 12., tok::fg_secondary()))
+                        .child(crate::ui::menus::icons::icon(
+                            "prohibit",
+                            12.,
+                            tok::fg_secondary(),
+                        ))
                         .child(match s(st, "slot") {
                             Some(slot) => tf("Banned by {0}", &[arg(self.side_name(m, slot))]),
                             None => labels::veto_action("Ban"),
                         })
                         .into_any_element(),
                 ),
-                Some(st) if s(st, "action") == Some("Decider") => {
-                    Some(div().child(crate::ui::dir_text::says_line(tf("Game {0} · decider", &[game.into()]))).into_any_element())
-                }
+                Some(st) if s(st, "action") == Some("Decider") => Some(
+                    div()
+                        .child(crate::ui::dir_text::says_line(tf(
+                            "Game {0} · decider",
+                            &[game.into()],
+                        )))
+                        .into_any_element(),
+                ),
                 Some(st) => Some(
                     div()
-                        .child(crate::ui::dir_text::says_line(tf("Game {0} · {1}", &[game.into(), arg(self.side_name(m, s(st, "slot").unwrap_or("a")))])))
+                        .child(crate::ui::dir_text::says_line(tf(
+                            "Game {0} · {1}",
+                            &[
+                                game.into(),
+                                arg(self.side_name(m, s(st, "slot").unwrap_or("a"))),
+                            ],
+                        )))
                         .into_any_element(),
                 ),
                 None if my_turn => Some(
                     div()
-                        .child(if turn.is_some_and(|(_, a)| a == "Ban") { t("Ban") } else { t("Pick") }.into_owned())
+                        .child(
+                            if turn.is_some_and(|(_, a)| a == "Ban") {
+                                t("Ban")
+                            } else {
+                                t("Pick")
+                            }
+                            .into_owned(),
+                        )
                         .into_any_element(),
                 ),
                 None => None,
@@ -273,15 +373,31 @@ impl Detail {
                     .px(px(12.))
                     .rounded(px(8.))
                     .border_1()
-                    .border_color(if chosen { tok::accent() } else { tok::card_border() })
+                    .border_color(if chosen {
+                        tok::accent()
+                    } else {
+                        tok::card_border()
+                    })
                     .when(chosen, |d| d.border_2())
                     .bg(tok::bg_input())
                     .when(state == "Ban", |d| d.opacity(0.55))
                     .when(can, |d| {
-                        d.cursor_pointer().hover(|d| d.border_color(tok::border_strong())).on_click(move |_, _, cx| {
-                            let (map, path) = (map_c.clone(), path_c.clone());
-                            let _ = a.update(cx, |v, cx| v.run_extra(Tc::Veto { t: path.0, m: path.1, map }, true, cx));
-                        })
+                        d.cursor_pointer()
+                            .hover(|d| d.border_color(tok::border_strong()))
+                            .on_click(move |_, _, cx| {
+                                let (map, path) = (map_c.clone(), path_c.clone());
+                                let _ = a.update(cx, |v, cx| {
+                                    v.run_extra(
+                                        Tc::Veto {
+                                            t: path.0,
+                                            m: path.1,
+                                            map,
+                                        },
+                                        true,
+                                        cx,
+                                    )
+                                });
+                            })
                     })
                     .child(
                         div()
@@ -291,7 +407,14 @@ impl Detail {
                             .when(state == "Ban", |d| d.line_through())
                             .child(map.clone()),
                     )
-                    .when_some(small, |d, e| d.child(div().text_size(px(12.)).text_color(tok::fg_secondary()).child(e))),
+                    .when_some(small, |d, e| {
+                        d.child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(tok::fg_secondary())
+                                .child(e),
+                        )
+                    }),
             );
         }
         for _ in 0..maps.len() {
@@ -300,10 +423,18 @@ impl Detail {
         let mut b = parts::boxed()
             .gap(px(16.))
             .child(head)
-            .child(parts::note(status).when(my_turn, |d| d.text_color(tok::fg_primary()).font_weight(FontWeight::SEMIBOLD)))
+            .child(parts::note(status).when(my_turn, |d| {
+                d.text_color(tok::fg_primary())
+                    .font_weight(FontWeight::SEMIBOLD)
+            }))
             .child(grid);
         if turn.is_none() && !series.is_empty() {
-            let line = series.iter().enumerate().map(|(i, map)| format!("{}. {map}", i + 1)).collect::<Vec<_>>().join(" · ");
+            let line = series
+                .iter()
+                .enumerate()
+                .map(|(i, map)| format!("{}. {map}", i + 1))
+                .collect::<Vec<_>>()
+                .join(" · ");
             b = b.child(
                 kit::start(hrow())
                     .items_center()
@@ -315,10 +446,16 @@ impl Detail {
             );
         }
         if open && turn.is_some() && veto_remaining(&veto, m).len() == 1 {
-            b = b.child(parts::note(t("The last map left becomes the decider by itself.").into_owned()));
+            b = b.child(parts::note(
+                t("The last map left becomes the decider by itself.").into_owned(),
+            ));
         }
         if let Some(e) = &self.extras.veto_error {
-            b = b.child(parts::problem().child(parts::error_line(&self.state, e, Some(self.server.clone()))));
+            b = b.child(parts::problem().child(parts::error_line(
+                &self.state,
+                e,
+                Some(self.server.clone()),
+            )));
         }
         Some(b.into_any_element())
     }
@@ -344,7 +481,9 @@ impl Detail {
         let window = round_window(tv, n(m, "round"), data::at(m, "ready_at"));
         let scheduled = data::at(m, "scheduled_at");
         let proposal = m.get("proposal").filter(|v| v.is_object()).cloned();
-        let theirs = proposal.as_ref().is_some_and(|pr| my_side.is_some() && s(pr, "slot") != my_side);
+        let theirs = proposal
+            .as_ref()
+            .is_some_and(|pr| my_side.is_some() && s(pr, "slot") != my_side);
         let can_set = data::status(tv) == "Running"
             && s(m, "status") != Some("Done")
             && !m.get("result").is_some_and(Value::is_object)
@@ -374,12 +513,23 @@ impl Detail {
             .gap(px(10.))
             .child(parts::box_head(t("Match time").into_owned()))
             .child(div().flex_1())
-            .when(scheduled.is_some(), |d| d.child(parts::chip(Some("check"), tok::success(), tok::fg_primary(), t("Agreed").into_owned())));
+            .when(scheduled.is_some(), |d| {
+                d.child(parts::chip(
+                    Some("check"),
+                    tok::success(),
+                    tok::fg_primary(),
+                    t("Agreed").into_owned(),
+                ))
+            });
         let mut b = parts::boxed().gap(px(16.)).child(head);
         if let Some((from, until)) = window {
             b = b.child(parts::note(tf(
                 "Round {0} is played between {1} and {2}.",
-                &[n(m, "round").into(), arg(labels::when(Some(from), false)), arg(labels::when(Some(until), false))],
+                &[
+                    n(m, "round").into(),
+                    arg(labels::when(Some(from), false)),
+                    arg(labels::when(Some(until), false)),
+                ],
             )));
         }
         b = b.child(match scheduled {
@@ -390,43 +540,78 @@ impl Detail {
                 .gap(px(8.))
                 .text_size(px(15.))
                 .child(kit::icon("calendar", 16., tok::fg_secondary()))
-                .child(div().font_weight(FontWeight::BOLD).child(labels::when(Some(ms), true)))
-                .child(div().text_size(px(12.)).text_color(tok::fg_muted()).child(labels::zone()))
+                .child(
+                    div()
+                        .font_weight(FontWeight::BOLD)
+                        .child(labels::when(Some(ms), true)),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(tok::fg_muted())
+                        .child(labels::zone()),
+                )
                 .into_any_element(),
         });
         if let Some(pr) = &proposal {
             let pr_at = data::at(pr, "at");
             let slot = s(pr, "slot").unwrap_or("a");
             let (a, path_c) = (this.clone(), path.clone());
-            b = b.child(
-                hrow()
-                    .items_center()
-                    .flex_wrap()
-                    .gap_x(px(12.))
-                    .gap_y(px(8.))
-                    .py(px(10.))
-                    .px(px(12.))
-                    .rounded(px(8.))
-                    .bg(tok::bg_input())
-                    .text_size(px(14.))
-                    .child(div().flex_1().min_w(px(200.)).child(crate::ui::dir_text::says_line(tf(
-                        "{0} proposed {1}.",
-                        &[arg(self.side_name(m, slot)), arg(labels::when(pr_at, true))],
-                    ))))
-                    .when(theirs && can_set, |d| {
-                        d.child(
-                            sp::button(&p, "schedule-accept", t("Agree to this time").into_owned(), Variant::Filled)
+            b =
+                b.child(
+                    hrow()
+                        .items_center()
+                        .flex_wrap()
+                        .gap_x(px(12.))
+                        .gap_y(px(8.))
+                        .py(px(10.))
+                        .px(px(12.))
+                        .rounded(px(8.))
+                        .bg(tok::bg_input())
+                        .text_size(px(14.))
+                        .child(div().flex_1().min_w(px(200.)).child(
+                            crate::ui::dir_text::says_line(tf(
+                                "{0} proposed {1}.",
+                                &[arg(self.side_name(m, slot)), arg(labels::when(pr_at, true))],
+                            )),
+                        ))
+                        .when(theirs && can_set, |d| {
+                            d.child(
+                                sp::button(
+                                    &p,
+                                    "schedule-accept",
+                                    t("Agree to this time").into_owned(),
+                                    Variant::Filled,
+                                )
                                 .when(self.extras.pending, |d| d.opacity(0.5))
                                 .on_click(move |_, _, cx| {
                                     let Some(ms) = pr_at else { return };
-                                    let iso = Utc.timestamp_millis_opt(ms).single().map(|d| d.to_rfc3339()).unwrap_or_default();
+                                    let iso = Utc
+                                        .timestamp_millis_opt(ms)
+                                        .single()
+                                        .map(|d| d.to_rfc3339())
+                                        .unwrap_or_default();
                                     let path = path_c.clone();
-                                    let _ = a.update(cx, |v, cx| v.run_extra(Tc::Schedule { t: path.0, m: path.1, at: iso }, false, cx));
+                                    let _ = a.update(cx, |v, cx| {
+                                        v.run_extra(
+                                            Tc::Schedule {
+                                                t: path.0,
+                                                m: path.1,
+                                                at: iso,
+                                            },
+                                            false,
+                                            cx,
+                                        )
+                                    });
                                 }),
-                        )
-                    })
-                    .when(!theirs && Some(slot) == my_side, |d| d.child(parts::note(t("Waiting for the other captain to agree.").into_owned()))),
-            );
+                            )
+                        })
+                        .when(!theirs && Some(slot) == my_side, |d| {
+                            d.child(parts::note(
+                                t("Waiting for the other captain to agree.").into_owned(),
+                            ))
+                        }),
+                );
         }
         if can_set {
             let label = if referee {
@@ -448,7 +633,10 @@ impl Detail {
                     disabled: false,
                     helper: None,
                     error: None,
-                    pick: self.extras.at_pick.unwrap_or_else(|| DatePick::new(Some(at))),
+                    pick: self
+                        .extras
+                        .at_pick
+                        .unwrap_or_else(|| DatePick::new(Some(at))),
                 },
                 this.clone(),
                 |d: &mut Self| d.extras.at_pick.get_or_insert_with(|| DatePick::new(None)),
@@ -462,8 +650,17 @@ impl Detail {
             let send = sp::button(
                 &p,
                 "schedule-send",
-                if referee { t("Set the time") } else { t("Propose") }.into_owned(),
-                if referee || proposal.is_none() { Variant::Filled } else { Variant::Tonal },
+                if referee {
+                    t("Set the time")
+                } else {
+                    t("Propose")
+                }
+                .into_owned(),
+                if referee || proposal.is_none() {
+                    Variant::Filled
+                } else {
+                    Variant::Tonal
+                },
             )
             // `size="xl"`
             .h(px(44.))
@@ -476,9 +673,27 @@ impl Detail {
                 }
                 let iso = at.with_timezone(&Utc).to_rfc3339();
                 let path = path_c.clone();
-                let _ = a.update(cx, |v, cx| v.run_extra(Tc::Schedule { t: path.0, m: path.1, at: iso }, false, cx));
+                let _ = a.update(cx, |v, cx| {
+                    v.run_extra(
+                        Tc::Schedule {
+                            t: path.0,
+                            m: path.1,
+                            at: iso,
+                        },
+                        false,
+                        cx,
+                    )
+                });
             });
-            b = b.child(hrow().items_end().flex_wrap().gap_x(px(12.)).gap_y(px(8.)).child(div().flex_1().flex_basis(px(240.)).min_w_0().child(field)).child(send));
+            b = b.child(
+                hrow()
+                    .items_end()
+                    .flex_wrap()
+                    .gap_x(px(12.))
+                    .gap_y(px(8.))
+                    .child(div().flex_1().flex_basis(px(240.)).min_w_0().child(field))
+                    .child(send),
+            );
             if let Some(pb) = problem {
                 b = b.child(parts::problem().child(pb));
             }
@@ -492,7 +707,11 @@ impl Detail {
             ));
         }
         if let Some(e) = &self.extras.schedule_error {
-            b = b.child(parts::problem().child(parts::error_line(&self.state, e, Some(self.server.clone()))));
+            b = b.child(parts::problem().child(parts::error_line(
+                &self.state,
+                e,
+                Some(self.server.clone()),
+            )));
         }
         Some(b.into_any_element())
     }

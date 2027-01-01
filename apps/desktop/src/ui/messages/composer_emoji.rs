@@ -12,7 +12,10 @@
 //! Mentions (`<@ID>`, `<%ID>`, `<#ID>`) are tokens too, drawn by name as in
 //! a sent message (`codeMirrorWidgets.ts`); in code they stay as typed.
 
-use gpui::{AnyElement, App, Entity, IntoElement, ParentElement as _, SharedString, Styled as _, StyledImage as _, Window, div, px};
+use gpui::{
+    AnyElement, App, Entity, IntoElement, ParentElement as _, SharedString, Styled as _,
+    StyledImage as _, Window, div, px,
+};
 use gpui_component::input::{InlineToken, InlineTokenContext, InputContent, TextareaState};
 use zrzur_core::models as v0;
 
@@ -26,7 +29,9 @@ pub fn find(text: &str) -> Vec<(std::ops::Range<usize>, String)> {
     while i + 28 <= b.len() {
         if b[i] == b':'
             && b[i + 27] == b':'
-            && b[i + 1..i + 27].iter().all(|c| c.is_ascii_digit() || c.is_ascii_uppercase())
+            && b[i + 1..i + 27]
+                .iter()
+                .all(|c| c.is_ascii_digit() || c.is_ascii_uppercase())
         {
             out.push((i..i + 28, text[i + 1..i + 27].to_owned()));
             i += 28;
@@ -59,7 +64,9 @@ fn find_mentions(text: &str) -> Vec<(std::ops::Range<usize>, char, String)> {
         if b[i] == b'<'
             && matches!(b[i + 1], b'@' | b'%' | b'#')
             && b[i + 28] == b'>'
-            && b[i + 2..i + 28].iter().all(|c| c.is_ascii_digit() || c.is_ascii_uppercase())
+            && b[i + 2..i + 28]
+                .iter()
+                .all(|c| c.is_ascii_digit() || c.is_ascii_uppercase())
         {
             if !in_code(text, i) {
                 out.push((i..i + 29, b[i + 1] as char, text[i + 2..i + 28].to_owned()));
@@ -78,14 +85,23 @@ fn mention_label(s: &AppState, server: Option<&str>, sign: char, id: &str) -> St
     match sign {
         '@' => {
             let name = crate::ui::people::name_in(store, id, server);
-            if name == zrzur_i18n::t("Unknown user") { name } else { format!("@{name}") }
+            if name == zrzur_i18n::t("Unknown user") {
+                name
+            } else {
+                format!("@{name}")
+            }
         }
-        '%' => match server.and_then(|sv| store.servers.get(sv)).and_then(|sv| sv.roles.get(id)) {
+        '%' => match server
+            .and_then(|sv| store.servers.get(sv))
+            .and_then(|sv| sv.roles.get(id))
+        {
             Some(r) => format!("@{}", r.name),
             None => zrzur_i18n::t("Unknown role").into_owned(),
         },
         _ => match store.channels.get(id) {
-            Some(v0::Channel::TextChannel { name, .. } | v0::Channel::Group { name, .. }) => format!("#{name}"),
+            Some(v0::Channel::TextChannel { name, .. } | v0::Channel::Group { name, .. }) => {
+                format!("#{name}")
+            }
             Some(v0::Channel::DirectMessage { .. }) => store
                 .channels
                 .get(id)
@@ -108,10 +124,17 @@ pub fn server_of(s: &AppState, channel: Option<&str>) -> Option<String> {
 
 /// Make every `:ID:` and mention in the box one token (and drop tokens whose
 /// text was edited away). Cheap when nothing changed.
-pub fn sync(input: &Entity<TextareaState>, state: &Entity<AppState>, channel: Option<&str>, cx: &mut App) {
+pub fn sync(
+    input: &Entity<TextareaState>,
+    state: &Entity<AppState>,
+    channel: Option<&str>,
+    cx: &mut App,
+) {
     let text = input.read(cx).value();
-    let mut found: Vec<(std::ops::Range<usize>, InlineToken)> =
-        find(&text).into_iter().map(|(r, id)| (r, InlineToken::new(id.clone(), format!(":{id}:")))).collect();
+    let mut found: Vec<(std::ops::Range<usize>, InlineToken)> = find(&text)
+        .into_iter()
+        .map(|(r, id)| (r, InlineToken::new(id.clone(), format!(":{id}:"))))
+        .collect();
     let mentions = find_mentions(&text);
     if !mentions.is_empty() {
         let s = state.read(cx);
@@ -120,7 +143,10 @@ pub fn sync(input: &Entity<TextareaState>, state: &Entity<AppState>, channel: Op
             // the name is the token's label: a name that arrives later is
             // another token, measured and drawn anew
             let label = mention_label(s, server.as_deref(), sign, &id);
-            (r, InlineToken::new(id.clone(), format!("<{sign}{id}>")).with_label(label))
+            (
+                r,
+                InlineToken::new(id.clone(), format!("<{sign}{id}>")).with_label(label),
+            )
         }));
         found.sort_by_key(|(r, _)| r.start);
     }
@@ -129,7 +155,10 @@ pub fn sync(input: &Entity<TextareaState>, state: &Entity<AppState>, channel: Op
     }
     input.update(cx, |s, cx| {
         let same = s.tokens().len() == found.len()
-            && s.tokens().iter().zip(&found).all(|(t, (r, token))| t.range() == *r && t.token() == token);
+            && s.tokens()
+                .iter()
+                .zip(&found)
+                .all(|(t, (r, token))| t.range() == *r && t.token() == token);
         if same {
             return;
         }
@@ -147,7 +176,14 @@ pub fn sync(input: &Entity<TextareaState>, state: &Entity<AppState>, channel: Op
 
 /// Put the picked custom emoji in at the cursor (one token, then a space
 /// as the web's picker leaves the caret after it).
-pub fn insert(input: &Entity<TextareaState>, state: &Entity<AppState>, channel: Option<&str>, id: &str, window: &mut Window, cx: &mut App) {
+pub fn insert(
+    input: &Entity<TextareaState>,
+    state: &Entity<AppState>,
+    channel: Option<&str>,
+    id: &str,
+    window: &mut Window,
+    cx: &mut App,
+) {
     input.update(cx, |s, cx| {
         let token = InlineToken::new(id.to_owned(), format!(":{id}:"));
         if s.replace_with_token(token, window, cx).is_err() {
@@ -179,7 +215,12 @@ pub fn render(ctx: &InlineTokenContext, _window: &mut Window, cx: &mut App) -> A
             .when(ctx.is_selected(), |d| d.bg(selection))
             .text_color(tk.mention_text)
             .font_weight(gpui::FontWeight::SEMIBOLD)
-            .child(div().min_w_0().truncate().child(crate::ui::dir_text::name_one(ctx.token().label())))
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .child(crate::ui::dir_text::name_one(ctx.token().label())),
+            )
             .into_any_element();
     }
     let size = crate::ui::markdown::EMOJI_SIZE.min(f32::from(ctx.line_height()));
@@ -188,7 +229,15 @@ pub fn render(ctx: &InlineTokenContext, _window: &mut Window, cx: &mut App) -> A
         Some(url) => gpui::img(SharedString::from(url))
             .size(px(size))
             .object_fit(gpui::ObjectFit::Contain)
-            .with_fallback(move || div().size(px(size)).flex().items_center().justify_center().child("◇").into_any_element())
+            .with_fallback(move || {
+                div()
+                    .size(px(size))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child("◇")
+                    .into_any_element()
+            })
             .into_any_element(),
         None => div().child(ctx.token().text().clone()).into_any_element(),
     };
@@ -213,7 +262,10 @@ mod tests {
         let t = format!("سلام <@{id}> <%{id}><#{id}> <@short> `<@{id}>`");
         let f = super::find_mentions(&t);
         assert_eq!(f.iter().map(|m| m.1).collect::<String>(), "@%#");
-        assert!(f.iter().all(|(r, sign, i)| t[r.clone()] == format!("<{sign}{id}>") && i == id));
+        assert!(
+            f.iter()
+                .all(|(r, sign, i)| t[r.clone()] == format!("<{sign}{id}>") && i == id)
+        );
         assert!(super::find_mentions(&format!("```\n<@{id}>\n```")).is_empty());
         // a lone ` opens nothing
         assert_eq!(super::find_mentions(&format!("it` <@{id}>")).len(), 1);

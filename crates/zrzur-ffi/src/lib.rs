@@ -49,7 +49,9 @@ where
 {
     match runtime().spawn(fut).await {
         Ok(r) => r,
-        Err(e) => Err(ZrzurError::Internal { message: format!("task failed: {e}") }),
+        Err(e) => Err(ZrzurError::Internal {
+            message: format!("task failed: {e}"),
+        }),
     }
 }
 
@@ -94,10 +96,14 @@ impl std::error::Error for ZrzurError {}
 impl From<ApiError> for ZrzurError {
     fn from(e: ApiError) -> Self {
         match &e {
-            ApiError::Server { status, .. } => {
-                ZrzurError::Server { status: *status, kind: e.kind().unwrap_or_else(|| "error".into()) }
-            }
-            ApiError::Status { status, body } => ZrzurError::Http { status: *status, body: body.clone() },
+            ApiError::Server { status, .. } => ZrzurError::Server {
+                status: *status,
+                kind: e.kind().unwrap_or_else(|| "error".into()),
+            },
+            ApiError::Status { status, body } => ZrzurError::Http {
+                status: *status,
+                body: body.clone(),
+            },
             ApiError::Network(m) => ZrzurError::Network { message: m.clone() },
             ApiError::Decode(m) => ZrzurError::Decode { message: m.clone() },
         }
@@ -160,7 +166,9 @@ pub enum ChannelKind {
     TextChannel,
     VoiceChannel,
     /// A kind this build does not know yet
-    Other { name: String },
+    Other {
+        name: String,
+    },
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -203,21 +211,46 @@ pub struct MessageInfo {
 #[derive(Debug, Clone, uniffi::Enum)]
 pub enum ClientEvent {
     /// Connecting (attempt from 0)
-    Connecting { attempt: u32 },
+    Connecting {
+        attempt: u32,
+    },
     /// Signed in on the socket; the state ([`ZrzurClient::servers`], …) is filled
-    Ready { servers: u32, channels: u32, users: u32 },
+    Ready {
+        servers: u32,
+        channels: u32,
+        users: u32,
+    },
     /// Resumed after a drop; missed events were replayed before this
     Resumed,
     /// Dropped; reconnects by itself after `retry_in_ms`
-    Disconnected { reason: String, retry_in_ms: u64 },
+    Disconnected {
+        reason: String,
+        retry_in_ms: u64,
+    },
     /// The session ended (signed out elsewhere, token revoked); the socket stopped
     LoggedOut,
-    MessageCreated { message: MessageInfo },
-    MessageUpdated { channel_id: String, message_id: String, json: String },
-    MessageDeleted { channel_id: String, message_id: String },
-    Typing { channel_id: String, user_id: String, started: bool },
+    MessageCreated {
+        message: MessageInfo,
+    },
+    MessageUpdated {
+        channel_id: String,
+        message_id: String,
+        json: String,
+    },
+    MessageDeleted {
+        channel_id: String,
+        message_id: String,
+    },
+    Typing {
+        channel_id: String,
+        user_id: String,
+        started: bool,
+    },
     /// Every other server event, by its `type`, as JSON
-    Other { kind: String, json: String },
+    Other {
+        kind: String,
+        json: String,
+    },
 }
 
 /// Implemented by the app (Kotlin interface, Swift protocol). Called on a
@@ -235,13 +268,21 @@ fn s(v: &Value, key: &str) -> Option<String> {
 }
 
 fn file_id(v: &Value, key: &str) -> Option<String> {
-    v.get(key).and_then(|f| f.get("_id")).and_then(Value::as_str).map(str::to_owned)
+    v.get(key)
+        .and_then(|f| f.get("_id"))
+        .and_then(Value::as_str)
+        .map(str::to_owned)
 }
 
 fn strings(v: &Value, key: &str) -> Vec<String> {
     v.get(key)
         .and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -282,7 +323,9 @@ fn channel_of(v: &Value) -> ChannelInfo {
         "Group" => ChannelKind::Group,
         "TextChannel" => ChannelKind::TextChannel,
         "VoiceChannel" => ChannelKind::VoiceChannel,
-        other => ChannelKind::Other { name: other.to_owned() },
+        other => ChannelKind::Other {
+            name: other.to_owned(),
+        },
     };
     ChannelInfo {
         id: s(v, "_id").unwrap_or_default(),
@@ -304,7 +347,10 @@ fn message_of(v: &Value) -> MessageInfo {
         content: s(v, "content"),
         nonce: s(v, "nonce"),
         edited: s(v, "edited"),
-        attachment_count: v.get("attachments").and_then(Value::as_array).map_or(0, |a| a.len() as u32),
+        attachment_count: v
+            .get("attachments")
+            .and_then(Value::as_array)
+            .map_or(0, |a| a.len() as u32),
         json: v.to_string(),
     }
 }
@@ -313,7 +359,11 @@ fn messages_of(page: &zrzur_types::models::BulkMessageResponse) -> Vec<MessageIn
     let v = to_value(page);
     let list = match &v {
         Value::Array(a) => a.clone(),
-        Value::Object(o) => o.get("messages").and_then(Value::as_array).cloned().unwrap_or_default(),
+        Value::Object(o) => o
+            .get("messages")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default(),
         _ => Vec::new(),
     };
     list.iter().map(message_of).collect()
@@ -328,7 +378,9 @@ fn client_event_of(v: &Value, store: &Store) -> ClientEvent {
             channels: store.channels.len() as u32,
             users: store.users.len() as u32,
         },
-        "Message" => ClientEvent::MessageCreated { message: message_of(v) },
+        "Message" => ClientEvent::MessageCreated {
+            message: message_of(v),
+        },
         "MessageUpdate" => ClientEvent::MessageUpdated {
             channel_id: s(v, "channel").unwrap_or_default(),
             message_id: s(v, "id").unwrap_or_default(),
@@ -343,7 +395,10 @@ fn client_event_of(v: &Value, store: &Store) -> ClientEvent {
             user_id: s(v, "user").unwrap_or_default(),
             started: kind == "ChannelStartTyping",
         },
-        _ => ClientEvent::Other { kind, json: v.to_string() },
+        _ => ClientEvent::Other {
+            kind,
+            json: v.to_string(),
+        },
     }
 }
 
@@ -368,11 +423,16 @@ pub struct ZrzurClient {
 
 impl ZrzurClient {
     fn store(&self) -> Arc<Mutex<Store>> {
-        self.core.store().expect("zrzur-ffi: the core keeps the state")
+        self.core
+            .store()
+            .expect("zrzur-ffi: the core keeps the state")
     }
 
     fn signed_in_api(&self) -> Result<Api> {
-        self.core.api().filter(|a| a.token().is_some()).ok_or(ZrzurError::NotSignedIn)
+        self.core
+            .api()
+            .filter(|a| a.token().is_some())
+            .ok_or(ZrzurError::NotSignedIn)
     }
 
     async fn config(&self) -> Result<InstanceConfig> {
@@ -392,14 +452,21 @@ fn error_of(f: Failure) -> ZrzurError {
 /// One core event as the app sees it (`None`: nothing to tell).
 fn client_event_of_core(event: CoreEvent, store: &Mutex<Store>) -> Option<ClientEvent> {
     Some(match event {
-        CoreEvent::Gateway(GatewayEvent::Connecting(attempt)) => ClientEvent::Connecting { attempt },
+        CoreEvent::Gateway(GatewayEvent::Connecting(attempt)) => {
+            ClientEvent::Connecting { attempt }
+        }
         CoreEvent::Gateway(GatewayEvent::Resumed) => ClientEvent::Resumed,
         CoreEvent::Gateway(GatewayEvent::Disconnected { reason, retry_in }) => {
-            ClientEvent::Disconnected { reason, retry_in_ms: retry_in.as_millis() as u64 }
+            ClientEvent::Disconnected {
+                reason,
+                retry_in_ms: retry_in.as_millis() as u64,
+            }
         }
         CoreEvent::Gateway(GatewayEvent::LoggedOut) => ClientEvent::LoggedOut,
         // already applied to the state by the core
-        CoreEvent::Gateway(GatewayEvent::Event(e)) => client_event_of(&to_value(&*e), &store.lock()),
+        CoreEvent::Gateway(GatewayEvent::Event(e)) => {
+            client_event_of(&to_value(&*e), &store.lock())
+        }
         CoreEvent::StartFailed(f) | CoreEvent::Error(f) => ClientEvent::Other {
             kind: "Error".into(),
             json: serde_json::json!({ "error": error_of(f).to_string() }).to_string(),
@@ -427,7 +494,12 @@ impl ZrzurClient {
         let platform = Platform::plain(std::env::temp_dir().join("zrzur-ffi"));
         let (core, events) = AppCore::new_with_store(platform);
         core.set_base(&base_url);
-        Arc::new(Self { core, base_url, events: Mutex::new(Some(events)), listener: Arc::new(RwLock::new(None)) })
+        Arc::new(Self {
+            core,
+            base_url,
+            events: Mutex::new(Some(events)),
+            listener: Arc::new(RwLock::new(None)),
+        })
     }
 
     pub fn base_url(&self) -> String {
@@ -476,14 +548,16 @@ impl ZrzurClient {
     /// `GET /users/{id}`
     pub async fn fetch_user(&self, user_id: String) -> Result<UserInfo> {
         let api = self.signed_in_api()?;
-        let u = on_runtime(async move { api.user(&user_id).await.map_err(ZrzurError::from) }).await?;
+        let u =
+            on_runtime(async move { api.user(&user_id).await.map_err(ZrzurError::from) }).await?;
         Ok(user_of(&to_value(&u)))
     }
 
     /// `GET /servers/{id}`
     pub async fn fetch_server(&self, server_id: String) -> Result<ServerInfo> {
         let api = self.signed_in_api()?;
-        let r = on_runtime(async move { api.server(&server_id).await.map_err(ZrzurError::from) }).await?;
+        let r = on_runtime(async move { api.server(&server_id).await.map_err(ZrzurError::from) })
+            .await?;
         let v = to_value(&r);
         // `FetchServerResponse` is the server, or `{ server, channels }`
         Ok(server_of(v.get("server").unwrap_or(&v)))
@@ -492,7 +566,8 @@ impl ZrzurClient {
     /// `GET /channels/{id}`
     pub async fn fetch_channel(&self, channel_id: String) -> Result<ChannelInfo> {
         let api = self.signed_in_api()?;
-        let c = on_runtime(async move { api.channel(&channel_id).await.map_err(ZrzurError::from) }).await?;
+        let c = on_runtime(async move { api.channel(&channel_id).await.map_err(ZrzurError::from) })
+            .await?;
         Ok(channel_of(&to_value(&c)))
     }
 
@@ -508,14 +583,20 @@ impl ZrzurClient {
     pub fn servers(&self) -> Vec<ServerInfo> {
         let store = self.store();
         let store = store.lock();
-        store.ordered_servers().into_iter().map(|s| server_of(&to_value(s))).collect()
+        store
+            .ordered_servers()
+            .into_iter()
+            .map(|s| server_of(&to_value(s)))
+            .collect()
     }
 
     /// A server's channels in sidebar order (from the state).
     pub fn channels(&self, server_id: String) -> Vec<ChannelInfo> {
         let store = self.store();
         let store = store.lock();
-        let Some(server) = store.servers.get(&server_id) else { return Vec::new() };
+        let Some(server) = store.servers.get(&server_id) else {
+            return Vec::new();
+        };
         store
             .server_layout(server)
             .into_iter()
@@ -529,7 +610,9 @@ impl ZrzurClient {
     pub fn channel_sections(&self, server_id: String) -> Vec<ChannelSection> {
         let store = self.store();
         let store = store.lock();
-        let Some(server) = store.servers.get(&server_id) else { return Vec::new() };
+        let Some(server) = store.servers.get(&server_id) else {
+            return Vec::new();
+        };
         store
             .server_layout(server)
             .into_iter()
@@ -545,17 +628,26 @@ impl ZrzurClient {
     pub fn conversations(&self) -> Vec<ChannelInfo> {
         let store = self.store();
         let store = store.lock();
-        store.conversations().into_iter().map(|c| channel_of(&to_value(c))).collect()
+        store
+            .conversations()
+            .into_iter()
+            .map(|c| channel_of(&to_value(c)))
+            .collect()
     }
 
     /// A user from the state, if known.
     pub fn cached_user(&self, user_id: String) -> Option<UserInfo> {
-        self.store().lock().user(&user_id).map(|u| user_of(&to_value(u)))
+        self.store()
+            .lock()
+            .user(&user_id)
+            .map(|u| user_of(&to_value(u)))
     }
 
     /// The name to show for a person (server nickname, display name, username).
     pub fn display_name(&self, user_id: String, server_id: Option<String>) -> String {
-        self.store().lock().display_name(&user_id, server_id.as_deref())
+        self.store()
+            .lock()
+            .display_name(&user_id, server_id.as_deref())
     }
 
     /// `GET /channels/{id}/messages`: newest first, at most `limit` (1–100),
@@ -568,7 +660,9 @@ impl ZrzurClient {
     ) -> Result<Vec<MessageInfo>> {
         let api = self.signed_in_api()?;
         if !(1..=100).contains(&limit) {
-            return Err(ZrzurError::InvalidArgument { message: "limit must be 1–100".into() });
+            return Err(ZrzurError::InvalidArgument {
+                message: "limit must be 1–100".into(),
+            });
         }
         let opts = zrzur_types::models::OptionsQueryMessages {
             limit: Some(limit as i64),
@@ -578,8 +672,12 @@ impl ZrzurClient {
             nearby: None,
             include_users: None,
         };
-        let page =
-            on_runtime(async move { api.messages(&channel_id, &opts).await.map_err(ZrzurError::from) }).await?;
+        let page = on_runtime(async move {
+            api.messages(&channel_id, &opts)
+                .await
+                .map_err(ZrzurError::from)
+        })
+        .await?;
         Ok(messages_of(&page))
     }
 
@@ -590,7 +688,12 @@ impl ZrzurClient {
     pub async fn send_message(&self, channel_id: String, content: String) -> Result<MessageInfo> {
         self.signed_in_api()?;
         let core = self.core.clone();
-        let m = on_runtime(async move { core.send_and_wait(&channel_id, &content).await.map_err(error_of) }).await?;
+        let m = on_runtime(async move {
+            core.send_and_wait(&channel_id, &content)
+                .await
+                .map_err(error_of)
+        })
+        .await?;
         Ok(message_of(&to_value(&m)))
     }
 
@@ -601,7 +704,9 @@ impl ZrzurClient {
         self.signed_in_api()?;
         let ws = self.config().await?.ws;
         if ws.is_empty() {
-            return Err(ZrzurError::Decode { message: "instance has no events socket (ws)".into() });
+            return Err(ZrzurError::Decode {
+                message: "instance has no events socket (ws)".into(),
+            });
         }
         *self.listener.write() = Some(listener);
         // the first call starts forwarding the core's stream (for the client's life)
@@ -609,10 +714,16 @@ impl ZrzurClient {
             let (target, store) = (self.listener.clone(), self.store());
             runtime().spawn(async move {
                 while let Some(event) = events.recv().await {
-                    let Some(out) = client_event_of_core(event, &store) else { continue };
-                    let Some(l) = target.read().clone() else { continue };
+                    let Some(out) = client_event_of_core(event, &store) else {
+                        continue;
+                    };
+                    let Some(l) = target.read().clone() else {
+                        continue;
+                    };
                     // a panic in foreign code must not end the event task
-                    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| l.on_event(out))).is_err() {
+                    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| l.on_event(out)))
+                        .is_err()
+                    {
                         log::error!("zrzur-ffi: event listener panicked");
                     }
                 }
@@ -629,7 +740,11 @@ impl ZrzurClient {
 
     /// Tells others you are typing (or stopped).
     pub fn set_typing(&self, channel_id: String, typing: bool) {
-        if typing { self.core.begin_typing(&channel_id) } else { self.core.end_typing(&channel_id) }
+        if typing {
+            self.core.begin_typing(&channel_id)
+        } else {
+            self.core.end_typing(&channel_id)
+        }
     }
 
     /// Your permission bits in a channel, from the state (the server's own
@@ -646,7 +761,11 @@ impl ZrzurClient {
     /// Whether you may do `permission` (e.g. `"SendMessage"`) in a channel.
     pub fn can(&self, channel_id: String, permission: String) -> Result<bool> {
         let p = parse_permission(&permission)?;
-        Ok(zrzur_core::permissions::can(&self.store().lock(), &channel_id, p))
+        Ok(zrzur_core::permissions::can(
+            &self.store().lock(),
+            &channel_id,
+            p,
+        ))
     }
 }
 
@@ -655,12 +774,19 @@ impl ZrzurClient {
 /// The library's version and the user agent it sends.
 #[uniffi::export]
 pub fn core_version() -> String {
-    format!("zrzur-ffi {} ({})", env!("CARGO_PKG_VERSION"), zrzur_core::api::USER_AGENT.as_str())
+    format!(
+        "zrzur-ffi {} ({})",
+        env!("CARGO_PKG_VERSION"),
+        zrzur_core::api::USER_AGENT.as_str()
+    )
 }
 
 fn parse_permission(name: &str) -> Result<zrzur_core::permissions::Permission> {
-    serde_json::from_value(Value::String(name.to_owned()))
-        .map_err(|_| ZrzurError::InvalidArgument { message: format!("unknown permission {name:?}") })
+    serde_json::from_value(Value::String(name.to_owned())).map_err(|_| {
+        ZrzurError::InvalidArgument {
+            message: format!("unknown permission {name:?}"),
+        }
+    })
 }
 
 /// The bit of a channel permission by its server name (`"SendMessage"` → 4194304).
@@ -672,7 +798,10 @@ pub fn permission_value(permission: String) -> Result<u64> {
 /// Whether permission bits hold `permission` (all of its bits).
 #[uniffi::export]
 pub fn has_permission(permissions: u64, permission: String) -> Result<bool> {
-    Ok(zrzur_core::permissions::has(permissions, parse_permission(&permission)?))
+    Ok(zrzur_core::permissions::has(
+        permissions,
+        parse_permission(&permission)?,
+    ))
 }
 
 /// A message's Markdown as plain text (notifications, previews, search):
@@ -696,13 +825,18 @@ pub struct LocaleInfo {
 pub fn available_locales() -> Vec<LocaleInfo> {
     zrzur_i18n::available()
         .iter()
-        .map(|l| LocaleInfo { code: l.code().into(), native_name: l.native_name().into(), rtl: l.is_rtl() })
+        .map(|l| LocaleInfo {
+            code: l.code().into(),
+            native_name: l.native_name().into(),
+            rtl: l.is_rtl(),
+        })
         .collect()
 }
 
 fn locale_of(tag: &str) -> Result<zrzur_i18n::Locale> {
-    zrzur_i18n::Locale::from_tag(tag)
-        .ok_or_else(|| ZrzurError::InvalidArgument { message: format!("unknown language {tag:?}") })
+    zrzur_i18n::Locale::from_tag(tag).ok_or_else(|| ZrzurError::InvalidArgument {
+        message: format!("unknown language {tag:?}"),
+    })
 }
 
 /// The web app's translation of `msgid` (with an optional `msgctxt`) in a
@@ -815,7 +949,9 @@ pub enum QuietReason {
 pub enum NotificationDecision {
     /// Show a notification (and play the sound), permission allowing
     Notify,
-    Quiet { reason: QuietReason },
+    Quiet {
+        reason: QuietReason,
+    },
 }
 
 /// Whether a new message notifies (the web's rules, `zrzur-logic`).
@@ -881,7 +1017,10 @@ mod tests {
         assert_eq!(permission_value("SendMessage".into()).unwrap(), 1 << 22);
         assert!(has_permission(u64::MAX, "ManageServer".into()).unwrap());
         assert!(!has_permission(0, "ViewChannel".into()).unwrap());
-        assert!(matches!(permission_value("Nope".into()), Err(ZrzurError::InvalidArgument { .. })));
+        assert!(matches!(
+            permission_value("Nope".into()),
+            Err(ZrzurError::InvalidArgument { .. })
+        ));
     }
 
     #[test]
@@ -893,7 +1032,11 @@ mod tests {
     fn locales() {
         assert_eq!(available_locales().len(), 7);
         assert!(translate("xx".into(), "Save".into(), None).is_err());
-        assert!(!translate("ar".into(), "Save".into(), None).unwrap().is_empty());
+        assert!(
+            !translate("ar".into(), "Save".into(), None)
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]
@@ -914,14 +1057,24 @@ mod tests {
             level: NotifyLevel::All,
             presence: Presence::Online,
         };
-        assert_eq!(notification_decision(f.clone()), NotificationDecision::Notify);
+        assert_eq!(
+            notification_decision(f.clone()),
+            NotificationDecision::Notify
+        );
         f.presence = Presence::Busy;
-        assert_eq!(notification_decision(f.clone()), NotificationDecision::Quiet { reason: QuietReason::Busy });
+        assert_eq!(
+            notification_decision(f.clone()),
+            NotificationDecision::Quiet {
+                reason: QuietReason::Busy
+            }
+        );
         f.presence = Presence::Online;
         f.level = NotifyLevel::Mention;
         assert_eq!(
             notification_decision(f),
-            NotificationDecision::Quiet { reason: QuietReason::NotMentioned }
+            NotificationDecision::Quiet {
+                reason: QuietReason::NotMentioned
+            }
         );
     }
 }

@@ -79,7 +79,14 @@ impl Device {
             credential: BasicCredential::new(identity.to_vec()).into(),
             signature_key: signer.public().into(),
         };
-        Ok(Device { identity: identity.to_vec(), provider, signer, credential, groups: Default::default(), unconfirmed: Default::default() })
+        Ok(Device {
+            identity: identity.to_vec(),
+            provider,
+            signer,
+            credential,
+            groups: Default::default(),
+            unconfirmed: Default::default(),
+        })
     }
 
     /// The whole device as bytes, to be locked with the bundle key
@@ -126,8 +133,14 @@ impl Device {
         fn len(bytes: &[u8]) -> usize {
             u32::from_be_bytes(bytes.try_into().expect("4 bytes")) as usize
         }
-        let identity = { let n = len(take(4)?); take(n)?.to_vec() };
-        let public = { let n = len(take(4)?); take(n)?.to_vec() };
+        let identity = {
+            let n = len(take(4)?);
+            take(n)?.to_vec()
+        };
+        let public = {
+            let n = len(take(4)?);
+            take(n)?.to_vec()
+        };
         let group_count = len(take(4)?);
         let mut ids = Vec::new();
         for _ in 0..group_count {
@@ -149,8 +162,12 @@ impl Device {
         if !rest.is_empty() {
             return Err(E2eeError::BadState);
         }
-        let signer = SignatureKeyPair::read(provider.storage(), &public, CIPHERSUITE.signature_algorithm())
-            .ok_or(E2eeError::BadState)?;
+        let signer = SignatureKeyPair::read(
+            provider.storage(),
+            &public,
+            CIPHERSUITE.signature_algorithm(),
+        )
+        .ok_or(E2eeError::BadState)?;
         let credential = CredentialWithKey {
             credential: BasicCredential::new(identity.clone()).into(),
             signature_key: signer.public().into(),
@@ -162,15 +179,30 @@ impl Device {
                 .ok_or(E2eeError::BadState)?;
             groups.insert(id, group);
         }
-        Ok(Device { identity, provider, signer, credential, groups, unconfirmed: Default::default() })
+        Ok(Device {
+            identity,
+            provider,
+            signer,
+            credential,
+            groups,
+            unconfirmed: Default::default(),
+        })
     }
 
     /// A fresh KeyPackage others use to add this device (serialised)
     pub fn key_package(&self) -> Result<Vec<u8>, E2eeError> {
         let bundle = KeyPackage::builder()
-            .build(CIPHERSUITE, &self.provider, &self.signer, self.credential.clone())
+            .build(
+                CIPHERSUITE,
+                &self.provider,
+                &self.signer,
+                self.credential.clone(),
+            )
             .map_err(crypto)?;
-        bundle.key_package().tls_serialize_detached().map_err(crypto)
+        bundle
+            .key_package()
+            .tls_serialize_detached()
+            .map_err(crypto)
     }
 
     /// A last-resort KeyPackage (serialised): the server hands it out only
@@ -180,10 +212,24 @@ impl Device {
         let bundle = KeyPackage::builder()
             .mark_as_last_resort()
             // its leaf says it knows the extension it carries
-            .leaf_node_capabilities(Capabilities::new(None, None, Some(&[ExtensionType::LastResort]), None, None))
-            .build(CIPHERSUITE, &self.provider, &self.signer, self.credential.clone())
+            .leaf_node_capabilities(Capabilities::new(
+                None,
+                None,
+                Some(&[ExtensionType::LastResort]),
+                None,
+                None,
+            ))
+            .build(
+                CIPHERSUITE,
+                &self.provider,
+                &self.signer,
+                self.credential.clone(),
+            )
             .map_err(crypto)?;
-        bundle.key_package().tls_serialize_detached().map_err(crypto)
+        bundle
+            .key_package()
+            .tls_serialize_detached()
+            .map_err(crypto)
     }
 
     fn create_config() -> MlsGroupCreateConfig {
@@ -222,7 +268,11 @@ impl Device {
 
     /// The identities of the group's members ("<user id>:<session id>")
     pub fn members(&self, group_id: &[u8]) -> Result<Vec<Vec<u8>>, E2eeError> {
-        Ok(self.group(group_id)?.members().map(|member| identity_of(&member.credential)).collect())
+        Ok(self
+            .group(group_id)?
+            .members()
+            .map(|member| identity_of(&member.credential))
+            .collect())
     }
 
     /// This device's identity
@@ -258,8 +308,13 @@ impl Device {
     ) -> Result<Change, E2eeError> {
         let mut packages = Vec::new();
         for bytes in key_packages {
-            let package = KeyPackageIn::tls_deserialize_exact(bytes).map_err(|_| E2eeError::Malformed)?;
-            packages.push(package.validate(self.provider.crypto(), ProtocolVersion::Mls10).map_err(crypto)?);
+            let package =
+                KeyPackageIn::tls_deserialize_exact(bytes).map_err(|_| E2eeError::Malformed)?;
+            packages.push(
+                package
+                    .validate(self.provider.crypto(), ProtocolVersion::Mls10)
+                    .map_err(crypto)?,
+            );
         }
         let provider = &self.provider;
         let signer = &self.signer;
@@ -267,7 +322,9 @@ impl Device {
         let own = group.own_leaf_index();
         let removed: Vec<LeafNodeIndex> = group
             .members()
-            .filter(|member| member.index != own && remove.contains(&identity_of(&member.credential)))
+            .filter(|member| {
+                member.index != own && remove.contains(&identity_of(&member.credential))
+            })
             .map(|member| member.index)
             .collect();
         if packages.is_empty() && removed.is_empty() {
@@ -340,7 +397,9 @@ impl Device {
         if group.epoch().as_u64() == 0 || self.unconfirmed.remove(group_id) {
             return self.forget(group_id);
         }
-        group.clear_pending_commit(self.provider.storage()).map_err(crypto)
+        group
+            .clear_pending_commit(self.provider.storage())
+            .map_err(crypto)
     }
 
     /// Leave the group on this device only (after being removed, or when
@@ -365,7 +424,11 @@ impl Device {
 
     /// Add devices by their KeyPackages and apply it at once (tests and the
     /// first commit of a group)
-    pub fn add(&mut self, group_id: &[u8], key_packages: &[Vec<u8>]) -> Result<(Vec<u8>, Vec<u8>), E2eeError> {
+    pub fn add(
+        &mut self,
+        group_id: &[u8],
+        key_packages: &[Vec<u8>],
+    ) -> Result<(Vec<u8>, Vec<u8>), E2eeError> {
         let change = self.change(group_id, key_packages, &[])?;
         self.confirm(group_id)?;
         Ok((change.commit, change.welcome.ok_or(E2eeError::Malformed)?))
@@ -379,15 +442,22 @@ impl Device {
     /// [`Device::join`], for a Welcome that came for the chat `expected`: one
     /// for another group is refused, and so is one for a group this device
     /// already has (it is forgotten first, or joined again from outside).
-    pub fn join_as(&mut self, expected: Option<&[u8]>, welcome: &[u8]) -> Result<Vec<u8>, E2eeError> {
-        let message = MlsMessageIn::tls_deserialize_exact(welcome).map_err(|_| E2eeError::Malformed)?;
+    pub fn join_as(
+        &mut self,
+        expected: Option<&[u8]>,
+        welcome: &[u8],
+    ) -> Result<Vec<u8>, E2eeError> {
+        let message =
+            MlsMessageIn::tls_deserialize_exact(welcome).map_err(|_| E2eeError::Malformed)?;
         let MlsMessageBodyIn::Welcome(welcome) = message.extract() else {
             return Err(E2eeError::Malformed);
         };
-        let staged = StagedWelcome::new_from_welcome(&self.provider, &Self::join_config(), welcome, None).map_err(|error| match error {
-            WelcomeError::GroupAlreadyExists => E2eeError::OtherGroup,
-            error => crypto(error),
-        })?;
+        let staged =
+            StagedWelcome::new_from_welcome(&self.provider, &Self::join_config(), welcome, None)
+                .map_err(|error| match error {
+                    WelcomeError::GroupAlreadyExists => E2eeError::OtherGroup,
+                    error => crypto(error),
+                })?;
         // looked at before anything is stored under the group's name
         let id = staged.group_context().group_id().as_slice().to_vec();
         if expected.is_some_and(|expected| expected != id) {
@@ -407,14 +477,22 @@ impl Device {
     }
 
     /// [`Device::join_external`], with the GroupInfo of the epoch it starts
-    pub fn join_external_with_info(&mut self, group_info: &[u8]) -> Result<(Vec<u8>, Change), E2eeError> {
+    pub fn join_external_with_info(
+        &mut self,
+        group_info: &[u8],
+    ) -> Result<(Vec<u8>, Change), E2eeError> {
         self.join_external_as(None, group_info)
     }
 
     /// [`Device::join_external_with_info`], for a GroupInfo asked for the chat
     /// `expected`: one of another group is refused and changes nothing
-    pub fn join_external_as(&mut self, expected: Option<&[u8]>, group_info: &[u8]) -> Result<(Vec<u8>, Change), E2eeError> {
-        let message = MlsMessageIn::tls_deserialize_exact(group_info).map_err(|_| E2eeError::Malformed)?;
+    pub fn join_external_as(
+        &mut self,
+        expected: Option<&[u8]>,
+        group_info: &[u8],
+    ) -> Result<(Vec<u8>, Change), E2eeError> {
+        let message =
+            MlsMessageIn::tls_deserialize_exact(group_info).map_err(|_| E2eeError::Malformed)?;
         let MlsMessageBodyIn::GroupInfo(info) = message.extract() else {
             return Err(E2eeError::Malformed);
         };
@@ -431,7 +509,12 @@ impl Device {
             .map_err(crypto)?
             .load_psks(self.provider.storage())
             .map_err(crypto)?
-            .build(self.provider.rand(), self.provider.crypto(), &self.signer, |_| true)
+            .build(
+                self.provider.rand(),
+                self.provider.crypto(),
+                &self.signer,
+                |_| true,
+            )
             .map_err(crypto)?
             .finalize(&self.provider)
             .map_err(crypto)?;
@@ -439,7 +522,14 @@ impl Device {
         let info = group_info_of(bundle.group_info())?;
         self.groups.insert(id.clone(), group);
         self.unconfirmed.insert(id.clone());
-        Ok((id, Change { commit, welcome: None, group_info: info }))
+        Ok((
+            id,
+            Change {
+                commit,
+                welcome: None,
+                group_info: info,
+            },
+        ))
     }
 
     /// Encrypt a chat message for the group
@@ -447,24 +537,32 @@ impl Device {
         let provider = &self.provider;
         let signer = &self.signer;
         let group = self.groups.get_mut(group_id).ok_or(E2eeError::NoGroup)?;
-        let message = group.create_message(provider, signer, plaintext).map_err(crypto)?;
+        let message = group
+            .create_message(provider, signer, plaintext)
+            .map_err(crypto)?;
         message.tls_serialize_detached().map_err(crypto)
     }
 
     /// Read an incoming MLS message (a chat message or a commit)
     pub fn read(&mut self, group_id: &[u8], bytes: &[u8]) -> Result<Incoming, E2eeError> {
-        let message = MlsMessageIn::tls_deserialize_exact(bytes).map_err(|_| E2eeError::Malformed)?;
-        let protocol = message.try_into_protocol_message().map_err(|_| E2eeError::Malformed)?;
+        let message =
+            MlsMessageIn::tls_deserialize_exact(bytes).map_err(|_| E2eeError::Malformed)?;
+        let protocol = message
+            .try_into_protocol_message()
+            .map_err(|_| E2eeError::Malformed)?;
         let provider = &self.provider;
         let group = self.groups.get_mut(group_id).ok_or(E2eeError::NoGroup)?;
         let processed = group.process_message(provider, protocol).map_err(crypto)?;
         let sender = identity_of(processed.credential());
         match processed.into_content() {
-            ProcessedMessageContent::ApplicationMessage(message) => {
-                Ok(Incoming::Text { sender, text: message.into_bytes() })
-            }
+            ProcessedMessageContent::ApplicationMessage(message) => Ok(Incoming::Text {
+                sender,
+                text: message.into_bytes(),
+            }),
             ProcessedMessageContent::StagedCommitMessage(staged) => {
-                group.merge_staged_commit(provider, *staged).map_err(crypto)?;
+                group
+                    .merge_staged_commit(provider, *staged)
+                    .map_err(crypto)?;
                 if !group.is_active() {
                     // this device was removed
                     self.forget(group_id)?;
@@ -480,13 +578,19 @@ impl Device {
     /// join and leave)
     pub fn call_key(&self, group_id: &[u8]) -> Result<Vec<u8>, E2eeError> {
         let group = self.group(group_id)?;
-        group.export_secret(self.provider.crypto(), CALL_KEY_LABEL, group_id, 32).map_err(crypto)
+        group
+            .export_secret(self.provider.crypto(), CALL_KEY_LABEL, group_id, 32)
+            .map_err(crypto)
     }
 
     /// A number both people of a chat can compare: the same on every device
     /// of the group at one epoch (from the MLS epoch authenticator)
     pub fn safety_code(&self, group_id: &[u8]) -> Result<Vec<u8>, E2eeError> {
-        Ok(self.group(group_id)?.epoch_authenticator().as_slice().to_vec())
+        Ok(self
+            .group(group_id)?
+            .epoch_authenticator()
+            .as_slice()
+            .to_vec())
     }
 }
 
@@ -502,7 +606,9 @@ pub struct Change {
 fn group_info_of(info: Option<&GroupInfo>) -> Result<Option<Vec<u8>>, E2eeError> {
     match info {
         Some(info) => Ok(Some(
-            MlsMessageOut::from(info.clone()).tls_serialize_detached().map_err(crypto)?,
+            MlsMessageOut::from(info.clone())
+                .tls_serialize_detached()
+                .map_err(crypto)?,
         )),
         None => Ok(None),
     }
@@ -538,7 +644,13 @@ mod tests {
         let (_, welcome) = a.add(OTHER, &[last]).unwrap();
         assert_eq!(b.join(&welcome).unwrap(), OTHER);
         let sealed = a.encrypt(OTHER, b"again").unwrap();
-        assert_eq!(b.read(OTHER, &sealed).unwrap(), Incoming::Text { sender: b"a:D1".to_vec(), text: b"again".to_vec() });
+        assert_eq!(
+            b.read(OTHER, &sealed).unwrap(),
+            Incoming::Text {
+                sender: b"a:D1".to_vec(),
+                text: b"again".to_vec()
+            }
+        );
 
         // a regular one is single use
         let mut c = Device::new(b"c:D3").unwrap();
@@ -567,17 +679,29 @@ mod tests {
         let forged = |omar: &Device, name: &[u8]| {
             let mut stranger = Device::new(name).unwrap();
             stranger.create_group(CHAT).unwrap();
-            stranger.add(CHAT, &[omar.key_package().unwrap()]).unwrap().1
+            stranger
+                .add(CHAT, &[omar.key_package().unwrap()])
+                .unwrap()
+                .1
         };
         let first = forged(&omar, b"stranger:s1");
-        assert!(matches!(omar.join_as(Some(OTHER), &first), Err(E2eeError::OtherGroup)));
+        assert!(matches!(
+            omar.join_as(Some(OTHER), &first),
+            Err(E2eeError::OtherGroup)
+        ));
         let second = forged(&omar, b"stranger:s2");
-        assert!(matches!(omar.join_as(Some(CHAT), &second), Err(E2eeError::OtherGroup)));
+        assert!(matches!(
+            omar.join_as(Some(CHAT), &second),
+            Err(E2eeError::OtherGroup)
+        ));
 
         // a chat this device has no group of: nothing is stored under either name
         let mut mina = Device::new(b"mina:s1").unwrap();
         let swapped = forged(&mina, b"stranger:s3");
-        assert!(matches!(mina.join_as(Some(OTHER), &swapped), Err(E2eeError::OtherGroup)));
+        assert!(matches!(
+            mina.join_as(Some(OTHER), &swapped),
+            Err(E2eeError::OtherGroup)
+        ));
         let mut mina = Device::restore(&mina.export_state()).unwrap();
         assert!(!mina.has_group(CHAT) && !mina.has_group(OTHER));
         // so the real invitation still works
@@ -588,7 +712,13 @@ mod tests {
         let mut omar = Device::restore(&omar.export_state()).unwrap();
         omar.read(CHAT, &joined).unwrap();
         let sealed = layla.encrypt(CHAT, b"still us").unwrap();
-        assert_eq!(omar.read(CHAT, &sealed).unwrap(), Incoming::Text { sender: b"layla:s1".to_vec(), text: b"still us".to_vec() });
+        assert_eq!(
+            omar.read(CHAT, &sealed).unwrap(),
+            Incoming::Text {
+                sender: b"layla:s1".to_vec(),
+                text: b"still us".to_vec()
+            }
+        );
     }
 
     #[test]
@@ -603,7 +733,10 @@ mod tests {
         // never saw its removal: an invitation does not replace the old copy,
         // the chat's own GroupInfo does
         let (_, welcome) = layla.add(CHAT, &[omar.key_package().unwrap()]).unwrap();
-        assert!(matches!(omar.join_as(Some(CHAT), &welcome), Err(E2eeError::OtherGroup)));
+        assert!(matches!(
+            omar.join_as(Some(CHAT), &welcome),
+            Err(E2eeError::OtherGroup)
+        ));
         let info = layla.group_info(CHAT).unwrap();
         let (_, change) = omar.join_external_as(Some(CHAT), &info).unwrap();
         omar.confirm(CHAT).unwrap();
@@ -621,9 +754,15 @@ mod tests {
         omar.join_as(Some(CHAT), &welcome).unwrap();
 
         let info = layla.group_info(CHAT).unwrap();
-        assert!(matches!(omar.join_external_as(Some(OTHER), &info), Err(E2eeError::OtherGroup)));
+        assert!(matches!(
+            omar.join_external_as(Some(OTHER), &info),
+            Err(E2eeError::OtherGroup)
+        ));
         let sealed = layla.encrypt(CHAT, b"still us").unwrap();
-        assert!(matches!(omar.read(CHAT, &sealed).unwrap(), Incoming::Text { .. }));
+        assert!(matches!(
+            omar.read(CHAT, &sealed).unwrap(),
+            Incoming::Text { .. }
+        ));
     }
 
     #[test]
@@ -639,10 +778,22 @@ mod tests {
         let sealed = layla.encrypt(CHAT, text).unwrap();
         // the relay sees only ciphertext
         assert!(!sealed.windows(text.len()).any(|w| w == text));
-        assert_eq!(omar.read(CHAT, &sealed).unwrap(), Incoming::Text { sender: b"layla:s1".to_vec(), text: text.to_vec() });
+        assert_eq!(
+            omar.read(CHAT, &sealed).unwrap(),
+            Incoming::Text {
+                sender: b"layla:s1".to_vec(),
+                text: text.to_vec()
+            }
+        );
 
         let back = omar.encrypt(CHAT, b"hi Layla").unwrap();
-        assert_eq!(layla.read(CHAT, &back).unwrap(), Incoming::Text { sender: b"omar:s1".to_vec(), text: b"hi Layla".to_vec() });
+        assert_eq!(
+            layla.read(CHAT, &back).unwrap(),
+            Incoming::Text {
+                sender: b"omar:s1".to_vec(),
+                text: b"hi Layla".to_vec()
+            }
+        );
 
         assert_eq!(layla.call_key(CHAT).unwrap(), omar.call_key(CHAT).unwrap());
         assert_eq!(layla.call_key(CHAT).unwrap().len(), 32);
@@ -711,7 +862,8 @@ mod tests {
         layla.create_group(CHAT).unwrap();
         let (_, welcome) = layla.add(CHAT, &[omar.key_package().unwrap()]).unwrap();
         omar.join(&welcome).unwrap();
-        omar.read(CHAT, &layla.encrypt(CHAT, b"one").unwrap()).unwrap();
+        omar.read(CHAT, &layla.encrypt(CHAT, b"one").unwrap())
+            .unwrap();
 
         // switching encryption on: BK, wrapped by the passkey and the words
         let bk = BundleKey::generate();
@@ -722,16 +874,34 @@ mod tests {
         // what the server keeps: only locked bytes
         let on_server = lock_state(&bk, "01LAYLA", "s1", &layla.export_state());
         let call_key = layla.call_key(CHAT).unwrap();
-        assert!(!on_server.windows(call_key.len()).any(|w| w == &call_key[..]));
+        assert!(!on_server
+            .windows(call_key.len())
+            .any(|w| w == &call_key[..]));
         drop(layla);
         drop(bk);
 
         // next visit: touch the passkey, unlock, keep talking
         let bk = unwrap_with_passkey("01LAYLA", b"cred", &prf, &passkey_wrap).unwrap();
-        let mut layla = Device::restore(&unlock_state(&bk, "01LAYLA", "s1", &on_server).unwrap()).unwrap();
+        let mut layla =
+            Device::restore(&unlock_state(&bk, "01LAYLA", "s1", &on_server).unwrap()).unwrap();
         assert_eq!(layla.call_key(CHAT).unwrap(), call_key);
-        assert_eq!(omar.read(CHAT, &layla.encrypt(CHAT, b"two").unwrap()).unwrap(), Incoming::Text { sender: b"layla:s1".to_vec(), text: b"two".to_vec() });
-        assert_eq!(layla.read(CHAT, &omar.encrypt(CHAT, b"three").unwrap()).unwrap(), Incoming::Text { sender: b"omar:s1".to_vec(), text: b"three".to_vec() });
+        assert_eq!(
+            omar.read(CHAT, &layla.encrypt(CHAT, b"two").unwrap())
+                .unwrap(),
+            Incoming::Text {
+                sender: b"layla:s1".to_vec(),
+                text: b"two".to_vec()
+            }
+        );
+        assert_eq!(
+            layla
+                .read(CHAT, &omar.encrypt(CHAT, b"three").unwrap())
+                .unwrap(),
+            Incoming::Text {
+                sender: b"omar:s1".to_vec(),
+                text: b"three".to_vec()
+            }
+        );
 
         // or: lost passkey, the words open the same state
         let bk = unwrap_with_recovery("01LAYLA", &words, &recovery_wrap).unwrap();
@@ -780,7 +950,9 @@ mod tests {
         let mut b = Device::new(b"b:s1").unwrap();
         let mut b2 = Device::new(b"b:s2").unwrap();
         a.create_group(CHAT).unwrap();
-        let (commit, welcome) = a.add(CHAT, &[b.key_package().unwrap(), b2.key_package().unwrap()]).unwrap();
+        let (commit, welcome) = a
+            .add(CHAT, &[b.key_package().unwrap(), b2.key_package().unwrap()])
+            .unwrap();
         let _ = commit;
         b.join(&welcome).unwrap();
         b2.join(&welcome).unwrap();
@@ -794,7 +966,10 @@ mod tests {
         assert!(b2.read(CHAT, &after).is_err());
         assert_eq!(
             b.read(CHAT, &after).unwrap(),
-            Incoming::Text { sender: b"a:s1".to_vec(), text: b"after".to_vec() }
+            Incoming::Text {
+                sender: b"a:s1".to_vec(),
+                text: b"after".to_vec()
+            }
         );
     }
 
@@ -816,7 +991,10 @@ mod tests {
         let hello = b2.encrypt(CHAT, b"from the new tab").unwrap();
         assert_eq!(
             a.read(CHAT, &hello).unwrap(),
-            Incoming::Text { sender: b"b:s2".to_vec(), text: b"from the new tab".to_vec() }
+            Incoming::Text {
+                sender: b"b:s2".to_vec(),
+                text: b"from the new tab".to_vec()
+            }
         );
         assert_eq!(a.call_key(CHAT).unwrap(), b2.call_key(CHAT).unwrap());
 
@@ -844,19 +1022,27 @@ mod tests {
         b2.confirm(CHAT).unwrap();
         a.read(CHAT, &joined.commit).unwrap();
         b.read(CHAT, &joined.commit).unwrap();
-        let next = joined.group_info.expect("an external commit carries its GroupInfo");
+        let next = joined
+            .group_info
+            .expect("an external commit carries its GroupInfo");
 
         let mut b3 = Device::new(b"b:s3").unwrap();
         let (_, joined) = b3.join_external_with_info(&next).unwrap();
         b3.confirm(CHAT).unwrap();
         for device in [&mut a, &mut b, &mut b2] {
-            assert_eq!(device.read(CHAT, &joined.commit).unwrap(), Incoming::Changed);
+            assert_eq!(
+                device.read(CHAT, &joined.commit).unwrap(),
+                Incoming::Changed
+            );
         }
         let hello = b3.encrypt(CHAT, b"third tab").unwrap();
         for device in [&mut a, &mut b, &mut b2] {
             assert_eq!(
                 device.read(CHAT, &hello).unwrap(),
-                Incoming::Text { sender: b"b:s3".to_vec(), text: b"third tab".to_vec() }
+                Incoming::Text {
+                    sender: b"b:s3".to_vec(),
+                    text: b"third tab".to_vec()
+                }
             );
         }
     }

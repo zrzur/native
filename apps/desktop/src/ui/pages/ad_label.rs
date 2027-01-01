@@ -7,8 +7,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled,
-    div, point, px,
+    App, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, div, point, px,
 };
 use gpui_component::v_flex;
 use zrzur_i18n::{RichNode, t};
@@ -55,7 +55,11 @@ pub fn why_note(kind: AdKind, name: &str) -> String {
 const NOTE_WIDTH: f32 = 264.;
 
 /// `AdLabel`: the pill (24 high, 8 across, 12/700, the tier pill's plate).
-pub fn ad_label(id: impl Into<SharedString>, kind: AdKind, name: impl Into<String>) -> impl IntoElement {
+pub fn ad_label(
+    id: impl Into<SharedString>,
+    kind: AdKind,
+    name: impl Into<String>,
+) -> impl IntoElement {
     let name: String = name.into();
     hrow()
         .id(id.into())
@@ -73,14 +77,20 @@ pub fn ad_label(id: impl Into<SharedString>, kind: AdKind, name: impl Into<Strin
         .line_height(px(12.))
         .cursor_pointer()
         .hover(|d| d.bg(tok::nav_hover()))
-        .tooltip(crate::ui::kit::tooltip::tooltip(t("Why am I seeing this?").into_owned()))
+        .tooltip(crate::ui::kit::tooltip::tooltip(
+            t("Why am I seeing this?").into_owned(),
+        ))
         .on_click(move |ev, window, cx| {
             // the card behind opens details on click
             cx.stop_propagation();
             let pos = ev.position();
             // below the pill, the note kept inside the window
             let rtl = crate::ui::is_rtl();
-            let wanted = if rtl { pos.x - px(NOTE_WIDTH) } else { pos.x - px(8.) };
+            let wanted = if rtl {
+                pos.x - px(NOTE_WIDTH)
+            } else {
+                pos.x - px(8.)
+            };
             let max = window.viewport_size().width - px(NOTE_WIDTH + 8.);
             let left = wanted.min(max).max(px(8.));
             open_note(point(left, pos.y + px(18.)), kind, name.clone(), window, cx);
@@ -88,7 +98,13 @@ pub fn ad_label(id: impl Into<SharedString>, kind: AdKind, name: impl Into<Strin
         .child(ad_word())
 }
 
-fn open_note(at: gpui::Point<gpui::Pixels>, kind: AdKind, name: String, window: &mut gpui::Window, cx: &mut App) {
+fn open_note(
+    at: gpui::Point<gpui::Pixels>,
+    kind: AdKind,
+    name: String,
+    window: &mut gpui::Window,
+    cx: &mut App,
+) {
     let build: menus::Build = Rc::new(move |_, _| {
         let name = name.clone();
         let mut m = Menu::new(vec![Entry::Custom(Rc::new(move |_, _| {
@@ -98,8 +114,17 @@ fn open_note(at: gpui::Point<gpui::Pixels>, kind: AdKind, name: String, window: 
                 .text_size(px(13.))
                 .line_height(px(20.))
                 .text_color(tok::fg_primary())
-                .child(div().font_weight(FontWeight::BOLD).child(t("Why am I seeing this?").into_owned()))
-                .child(div().mt(px(4.)).text_color(tok::fg_secondary()).child(why_note(kind, &name)))
+                .child(
+                    div()
+                        .font_weight(FontWeight::BOLD)
+                        .child(t("Why am I seeing this?").into_owned()),
+                )
+                .child(
+                    div()
+                        .mt(px(4.))
+                        .text_color(tok::fg_secondary())
+                        .child(why_note(kind, &name)),
+                )
                 .into_any_element()
         }))]);
         m.min_w = NOTE_WIDTH;

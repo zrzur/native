@@ -6,23 +6,26 @@
 
 use std::path::PathBuf;
 
+use gpui::Focusable as _;
 use gpui::{
-    App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement,
-    PathPromptOptions, Render, SharedString, StatefulInteractiveElement, Styled, StyledImage, Window, div, img,
-    prelude::FluentBuilder, px,
+    App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ObjectFit,
+    ParentElement, PathPromptOptions, Render, SharedString, StatefulInteractiveElement, Styled,
+    StyledImage, Window, div, img, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     Icon, WindowExt as _,
     input::{InputState, TextareaState},
     v_flex,
 };
-use gpui::Focusable as _;
 use gpui_kit_assets::IconName as L;
 use serde_json::json;
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
 
-use super::layout::{self, Need, SaveBar, anchor, error_text, field, is_owner, missing, page_stack, start, with_aside};
+use super::layout::{
+    self, Need, SaveBar, anchor, error_text, field, is_owner, missing, page_stack, start,
+    with_aside,
+};
 use super::role_editor::mime_of;
 use crate::state::AppState;
 use crate::theme::Palette;
@@ -89,7 +92,10 @@ fn preset_image_of(i: usize, thumb: bool) -> std::sync::Arc<gpui::Image> {
         cache.borrow_mut()[slot]
             .get_or_insert_with(|| {
                 let bytes = if thumb { PRESETS[i].3 } else { PRESETS[i].2 };
-                std::sync::Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Webp, bytes.to_vec()))
+                std::sync::Arc::new(gpui::Image::from_bytes(
+                    gpui::ImageFormat::Webp,
+                    bytes.to_vec(),
+                ))
             })
             .clone()
     })
@@ -127,18 +133,30 @@ fn stored_of(s: &AppState, server: &str) -> (String, String, Pic, Pic) {
     let sv = s.store.servers.get(server);
     let name = sv.map(|v| v.name.clone()).unwrap_or_default();
     let description = sv.and_then(|v| v.description.clone()).unwrap_or_default();
-    let icon = Pic::Stored(sv.and_then(|v| v.icon.as_ref()).and_then(|f| crate::ui::avatar::file_url(s, f)));
-    let banner = Pic::Stored(sv.and_then(|v| v.banner.as_ref()).and_then(|f| crate::ui::avatar::file_url(s, f)));
+    let icon = Pic::Stored(
+        sv.and_then(|v| v.icon.as_ref())
+            .and_then(|f| crate::ui::avatar::file_url(s, f)),
+    );
+    let banner = Pic::Stored(
+        sv.and_then(|v| v.banner.as_ref())
+            .and_then(|f| crate::ui::avatar::file_url(s, f)),
+    );
     (name, description, icon, banner)
 }
 
 impl OverviewPage {
-    pub fn new(state: Entity<AppState>, server: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        state: Entity<AppState>,
+        server: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let (n, d, icon, banner) = stored_of(state.read(cx), &server);
         let name = cx.new(|cx| InputState::new(window, cx).default_value(n.clone()));
         // `TextField autosize min-rows={3}`
         let description = cx.new(|cx| {
-            TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker())
+            TextareaState::new(window, cx)
+                .spell_checker(crate::ui::spellcheck::checker())
                 .auto_grow(3, 20)
                 .default_value(d.clone())
                 .placeholder(t("This server is about...").into_owned())
@@ -152,26 +170,34 @@ impl OverviewPage {
         .detach();
         // debug: `overview-name <text>`, `overview-save`, `overview-reset`,
         // `overview-notify all|mentions`, `overview-delete`, `overview-transfer`
-        cx.subscribe_in(&state, window, |this, _, ev: &crate::state::StateEvent, window, cx| {
-            if let crate::state::StateEvent::Dev(cmd) = ev {
-                match cmd.name.as_str() {
-                    "overview-name" => {
-                        let v = cmd.arg.clone();
-                        this.name.update(cx, |i, cx| i.set_value(v, window, cx));
+        cx.subscribe_in(
+            &state,
+            window,
+            |this, _, ev: &crate::state::StateEvent, window, cx| {
+                if let crate::state::StateEvent::Dev(cmd) = ev {
+                    match cmd.name.as_str() {
+                        "overview-name" => {
+                            let v = cmd.arg.clone();
+                            this.name.update(cx, |i, cx| i.set_value(v, window, cx));
+                        }
+                        "overview-save" => this.save(cx),
+                        "overview-reset" => this.reset(window, cx),
+                        "overview-notify" => {
+                            this.choose(if cmd.arg == "all" { "All" } else { "Mentions" }, cx)
+                        }
+                        "overview-delete" => this.open_delete(window, cx),
+                        "overview-banner-preset" => {
+                            this.banner = Pic::Preset(
+                                cmd.arg.trim().parse::<usize>().unwrap_or(0) % PRESETS.len(),
+                            );
+                            cx.notify();
+                        }
+                        "overview-transfer" => this.open_transfer(window, cx),
+                        _ => {}
                     }
-                    "overview-save" => this.save(cx),
-                    "overview-reset" => this.reset(window, cx),
-                    "overview-notify" => this.choose(if cmd.arg == "all" { "All" } else { "Mentions" }, cx),
-                    "overview-delete" => this.open_delete(window, cx),
-                    "overview-banner-preset" => {
-                        this.banner = Pic::Preset(cmd.arg.trim().parse::<usize>().unwrap_or(0) % PRESETS.len());
-                        cx.notify();
-                    }
-                    "overview-transfer" => this.open_transfer(window, cx),
-                    _ => {}
                 }
-            }
-        })
+            },
+        )
         .detach();
         Self {
             state,
@@ -199,7 +225,8 @@ impl OverviewPage {
         }
         if self.description.read(cx).value() == self.stored.1.as_str() && d != self.stored.1 {
             let v = d.clone();
-            self.description.update(cx, |i, cx| i.set_value(v, window, cx));
+            self.description
+                .update(cx, |i, cx| i.set_value(v, window, cx));
         }
         self.stored = (n, d);
         if self.icon == self.stored_icon {
@@ -213,12 +240,18 @@ impl OverviewPage {
     }
 
     fn values(&self, cx: &App) -> (String, String) {
-        (self.name.read(cx).value().to_string(), self.description.read(cx).value().to_string())
+        (
+            self.name.read(cx).value().to_string(),
+            self.description.read(cx).value().to_string(),
+        )
     }
 
     fn dirty(&self, cx: &App) -> bool {
         let (n, d) = self.values(cx);
-        n != self.stored.0 || d != self.stored.1 || self.icon != self.stored_icon || self.banner != self.stored_banner
+        n != self.stored.0
+            || d != self.stored.1
+            || self.icon != self.stored_icon
+            || self.banner != self.stored_banner
     }
 
     fn can_save(&self, cx: &App) -> bool {
@@ -230,7 +263,8 @@ impl OverviewPage {
     fn reset(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (n, d) = self.stored.clone();
         self.name.update(cx, |i, cx| i.set_value(n, window, cx));
-        self.description.update(cx, |i, cx| i.set_value(d, window, cx));
+        self.description
+            .update(cx, |i, cx| i.set_value(d, window, cx));
         self.icon = self.stored_icon.clone();
         self.banner = self.stored_banner.clone();
         self.error = None;
@@ -268,12 +302,20 @@ impl OverviewPage {
         if self.banner != self.stored_banner {
             match &self.banner {
                 Pic::Stored(None) => remove.push("Banner"),
-                p @ (Pic::Picked(_) | Pic::Preset(_)) => uploads.push(("banner", "banners", p.clone())),
+                p @ (Pic::Picked(_) | Pic::Preset(_)) => {
+                    uploads.push(("banner", "banners", p.clone()))
+                }
                 _ => {}
             }
         }
         body["remove"] = json!(remove);
-        let base = self.state.read(cx).config.as_ref().and_then(|c| c.files_url()).unwrap_or_default();
+        let base = self
+            .state
+            .read(cx)
+            .config
+            .as_ref()
+            .and_then(|c| c.files_url())
+            .unwrap_or_default();
         let id = self.server.clone();
         self.saving = true;
         self.error = None;
@@ -287,16 +329,23 @@ impl OverviewPage {
                     let (bytes, filename) = match pic {
                         Pic::Preset(i) => preset_file(i),
                         Pic::Picked(path) => {
-                            let bytes = std::fs::read(&path).map_err(|e| zrzur_core::ApiError::Decode(e.to_string()))?;
-                            let filename = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "image.png".into());
+                            let bytes = std::fs::read(&path)
+                                .map_err(|e| zrzur_core::ApiError::Decode(e.to_string()))?;
+                            let filename = path
+                                .file_name()
+                                .map(|n| n.to_string_lossy().to_string())
+                                .unwrap_or_else(|| "image.png".into());
                             (bytes, filename)
                         }
                         Pic::Stored(_) => continue,
                     };
-                    let file = api.upload(&base, tag, &filename, &bytes, mime_of(&filename)).await?;
+                    let file = api
+                        .upload(&base, tag, &filename, &bytes, mime_of(&filename))
+                        .await?;
                     body[key] = file.into();
                 }
-                let data: v0::DataEditServer = serde_json::from_value(body).map_err(|e| zrzur_core::ApiError::Decode(e.to_string()))?;
+                let data: v0::DataEditServer = serde_json::from_value(body)
+                    .map_err(|e| zrzur_core::ApiError::Decode(e.to_string()))?;
                 api.edit_server(&id, &data).await
             },
             |this: &mut Self, r, cx| {
@@ -304,9 +353,22 @@ impl OverviewPage {
                 match r {
                     Ok(server) => {
                         let s = this.state.read(cx);
-                        this.stored = (server.name.clone(), server.description.clone().unwrap_or_default());
-                        let icon = Pic::Stored(server.icon.as_ref().and_then(|f| crate::ui::avatar::file_url(s, f)));
-                        let banner = Pic::Stored(server.banner.as_ref().and_then(|f| crate::ui::avatar::file_url(s, f)));
+                        this.stored = (
+                            server.name.clone(),
+                            server.description.clone().unwrap_or_default(),
+                        );
+                        let icon = Pic::Stored(
+                            server
+                                .icon
+                                .as_ref()
+                                .and_then(|f| crate::ui::avatar::file_url(s, f)),
+                        );
+                        let banner = Pic::Stored(
+                            server
+                                .banner
+                                .as_ref()
+                                .and_then(|f| crate::ui::avatar::file_url(s, f)),
+                        );
                         this.icon = icon.clone();
                         this.stored_icon = icon;
                         this.banner = banner.clone();
@@ -320,9 +382,21 @@ impl OverviewPage {
     }
 
     fn pick(&mut self, banner: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let prompt = if banner { t("Change server banner") } else { t("Change server icon") };
-        let rx = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some(prompt.into_owned().into()) });
-        let max = super::layout::upload_limit(self.state.read(cx), if banner { "banners" } else { "icons" });
+        let prompt = if banner {
+            t("Change server banner")
+        } else {
+            t("Change server icon")
+        };
+        let rx = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(prompt.into_owned().into()),
+        });
+        let max = super::layout::upload_limit(
+            self.state.read(cx),
+            if banner { "banners" } else { "icons" },
+        );
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = rx.await
                 && let Some(path) = paths.into_iter().next()
@@ -331,7 +405,12 @@ impl OverviewPage {
                 let weak = this.clone();
                 let _ = this.update_in(cx, |_, window, cx| {
                     use crate::ui::modals::crop::{CropOptions, crop_then};
-                    let options = if banner { CropOptions::server_banner() } else { CropOptions::server_icon() }.max_size(max);
+                    let options = if banner {
+                        CropOptions::server_banner()
+                    } else {
+                        CropOptions::server_icon()
+                    }
+                    .max_size(max);
                     crop_then(path, options, window, cx, move |path, _, cx| {
                         let _ = weak.update(cx, |this, cx| {
                             if banner {
@@ -352,7 +431,10 @@ impl OverviewPage {
     fn choose(&mut self, level: &'static str, cx: &mut Context<Self>) {
         let s = self.state.read(cx);
         let current = self.current_level(s);
-        if !layout::have(s, &self.server, layout::bits::MANAGE_SERVER) || self.notify_pending || level == current {
+        if !layout::have(s, &self.server, layout::bits::MANAGE_SERVER)
+            || self.notify_pending
+            || level == current
+        {
             return;
         }
         self.notify_pending = true;
@@ -363,7 +445,8 @@ impl OverviewPage {
             &self.state,
             cx,
             move |api| async move {
-                api.edit_server_json(&id, &json!({ "default_notifications": level })).await
+                api.edit_server_json(&id, &json!({ "default_notifications": level }))
+                    .await
             },
             |this: &mut Self, r, cx| {
                 this.notify_pending = false;
@@ -376,7 +459,12 @@ impl OverviewPage {
     }
 
     fn current_level(&self, s: &AppState) -> &'static str {
-        let v = s.store.servers.get(&self.server).and_then(|v| v.default_notifications.as_ref()).and_then(|l| serde_json::to_value(l).ok());
+        let v = s
+            .store
+            .servers
+            .get(&self.server)
+            .and_then(|v| v.default_notifications.as_ref())
+            .and_then(|l| serde_json::to_value(l).ok());
         match v.as_ref().and_then(|v| v.as_str()) {
             Some("All") => "All",
             _ => "Mentions",
@@ -389,15 +477,43 @@ impl OverviewPage {
     /// password (the server's MFA step).
     fn open_delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let s = self.state.read(cx);
-        let name = s.store.servers.get(&self.server).map(|v| v.name.clone()).unwrap_or_default();
-        let view = cx.new(|cx| OwnerDialog::new(self.state.clone(), self.server.clone(), name, OwnerAction::Delete, window, cx));
+        let name = s
+            .store
+            .servers
+            .get(&self.server)
+            .map(|v| v.name.clone())
+            .unwrap_or_default();
+        let view = cx.new(|cx| {
+            OwnerDialog::new(
+                self.state.clone(),
+                self.server.clone(),
+                name,
+                OwnerAction::Delete,
+                window,
+                cx,
+            )
+        });
         open_dialog(window, cx, view);
     }
 
     fn open_transfer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let s = self.state.read(cx);
-        let name = s.store.servers.get(&self.server).map(|v| v.name.clone()).unwrap_or_default();
-        let view = cx.new(|cx| OwnerDialog::new(self.state.clone(), self.server.clone(), name, OwnerAction::Transfer, window, cx));
+        let name = s
+            .store
+            .servers
+            .get(&self.server)
+            .map(|v| v.name.clone())
+            .unwrap_or_default();
+        let view = cx.new(|cx| {
+            OwnerDialog::new(
+                self.state.clone(),
+                self.server.clone(),
+                name,
+                OwnerAction::Transfer,
+                window,
+                cx,
+            )
+        });
         open_dialog(window, cx, view);
     }
 
@@ -407,7 +523,8 @@ impl OverviewPage {
     fn profile(&self, p: &Palette, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let icon_pic = self.icon.element();
         let has_icon = icon_pic.is_some();
-        let name_initials = crate::ui::dir_text::auto_line(crate::ui::avatar::initials(&self.stored.0)); // (lane sweep) "Nز" kept in order
+        let name_initials =
+            crate::ui::dir_text::auto_line(crate::ui::avatar::initials(&self.stored.0)); // (lane sweep) "Nز" kept in order
         let icon = div()
             .id("server-icon-picker")
             .relative()
@@ -425,21 +542,60 @@ impl OverviewPage {
             .justify_center()
             .on_click(cx.listener(|this, _, window, cx| this.pick(false, window, cx)))
             .map(|d| match icon_pic {
-                Some(i) => d.child(i.size_full().rounded(crate::ui::frame::server_radius(72.)).object_fit(ObjectFit::Cover)),
-                None => d.child(text(name_initials, 22., 28., FontWeight::SEMIBOLD, p.fg_secondary)),
+                Some(i) => d.child(
+                    i.size_full()
+                        .rounded(crate::ui::frame::server_radius(72.))
+                        .object_fit(ObjectFit::Cover),
+                ),
+                None => d.child(text(
+                    name_initials,
+                    22.,
+                    28.,
+                    FontWeight::SEMIBOLD,
+                    p.fg_secondary,
+                )),
             })
-            .when(has_icon, |d| d.child(remove_corner("server-icon-remove", p, cx.listener(|this, _, _, cx| {
-                cx.stop_propagation();
-                this.icon = Pic::Stored(None);
-                cx.notify();
-            }))));
-        let name = div().flex_1().min_w_0().child(field(p, "server-name", Some(t("Server name").into_owned().into()), &self.name, Some(32), window, cx));
-        let description = textarea_field(p, "server-description", t("Description").into_owned(), &self.description, 1024, window, cx);
+            .when(has_icon, |d| {
+                d.child(remove_corner(
+                    "server-icon-remove",
+                    p,
+                    cx.listener(|this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.icon = Pic::Stored(None);
+                        cx.notify();
+                    }),
+                ))
+            });
+        let name = div().flex_1().min_w_0().child(field(
+            p,
+            "server-name",
+            Some(t("Server name").into_owned().into()),
+            &self.name,
+            Some(32),
+            window,
+            cx,
+        ));
+        let description = textarea_field(
+            p,
+            "server-description",
+            t("Description").into_owned(),
+            &self.description,
+            1024,
+            window,
+            cx,
+        );
         v_flex()
             .w_full()
             .gap(px(20.))
             .p(px(16.))
-            .child(hrow().w_full().items_end().gap(px(16.)).child(icon).child(name))
+            .child(
+                hrow()
+                    .w_full()
+                    .items_end()
+                    .gap(px(16.))
+                    .child(icon)
+                    .child(name),
+            )
             .child(description)
     }
 
@@ -465,14 +621,24 @@ impl OverviewPage {
             .justify_center()
             .on_click(cx.listener(|this, _, window, cx| this.pick(true, window, cx)))
             .map(|d| match pic {
-                Some(i) => d.child(i.size_full().rounded(px(crate::ui::kit::shape::field() - 1.)).object_fit(ObjectFit::Cover)),
+                Some(i) => d.child(
+                    i.size_full()
+                        .rounded(px(crate::ui::kit::shape::field() - 1.))
+                        .object_fit(ObjectFit::Cover),
+                ),
                 None => d.child(Icon::new(L::ImagePlus).size(px(24.)).text_color(p.fg_muted)),
             })
-            .when(has, |d| d.child(remove_corner("server-banner-remove", p, cx.listener(|this, _, _, cx| {
-                cx.stop_propagation();
-                this.banner = Pic::Stored(None);
-                cx.notify();
-            }))));
+            .when(has, |d| {
+                d.child(remove_corner(
+                    "server-banner-remove",
+                    p,
+                    cx.listener(|this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.banner = Pic::Stored(None);
+                        cx.notify();
+                    }),
+                ))
+            });
         // "Or pick one of ours": four to a row, 16:9, the scene's colour while it loads
         let mut grid = v_flex().w_full().gap(px(8.));
         for line in 0..PRESETS.len().div_ceil(4) {
@@ -489,44 +655,88 @@ impl OverviewPage {
                         .rounded(px(6.))
                         .overflow_hidden()
                         .border_1()
-                        .border_color(if self.banner == Pic::Preset(i) { p.accent } else { border })
+                        .border_color(if self.banner == Pic::Preset(i) {
+                            p.accent
+                        } else {
+                            border
+                        })
                         .bg(gpui::rgb(PRESETS[i].1))
                         .cursor_pointer()
                         .hover(move |d| d.border_color(hover))
-                        .tooltip(crate::ui::kit::tooltip::tooltip(zrzur_i18n::t_args("Use banner {0}", &[("0", (i + 1).to_string().into())])))
+                        .tooltip(crate::ui::kit::tooltip::tooltip(zrzur_i18n::t_args(
+                            "Use banner {0}",
+                            &[("0", (i + 1).to_string().into())],
+                        )))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.banner = Pic::Preset(i);
                             cx.notify();
                         }))
-                        .child(img(preset_image(i)).size_full().rounded(px(6.)).object_fit(ObjectFit::Cover)),
+                        .child(
+                            img(preset_image(i))
+                                .size_full()
+                                .rounded(px(6.))
+                                .object_fit(ObjectFit::Cover),
+                        ),
                 );
             }
             grid = grid.child(r);
         }
-        v_flex().w_full().gap(px(12.)).p(px(16.)).child(
-            hrow()
-                .items_center()
-                .gap(px(16.))
-                .flex_wrap()
-                .child(picker)
-                .child(
-                    v_flex()
-                        .gap(px(2.))
-                        .child(start(text(t("Upload your own picture").into_owned(), 13., 20., FontWeight::SEMIBOLD, p.fg_secondary)))
-                        .child(start(
-                            text(zrzur_i18n::t_args("1920 × 1080 px · up to {0}", &[("0", limit.into())]), 12., 16., FontWeight::NORMAL, p.fg_muted)
+        v_flex()
+            .w_full()
+            .gap(px(12.))
+            .p(px(16.))
+            .child(
+                hrow()
+                    .items_center()
+                    .gap(px(16.))
+                    .flex_wrap()
+                    .child(picker)
+                    .child(
+                        v_flex()
+                            .gap(px(2.))
+                            .child(start(text(
+                                t("Upload your own picture").into_owned(),
+                                13.,
+                                20.,
+                                FontWeight::SEMIBOLD,
+                                p.fg_secondary,
+                            )))
+                            .child(start(
+                                text(
+                                    zrzur_i18n::t_args(
+                                        "1920 × 1080 px · up to {0}",
+                                        &[("0", limit.into())],
+                                    ),
+                                    12.,
+                                    16.,
+                                    FontWeight::NORMAL,
+                                    p.fg_muted,
+                                )
                                 .whitespace_nowrap(),
-                        )),
-                ),
-        )
-        .child(start(text(t("Or pick one of ours").into_owned(), 12., 16., FontWeight::NORMAL, p.fg_muted)).mt(px(4.)))
-        .child(grid)
+                            )),
+                    ),
+            )
+            .child(
+                start(text(
+                    t("Or pick one of ours").into_owned(),
+                    12.,
+                    16.,
+                    FontWeight::NORMAL,
+                    p.fg_muted,
+                ))
+                .mt(px(4.)),
+            )
+            .child(grid)
     }
 
     /// `ServerPreview`: how the server looks in an invite and in Discover.
     fn preview(&self, p: &Palette, cx: &App) -> impl IntoElement {
         let (name, description) = self.values(cx);
-        let name = if name.is_empty() { self.stored.0.clone() } else { name };
+        let name = if name.is_empty() {
+            self.stored.0.clone()
+        } else {
+            name
+        };
         let banner = self.banner.element();
         let icon = self.icon.element();
         let initials = crate::ui::dir_text::auto_line(crate::ui::avatar::initials(&name)); // (lane sweep) "Nز" kept in order
@@ -537,14 +747,22 @@ impl OverviewPage {
             .bg(p.card)
             .border_1()
             .border_color(p.border_soft)
-            .child(div().pt(px(12.)).px(px(16.)).pb(px(8.)).child(start(text(t("Preview").into_owned(), 12., 16., FontWeight::SEMIBOLD, p.fg_muted))))
+            .child(div().pt(px(12.)).px(px(16.)).pb(px(8.)).child(start(text(
+                t("Preview").into_owned(),
+                12.,
+                16.,
+                FontWeight::SEMIBOLD,
+                p.fg_muted,
+            ))))
             .child(
                 div()
                     .h(px(96.))
                     .w_full()
                     .bg(crate::ui::frame::tok::current().bg_input)
                     .overflow_hidden()
-                    .when_some(banner, |d, b| d.child(b.size_full().object_fit(ObjectFit::Cover))),
+                    .when_some(banner, |d, b| {
+                        d.child(b.size_full().object_fit(ObjectFit::Cover))
+                    }),
             )
             .child(
                 v_flex()
@@ -560,17 +778,49 @@ impl OverviewPage {
                                 .rounded(crate::ui::frame::server_radius(56.) + px(3.))
                                 .p(px(3.))
                                 .bg(p.card)
-                                .child(div().size(px(56.)).rounded(crate::ui::frame::server_radius(56.)).overflow_hidden().bg(p.boxed).flex().items_center().justify_center().map(
-                                    |d| match icon {
-                                        Some(i) => d.child(i.size_full().rounded(crate::ui::frame::server_radius(56.)).object_fit(ObjectFit::Cover)),
-                                        None => d.child(text(initials, 18., 22., FontWeight::SEMIBOLD, p.fg_primary)),
-                                    },
-                                )),
+                                .child(
+                                    div()
+                                        .size(px(56.))
+                                        .rounded(crate::ui::frame::server_radius(56.))
+                                        .overflow_hidden()
+                                        .bg(p.boxed)
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .map(|d| match icon {
+                                            Some(i) => d.child(
+                                                i.size_full()
+                                                    .rounded(crate::ui::frame::server_radius(56.))
+                                                    .object_fit(ObjectFit::Cover),
+                                            ),
+                                            None => d.child(text(
+                                                initials,
+                                                18.,
+                                                22.,
+                                                FontWeight::SEMIBOLD,
+                                                p.fg_primary,
+                                            )),
+                                        }),
+                                ),
                         ),
                     )
-                    .child(start(text(crate::ui::dir_text::auto_line(&name), 16., 22., FontWeight::BOLD, p.fg_primary)))
+                    .child(start(text(
+                        crate::ui::dir_text::auto_line(&name),
+                        16.,
+                        22.,
+                        FontWeight::BOLD,
+                        p.fg_primary,
+                    )))
                     .when(!description.trim().is_empty(), |d| {
-                        d.child(start(div().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_muted).text_ellipsis().line_clamp(3).child(crate::ui::dir_text::auto(&description))))
+                        d.child(start(
+                            div()
+                                .text_size(px(13.))
+                                .line_height(px(18.))
+                                .text_color(p.fg_muted)
+                                .text_ellipsis()
+                                .line_clamp(3)
+                                .child(crate::ui::dir_text::auto(&description)),
+                        ))
                     }),
             )
     }
@@ -603,7 +853,15 @@ fn remove_corner(
 
 /// A `TextField` with `autosize` rows: the same frame as [`field`] with a
 /// multi-line input.
-fn textarea_field(p: &Palette, id: &'static str, label: String, input: &Entity<TextareaState>, max: usize, window: &Window, cx: &App) -> impl IntoElement {
+fn textarea_field(
+    p: &Palette,
+    id: &'static str,
+    label: String,
+    input: &Entity<TextareaState>,
+    max: usize,
+    window: &Window,
+    cx: &App,
+) -> impl IntoElement {
     let focus = input.read(cx).focus_handle(cx).is_focused(window);
     let len = input.read(cx).value().chars().count();
     v_flex()
@@ -615,12 +873,31 @@ fn textarea_field(p: &Palette, id: &'static str, label: String, input: &Entity<T
                 .justify_between()
                 .items_end()
                 .gap(px(12.))
-                .child(text(label, 13., 20., FontWeight::SEMIBOLD, if focus { p.fg_primary } else { p.fg_secondary }))
-                .child(div().text_size(px(12.)).text_color(if len * 10 >= max * 9 { p.warning } else { p.fg_muted }).child(format!("{len}/{max}"))),
+                .child(text(
+                    label,
+                    13.,
+                    20.,
+                    FontWeight::SEMIBOLD,
+                    if focus { p.fg_primary } else { p.fg_secondary },
+                ))
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(if len * 10 >= max * 9 {
+                            p.warning
+                        } else {
+                            p.fg_muted
+                        })
+                        .child(format!("{len}/{max}")),
+                ),
         )
-        .child(
-            crate::ui::kit::text_field::textarea_field(id, input, crate::ui::kit::text_field::FieldLook::default(), window, cx),
-        )
+        .child(crate::ui::kit::text_field::textarea_field(
+            id,
+            input,
+            crate::ui::kit::text_field::FieldLook::default(),
+            window,
+            cx,
+        ))
 }
 
 fn open_dialog(window: &mut Window, cx: &mut App, view: Entity<OwnerDialog>) {
@@ -629,7 +906,8 @@ fn open_dialog(window: &mut Window, cx: &mut App, view: Entity<OwnerDialog>) {
     window.open_dialog(cx, move |dialog, _, cx| {
         let dialog = dialog.entrance(motion_entrance);
         // (lane kit, review item 2) the web Dialog surface, in the theme in effect
-        crate::ui::modals::frame::shell(dialog.w(px(380.)).p_0().close_button(false), cx).child(view.clone())
+        crate::ui::modals::frame::shell(dialog.w(px(380.)).p_0().close_button(false), cx)
+            .child(view.clone())
     });
 }
 
@@ -652,7 +930,11 @@ impl Render for OverviewPage {
                 &p,
                 "banner",
                 Some(t("Server banner").into_owned().into()),
-                Some(t("Shown at the top of your server's channel list.").into_owned().into()),
+                Some(
+                    t("Shown at the top of your server's channel list.")
+                        .into_owned()
+                        .into(),
+                ),
                 None,
                 parts::untitled().child(banner).render(&p),
             ));
@@ -665,11 +947,19 @@ impl Render for OverviewPage {
             t("Notify members about").into_owned(),
             &level,
             vec![
-                ("All", t("All messages").into_owned().into(), t("Members are notified about every message.").into_owned().into()),
+                (
+                    "All",
+                    t("All messages").into_owned().into(),
+                    t("Members are notified about every message.")
+                        .into_owned()
+                        .into(),
+                ),
                 (
                     "Mentions",
                     t("Mentions only").into_owned().into(),
-                    t("Members are notified only when someone mentions them.").into_owned().into(),
+                    t("Members are notified only when someone mentions them.")
+                        .into_owned()
+                        .into(),
                 ),
             ],
             move |level, _, cx| {
@@ -679,16 +969,31 @@ impl Render for OverviewPage {
         let notifications = v_flex()
             .w_full()
             .gap(px(15.))
-            .child(div().when(!can_manage || pending, |d| d.opacity(0.6)).child(choices))
+            .child(
+                div()
+                    .when(!can_manage || pending, |d| d.opacity(0.6))
+                    .child(choices),
+            )
             .when_some(self.notify_error.clone(), |d, e| d.child(error_text(&p, e)));
 
         let mut stack = page_stack()
-            .child(anchor(&p, "profile", Some(t("Server profile").into_owned().into()), None, needs, profile_sections))
+            .child(anchor(
+                &p,
+                "profile",
+                Some(t("Server profile").into_owned().into()),
+                None,
+                needs,
+                profile_sections,
+            ))
             .child(anchor(
                 &p,
                 "notifications",
                 Some(t("Default notifications").into_owned().into()),
-                Some(t("What members are notified about until they choose for themselves.").into_owned().into()),
+                Some(
+                    t("What members are notified about until they choose for themselves.")
+                        .into_owned()
+                        .into(),
+                ),
                 needs,
                 notifications,
             ));
@@ -701,10 +1006,20 @@ impl Render for OverviewPage {
                         .row(
                             row("transfer-ownership", t("Transfer ownership").into_owned())
                                 .icon(L::Crown)
-                                .description(t("Give the server to a member. You stay a member.").into_owned())
+                                .description(
+                                    t("Give the server to a member. You stay a member.")
+                                        .into_owned(),
+                                )
                                 .control(
-                                    parts::row_button(&p, "transfer-btn", t("Transfer").into_owned(), Variant::Tonal)
-                                        .on_click(cx.listener(|this, _, window, cx| this.open_transfer(window, cx))),
+                                    parts::row_button(
+                                        &p,
+                                        "transfer-btn",
+                                        t("Transfer").into_owned(),
+                                        Variant::Tonal,
+                                    )
+                                    .on_click(cx.listener(
+                                        |this, _, window, cx| this.open_transfer(window, cx),
+                                    )),
                                 ),
                         )
                         .render(&p),
@@ -715,31 +1030,56 @@ impl Render for OverviewPage {
                             row("delete-server", t("Delete server").into_owned())
                                 .danger(true)
                                 .icon(L::Trash)
-                                .description(t("Removes every channel and message. It can't be undone.").into_owned())
+                                .description(
+                                    t("Removes every channel and message. It can't be undone.")
+                                        .into_owned(),
+                                )
                                 .control(
-                                    parts::row_button(&p, "delete-server-btn", t("Delete").into_owned(), Variant::Danger)
-                                        .on_click(cx.listener(|this, _, window, cx| this.open_delete(window, cx))),
+                                    parts::row_button(
+                                        &p,
+                                        "delete-server-btn",
+                                        t("Delete").into_owned(),
+                                        Variant::Danger,
+                                    )
+                                    .on_click(cx.listener(
+                                        |this, _, window, cx| this.open_delete(window, cx),
+                                    )),
                                 ),
                         )
                         .render(&p),
                 );
-            stack = stack.child(anchor(&p, "danger", Some(t("Danger zone").into_owned().into()), None, None, danger));
+            stack = stack.child(anchor(
+                &p,
+                "danger",
+                Some(t("Danger zone").into_owned().into()),
+                None,
+                None,
+                danger,
+            ));
         }
 
         let entity = cx.entity().downgrade();
         let entity2 = entity.clone();
-        let bar = SaveBar::new(self.dirty(cx)).saving(self.saving).error(self.error.clone()).can_save(self.can_save(cx)).render(
-            &p,
-            "overview",
-            move |w, cx| {
-                let _ = entity.update(cx, |this, cx| this.reset(w, cx));
-            },
-            move |_, cx| {
-                let _ = entity2.update(cx, |this, cx| this.save(cx));
-            },
-        );
+        let bar = SaveBar::new(self.dirty(cx))
+            .saving(self.saving)
+            .error(self.error.clone())
+            .can_save(self.can_save(cx))
+            .render(
+                &p,
+                "overview",
+                move |w, cx| {
+                    let _ = entity.update(cx, |this, cx| this.reset(w, cx));
+                },
+                move |_, cx| {
+                    let _ = entity2.update(cx, |this, cx| this.save(cx));
+                },
+            );
         let preview = self.preview(&p, cx);
-        v_flex().w_full().gap(px(24.)).child(with_aside(stack, preview, true)).children(bar)
+        v_flex()
+            .w_full()
+            .gap(px(24.))
+            .child(with_aside(stack, preview, true))
+            .children(bar)
     }
 }
 
@@ -772,13 +1112,26 @@ pub struct OwnerDialog {
 
 /// `confirmsName`: case and spaces aside.
 fn confirms_name(typed: &str, name: &str) -> bool {
-    let fold = |v: &str| v.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+    let fold = |v: &str| {
+        v.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    };
     !fold(typed).is_empty() && fold(typed) == fold(name)
 }
 
 impl OwnerDialog {
-    fn new(state: Entity<AppState>, server: String, server_name: String, action: OwnerAction, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let query = cx.new(|cx| InputState::new(window, cx).placeholder(t("Type a name").into_owned()));
+    fn new(
+        state: Entity<AppState>,
+        server: String,
+        server_name: String,
+        action: OwnerAction,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let query =
+            cx.new(|cx| InputState::new(window, cx).placeholder(t("Type a name").into_owned()));
         let typed = cx.new(|cx| InputState::new(window, cx).placeholder(server_name.clone()));
         let password = cx.new(|cx| InputState::new(window, cx).masked(true));
         cx.observe(&typed, |this: &mut Self, _, cx| {
@@ -822,27 +1175,43 @@ impl OwnerDialog {
         let server = self.server.clone();
         self.searching = true;
         cx.notify();
-        api_call(&self.state, cx, move |api| async move { api.query_members(&server, &text).await }, move |this: &mut Self, r, cx| {
-            if seq != this.search_seq {
-                return;
-            }
-            this.searching = false;
-            match r {
-                Ok(found) => {
-                    let s = this.state.read(cx);
-                    let owner = s.store.servers.get(&this.server).map(|v| v.owner.clone()).unwrap_or_default();
-                    this.results = found
-                        .users
-                        .iter()
-                        .filter(|u| u.bot.is_none() && u.id != owner)
-                        .take(8)
-                        .map(|u| (u.id.clone(), u.display_name.clone().unwrap_or_else(|| u.username.clone()), u.username.clone()))
-                        .collect();
+        api_call(
+            &self.state,
+            cx,
+            move |api| async move { api.query_members(&server, &text).await },
+            move |this: &mut Self, r, cx| {
+                if seq != this.search_seq {
+                    return;
                 }
-                Err(e) => this.error = Some(e),
-            }
-            cx.notify();
-        });
+                this.searching = false;
+                match r {
+                    Ok(found) => {
+                        let s = this.state.read(cx);
+                        let owner = s
+                            .store
+                            .servers
+                            .get(&this.server)
+                            .map(|v| v.owner.clone())
+                            .unwrap_or_default();
+                        this.results = found
+                            .users
+                            .iter()
+                            .filter(|u| u.bot.is_none() && u.id != owner)
+                            .take(8)
+                            .map(|u| {
+                                (
+                                    u.id.clone(),
+                                    u.display_name.clone().unwrap_or_else(|| u.username.clone()),
+                                    u.username.clone(),
+                                )
+                            })
+                            .collect();
+                    }
+                    Err(e) => this.error = Some(e),
+                }
+                cx.notify();
+            },
+        );
     }
 
     fn confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -875,11 +1244,18 @@ impl OwnerDialog {
             &self.state,
             cx,
             move |api| async move {
-                let ticket = api.mfa_ticket(&v0::MFAResponse::Password { password }).await?;
+                let ticket = api
+                    .mfa_ticket(&v0::MFAResponse::Password { password })
+                    .await?;
                 match action {
                     OwnerAction::Delete => api.delete_server(&server, &ticket.token).await,
                     OwnerAction::Transfer => {
-                        api.transfer_server(&server, user.as_deref().unwrap_or_default(), &ticket.token).await
+                        api.transfer_server(
+                            &server,
+                            user.as_deref().unwrap_or_default(),
+                            &ticket.token,
+                        )
+                        .await
                     }
                 }
             },
@@ -908,7 +1284,9 @@ impl Render for OwnerDialog {
             && (self.action == OwnerAction::Delete || self.chosen.is_some())
             && (!self.asking_password || !self.password.read(cx).value().is_empty());
         let title = match self.action {
-            OwnerAction::Delete => zrzur_i18n::t_args("Delete {0}?", &[("0", self.server_name.clone().into())]),
+            OwnerAction::Delete => {
+                zrzur_i18n::t_args("Delete {0}?", &[("0", self.server_name.clone().into())])
+            }
             OwnerAction::Transfer => t("Transfer ownership").into_owned(),
         };
         let action = match self.action {
@@ -931,12 +1309,30 @@ impl Render for OwnerDialog {
             }
             OwnerAction::Transfer => match self.chosen.clone() {
                 None => {
-                    body = body.child(field(&p, "transfer-query", Some(t("Member").into_owned().into()), &self.query, None, window, cx));
+                    body = body.child(field(
+                        &p,
+                        "transfer-query",
+                        Some(t("Member").into_owned().into()),
+                        &self.query,
+                        None,
+                        window,
+                        cx,
+                    ));
                     if self.searching {
-                        body = body.child(start(text(t("Searching…").into_owned(), 13., 18., FontWeight::NORMAL, p.fg_muted)));
+                        body = body.child(start(text(
+                            t("Searching…").into_owned(),
+                            13.,
+                            18.,
+                            FontWeight::NORMAL,
+                            p.fg_muted,
+                        )));
                     }
                     for (id, name, username) in self.results.clone() {
-                        let pic = crate::ui::avatar::user_avatar(self.state.read(cx), &id, Some(&self.server));
+                        let pic = crate::ui::avatar::user_avatar(
+                            self.state.read(cx),
+                            &id,
+                            Some(&self.server),
+                        );
                         let chosen = (id.clone(), name.clone());
                         body = body.child(
                             row(SharedString::from(format!("transfer-{id}")), name)
@@ -970,7 +1366,15 @@ impl Render for OwnerDialog {
             },
         }
         if self.asking_password {
-            body = body.child(field(&p, "owner-password", Some(t("Current password").into_owned().into()), &self.password, None, window, cx));
+            body = body.child(field(
+                &p,
+                "owner-password",
+                Some(t("Current password").into_owned().into()),
+                &self.password,
+                None,
+                window,
+                cx,
+            ));
         }
         let busy = self.busy;
         v_flex()
@@ -985,12 +1389,22 @@ impl Render for OwnerDialog {
                     .w_full()
                     .map(crate::ui::kit::justify_row_end)
                     .gap(px(8.))
-                    .child(parts::button(&p, "owner-cancel", t("Cancel").into_owned(), Variant::Text).h(px(40.)).min_w(px(100.)).on_click(|_, w, cx| w.close_dialog(cx)))
+                    .child(
+                        parts::button(&p, "owner-cancel", t("Cancel").into_owned(), Variant::Text)
+                            .h(px(40.))
+                            .min_w(px(100.))
+                            .on_click(|_, w, cx| w.close_dialog(cx)),
+                    )
                     .child(
                         parts::button(&p, "owner-ok", action, Variant::Danger)
-                            .h(px(40.)).min_w(px(100.))
+                            .h(px(40.))
+                            .min_w(px(100.))
                             .when(!ok || busy, |d| d.opacity(0.5))
-                            .when(ok && !busy, |d| d.on_click(cx.listener(|this, _, window, cx| this.confirm(window, cx)))),
+                            .when(ok && !busy, |d| {
+                                d.on_click(
+                                    cx.listener(|this, _, window, cx| this.confirm(window, cx)),
+                                )
+                            }),
                     ),
             )
     }

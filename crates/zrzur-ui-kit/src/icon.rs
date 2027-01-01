@@ -341,7 +341,12 @@ pub fn drawn_feather(tone: DrawnTone, size: f32, crop: bool) -> Img {
 /// `drop-shadow(0 dy blur rgb(0 0 0 / alpha))` drawn into the picture, as
 /// GPUI turns and shadows no picture by itself. Uncropped 48 box, as the
 /// web's `<DrawnFeather>` without `crop`.
-pub fn drawn_feather_turned(tone: DrawnTone, size: f32, deg: f32, shadow: Option<(f32, f32, f32)>) -> Img {
+pub fn drawn_feather_turned(
+    tone: DrawnTone,
+    size: f32,
+    deg: f32,
+    shadow: Option<(f32, f32, f32)>,
+) -> Img {
     let art = match tone {
         DrawnTone::White => "plus_6m",
         DrawnTone::Gold => "plus_24m",

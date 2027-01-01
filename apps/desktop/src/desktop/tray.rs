@@ -63,15 +63,26 @@ pub(crate) fn badge_count(s: &AppState) -> usize {
                 Channel::Group { .. } => "Group",
                 _ => return false,
             };
-            let ch = ChannelRef { id: id.as_str(), channel_type: kind, server_id: None, parent_id: None };
+            let ch = ChannelRef {
+                id: id.as_str(),
+                channel_type: kind,
+                server_id: None,
+                parent_id: None,
+            };
             store.is_unread(id) && !mutes.is_muted_channel(&ch, now)
         })
         .count();
-    let requests = store.users.values().filter(|u| matches!(u.relationship, RelationshipStatus::Incoming)).count();
+    let requests = store
+        .users
+        .values()
+        .filter(|u| matches!(u.relationship, RelationshipStatus::Incoming))
+        .count();
     let mentions: usize = store
         .channels
         .iter()
-        .filter(|(id, c)| matches!(c, Channel::TextChannel { .. }) && !mutes.is_channel_muted(id, now))
+        .filter(|(id, c)| {
+            matches!(c, Channel::TextChannel { .. }) && !mutes.is_channel_muted(id, now)
+        })
         .map(|(id, _)| store.mention_count(id))
         .sum();
     conversations + requests + mentions
@@ -198,7 +209,8 @@ mod imp {
     use std::sync::atomic::{AtomicIsize, Ordering};
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
     use windows_sys::Win32::UI::Shell::{
-        NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW, Shell_NotifyIconW,
+        NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW,
+        Shell_NotifyIconW,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -210,7 +222,8 @@ mod imp {
     const ID_EXIT: usize = 4;
 
     static HWND_TRAY: AtomicIsize = AtomicIsize::new(0);
-    static TX: std::sync::OnceLock<futures::channel::mpsc::UnboundedSender<Cmd>> = std::sync::OnceLock::new();
+    static TX: std::sync::OnceLock<futures::channel::mpsc::UnboundedSender<Cmd>> =
+        std::sync::OnceLock::new();
     static TASKBAR_CREATED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     static ICONS: std::sync::Mutex<(isize, isize)> = std::sync::Mutex::new((0, 0));
 
@@ -231,10 +244,26 @@ mod imp {
 
     #[link(name = "gdi32")]
     unsafe extern "system" {
-        fn CreateDIBSection(dc: *mut c_void, info: *const BitmapInfoHeader, usage: u32, bits: *mut *mut c_void, section: *mut c_void, offset: u32) -> *mut c_void;
-        fn CreateBitmap(w: i32, h: i32, planes: u32, bits: u32, data: *const c_void) -> *mut c_void;
+        fn CreateDIBSection(
+            dc: *mut c_void,
+            info: *const BitmapInfoHeader,
+            usage: u32,
+            bits: *mut *mut c_void,
+            section: *mut c_void,
+            offset: u32,
+        ) -> *mut c_void;
+        fn CreateBitmap(w: i32, h: i32, planes: u32, bits: u32, data: *const c_void)
+        -> *mut c_void;
         fn DeleteObject(obj: *mut c_void) -> i32;
-        fn GetDIBits(dc: *mut c_void, bmp: *mut c_void, start: u32, lines: u32, bits: *mut c_void, info: *mut BitmapInfoHeader, usage: u32) -> i32;
+        fn GetDIBits(
+            dc: *mut c_void,
+            bmp: *mut c_void,
+            start: u32,
+            lines: u32,
+            bits: *mut c_void,
+            info: *mut BitmapInfoHeader,
+            usage: u32,
+        ) -> i32;
         fn CreateCompatibleDC(dc: *mut c_void) -> *mut c_void;
         fn DeleteDC(dc: *mut c_void) -> i32;
     }
@@ -285,7 +314,14 @@ mod imp {
         unsafe {
             let cx = GetSystemMetrics(SM_CXSMICON);
             let cy = GetSystemMetrics(SM_CYSMICON);
-            LoadImageW(GetModuleHandleW(std::ptr::null()), 1 as *const u16, IMAGE_ICON, cx, cy, LR_DEFAULTCOLOR) as HICON
+            LoadImageW(
+                GetModuleHandleW(std::ptr::null()),
+                1 as *const u16,
+                IMAGE_ICON,
+                cx,
+                cy,
+                LR_DEFAULTCOLOR,
+            ) as HICON
         }
     }
 
@@ -299,7 +335,15 @@ mod imp {
             let dc = CreateCompatibleDC(std::ptr::null_mut());
             let mut head: BitmapInfoHeader = std::mem::zeroed();
             head.size = std::mem::size_of::<BitmapInfoHeader>() as u32;
-            GetDIBits(dc, info.hbmColor as _, 0, 0, std::ptr::null_mut(), &mut head, 0);
+            GetDIBits(
+                dc,
+                info.hbmColor as _,
+                0,
+                0,
+                std::ptr::null_mut(),
+                &mut head,
+                0,
+            );
             let (w, h) = (head.width, head.height.abs());
             let mut out = base;
             if w > 0 && h > 0 {
@@ -307,7 +351,16 @@ mod imp {
                 head.bit_count = 32;
                 head.compression = 0;
                 let mut px = vec![0u32; (w * h) as usize];
-                if GetDIBits(dc, info.hbmColor as _, 0, h as u32, px.as_mut_ptr() as _, &mut head, 0) != 0 {
+                if GetDIBits(
+                    dc,
+                    info.hbmColor as _,
+                    0,
+                    h as u32,
+                    px.as_mut_ptr() as _,
+                    &mut head,
+                    0,
+                ) != 0
+                {
                     // (lane icons) the desktop app's dot (repos/desktop
                     // badge.rs `with_dot`): a ring cut clear around a pink
                     // (#E2195B) dot in the lower right, smooth edges
@@ -333,7 +386,11 @@ mod imp {
                             let p = px[i];
                             let cut = cover(x, y, r + s * 0.06);
                             let mut a = ((p >> 24) & 0xFF) as f32 / 255.0 * (1.0 - cut);
-                            let mut rgb = [((p >> 16) & 0xFF) as f32, ((p >> 8) & 0xFF) as f32, (p & 0xFF) as f32];
+                            let mut rgb = [
+                                ((p >> 16) & 0xFF) as f32,
+                                ((p >> 8) & 0xFF) as f32,
+                                (p & 0xFF) as f32,
+                            ];
                             let k = cover(x, y, r);
                             if k > 0.0 {
                                 let out = k + a * (1.0 - k);
@@ -353,7 +410,13 @@ mod imp {
                     if !color.is_null() && !bits.is_null() {
                         std::ptr::copy_nonoverlapping(px.as_ptr(), bits as *mut u32, px.len());
                         let mask = CreateBitmap(w, h, 1, 1, std::ptr::null());
-                        let made = ICONINFO { fIcon: 1, xHotspot: 0, yHotspot: 0, hbmMask: mask, hbmColor: color };
+                        let made = ICONINFO {
+                            fIcon: 1,
+                            xHotspot: 0,
+                            yHotspot: 0,
+                            hbmMask: mask,
+                            hbmColor: color,
+                        };
                         let icon = CreateIconIndirect(&made);
                         if !icon.is_null() {
                             out = icon;
@@ -386,8 +449,16 @@ mod imp {
             data.uCallbackMessage = WM_TRAY;
             data.hIcon = (if unread > 0 && dot != 0 { dot } else { plain }) as HICON;
             // the count reads left to right in every language
-            let tip = if unread > 0 { format!("Zrzur (\u{2066}{unread}\u{2069})") } else { "Zrzur".to_owned() };
-            let tip = shown.streaming.iter().filter(|_| !hidden).fold(tip, |tip, s| format!("{tip}\n{s}"));
+            let tip = if unread > 0 {
+                format!("Zrzur (\u{2066}{unread}\u{2069})")
+            } else {
+                "Zrzur".to_owned()
+            };
+            let tip = shown
+                .streaming
+                .iter()
+                .filter(|_| !hidden)
+                .fold(tip, |tip, s| format!("{tip}\n{s}"));
             for (i, c) in tip.encode_utf16().take(data.szTip.len() - 1).enumerate() {
                 data.szTip[i] = c;
             }
@@ -398,10 +469,19 @@ mod imp {
     unsafe fn menu(hwnd: HWND) {
         unsafe {
             // the words in the app's language now (it may have changed)
-            let unread = SHOWN.lock().unwrap().as_ref().map(|s| s.unread).unwrap_or(0);
+            let unread = SHOWN
+                .lock()
+                .unwrap()
+                .as_ref()
+                .map(|s| s.unread)
+                .unwrap_or(0);
             let shown = super::labels(unread);
             let m = CreatePopupMenu();
-            for (id, label) in [(ID_OPEN, &shown.open), (ID_MUTE, &shown.mute), (ID_DEAFEN, &shown.deafen)] {
+            for (id, label) in [
+                (ID_OPEN, &shown.open),
+                (ID_MUTE, &shown.mute),
+                (ID_DEAFEN, &shown.deafen),
+            ] {
                 AppendMenuW(m, MF_STRING, id, wide(label).as_ptr());
             }
             AppendMenuW(m, MF_SEPARATOR, 0, std::ptr::null());
@@ -465,38 +545,65 @@ mod imp {
 
     #[cfg(debug_assertions)]
     pub fn dev_menu(at: &str) {
-        *DEV_AT.lock().unwrap() = at.split_once(' ').and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?)));
+        *DEV_AT.lock().unwrap() = at
+            .split_once(' ')
+            .and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?)));
         // SAFETY: a message to our own window
-        unsafe { PostMessageW(HWND_TRAY.load(Ordering::Relaxed) as HWND, WM_TRAY, 0, WM_RBUTTONUP as LPARAM) };
+        unsafe {
+            PostMessageW(
+                HWND_TRAY.load(Ordering::Relaxed) as HWND,
+                WM_TRAY,
+                0,
+                WM_RBUTTONUP as LPARAM,
+            )
+        };
     }
 
     pub fn spawn(tx: futures::channel::mpsc::UnboundedSender<Cmd>) {
         let _ = TX.set(tx);
-        let _ = std::thread::Builder::new().name("zrzur-tray".into()).spawn(|| unsafe {
-            let class = wide("ZrzurNativeTray");
-            let wc = WNDCLASSW {
-                lpfnWndProc: Some(proc),
-                hInstance: GetModuleHandleW(std::ptr::null()) as _,
-                lpszClassName: class.as_ptr(),
-                ..std::mem::zeroed()
-            };
-            RegisterClassW(&wc);
-            TASKBAR_CREATED.store(RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()), Ordering::Relaxed);
-            let hwnd = CreateWindowExW(0, class.as_ptr(), class.as_ptr(), 0, 0, 0, 0, 0, HWND_MESSAGE, std::ptr::null_mut(), wc.hInstance, std::ptr::null());
-            if hwnd.is_null() {
-                log::warn!("tray: no window");
-                return;
-            }
-            let plain = app_icon();
-            *ICONS.lock().unwrap() = (plain as isize, dotted(plain) as isize);
-            HWND_TRAY.store(hwnd as isize, Ordering::Relaxed);
-            notify(hwnd, NIM_ADD);
-            let mut msg: MSG = std::mem::zeroed();
-            while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
-                TranslateMessage(&msg);
-                DispatchMessageW(&msg);
-            }
-        });
+        let _ = std::thread::Builder::new()
+            .name("zrzur-tray".into())
+            .spawn(|| unsafe {
+                let class = wide("ZrzurNativeTray");
+                let wc = WNDCLASSW {
+                    lpfnWndProc: Some(proc),
+                    hInstance: GetModuleHandleW(std::ptr::null()) as _,
+                    lpszClassName: class.as_ptr(),
+                    ..std::mem::zeroed()
+                };
+                RegisterClassW(&wc);
+                TASKBAR_CREATED.store(
+                    RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()),
+                    Ordering::Relaxed,
+                );
+                let hwnd = CreateWindowExW(
+                    0,
+                    class.as_ptr(),
+                    class.as_ptr(),
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    HWND_MESSAGE,
+                    std::ptr::null_mut(),
+                    wc.hInstance,
+                    std::ptr::null(),
+                );
+                if hwnd.is_null() {
+                    log::warn!("tray: no window");
+                    return;
+                }
+                let plain = app_icon();
+                *ICONS.lock().unwrap() = (plain as isize, dotted(plain) as isize);
+                HWND_TRAY.store(hwnd as isize, Ordering::Relaxed);
+                notify(hwnd, NIM_ADD);
+                let mut msg: MSG = std::mem::zeroed();
+                while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
+                    TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                }
+            });
     }
 
     pub fn refresh() {
@@ -555,24 +662,33 @@ mod imp {
     static HANDLE: Mutex<Option<Handle<Tray>>> = Mutex::new(None);
 
     fn unread() -> usize {
-        SHOWN.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|s| s.unread).unwrap_or(0)
+        SHOWN
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .map(|s| s.unread)
+            .unwrap_or(0)
     }
 
     /// 32 and 64 px, ARGB32 big-endian; with a red dot (#F23F42, dark
     /// ring) in the lower right when there is something unread
     fn icons(dot: bool) -> Vec<ksni::Icon> {
         static BASE: OnceLock<Option<image::RgbaImage>> = OnceLock::new();
-        let Some(base) = BASE.get_or_init(|| image::load_from_memory(ICON_PNG).ok().map(|i| i.to_rgba8())) else {
+        let Some(base) =
+            BASE.get_or_init(|| image::load_from_memory(ICON_PNG).ok().map(|i| i.to_rgba8()))
+        else {
             return Vec::new();
         };
         [32u32, 64]
             .iter()
             .map(|&n| {
-                let mut img = image::imageops::resize(base, n, n, image::imageops::FilterType::Triangle);
+                let mut img =
+                    image::imageops::resize(base, n, n, image::imageops::FilterType::Triangle);
                 if dot {
                     let (r, c) = (n as f32 * 0.22, n as f32 * 0.74);
                     for (x, y, px) in img.enumerate_pixels_mut() {
-                        let d = ((x as f32 + 0.5 - c).powi(2) + (y as f32 + 0.5 - c).powi(2)).sqrt();
+                        let d =
+                            ((x as f32 + 0.5 - c).powi(2) + (y as f32 + 0.5 - c).powi(2)).sqrt();
                         if d <= r {
                             *px = image::Rgba([0xF2, 0x3F, 0x42, 0xFF]);
                         } else if d <= r + n as f32 / 16. {
@@ -580,8 +696,15 @@ mod imp {
                         }
                     }
                 }
-                let data = img.pixels().flat_map(|p| [p[3], p[0], p[1], p[2]]).collect();
-                ksni::Icon { width: n as i32, height: n as i32, data }
+                let data = img
+                    .pixels()
+                    .flat_map(|p| [p[3], p[0], p[1], p[2]])
+                    .collect();
+                ksni::Icon {
+                    width: n as i32,
+                    height: n as i32,
+                    data,
+                }
             })
             .collect()
     }
@@ -598,18 +721,33 @@ mod imp {
         }
         fn tool_tip(&self) -> ksni::ToolTip {
             let n = unread();
-            let title = if n > 0 { format!("Zrzur (\u{2066}{n}\u{2069})") } else { "Zrzur".to_owned() };
-            ksni::ToolTip { title, ..Default::default() }
+            let title = if n > 0 {
+                format!("Zrzur (\u{2066}{n}\u{2069})")
+            } else {
+                "Zrzur".to_owned()
+            };
+            ksni::ToolTip {
+                title,
+                ..Default::default()
+            }
         }
         fn activate(&mut self, _x: i32, _y: i32) {
             let _ = self.tx.unbounded_send(Cmd::Open);
         }
         fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
             use ksni::menu::StandardItem;
-            let s = SHOWN.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default();
+            let s = SHOWN
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone()
+                .unwrap_or_default();
             let item = |label: String, cmd: Cmd| -> ksni::MenuItem<Self> {
-                StandardItem { label, activate: Box::new(move |t: &mut Self| drop(t.tx.unbounded_send(cmd))), ..Default::default() }
-                    .into()
+                StandardItem {
+                    label,
+                    activate: Box::new(move |t: &mut Self| drop(t.tx.unbounded_send(cmd))),
+                    ..Default::default()
+                }
+                .into()
             };
             vec![
                 item(s.open, Cmd::Open),

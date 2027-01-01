@@ -26,20 +26,35 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
                 servers.iter().find_map(|sv| {
                     sv.channels
                         .iter()
-                        .find(|c| matches!(s.store.channels.get(*c), Some(v0::Channel::TextChannel { .. })))
+                        .find(|c| {
+                            matches!(
+                                s.store.channels.get(*c),
+                                Some(v0::Channel::TextChannel { .. })
+                            )
+                        })
                         .map(|c| (sv.id.clone(), c.clone()))
                 })
             };
             if let Some((server, channel)) = target {
-                state.update(cx, |s, cx| s.navigate(Route::Channel { server, channel }, cx));
+                state.update(cx, |s, cx| {
+                    s.navigate(Route::Channel { server, channel }, cx)
+                });
             }
         }
         "msgx-gif" | "msgx-sticker" => {
-            let Some(channel) = state.read(cx).current_channel() else { return };
-            let side = if cmd == "msgx-gif" { super::media_picker::Side::Gif } else { super::media_picker::Side::Sticker };
+            let Some(channel) = state.read(cx).current_channel() else {
+                return;
+            };
+            let side = if cmd == "msgx-gif" {
+                super::media_picker::Side::Gif
+            } else {
+                super::media_picker::Side::Sticker
+            };
             let st = state.clone();
             if let Some(w) = cx.active_window().or_else(|| cx.windows().first().copied()) {
-                let _ = w.update(cx, |_, window, cx| super::media_picker::toggle(&st, &channel, side, window, cx));
+                let _ = w.update(cx, |_, window, cx| {
+                    super::media_picker::toggle(&st, &channel, side, window, cx)
+                });
             }
         }
         "msgx-rec" => {
@@ -51,17 +66,24 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
         // `msgx-channels <n>`: n more text channels in this server (local
         // stack only), so the channel list scrolls (UnreadCallout)
         "msgx-channels" => {
-            let Some(server) = state.read(cx).current_server().map(str::to_owned) else { return };
+            let Some(server) = state.read(cx).current_server().map(str::to_owned) else {
+                return;
+            };
             let n: usize = rest.trim().parse().unwrap_or(12).min(30);
             for i in 1..=n {
                 let server = server.clone();
-                let body: v0::DataCreateServerChannel = match serde_json::from_value(serde_json::json!({ "name": format!("msgx-{i}") })) {
+                let body: v0::DataCreateServerChannel = match serde_json::from_value(
+                    serde_json::json!({ "name": format!("msgx-{i}") }),
+                ) {
                     Ok(b) => b,
                     Err(_) => return,
                 };
-                super::call(state, cx, move |api| async move { api.create_channel(&server, &body).await }, |r, _| {
-                    log::warn!("msgx-channels: {}", if r.is_ok() { "ok" } else { "failed" })
-                });
+                super::call(
+                    state,
+                    cx,
+                    move |api| async move { api.create_channel(&server, &body).await },
+                    |r, _| log::warn!("msgx-channels: {}", if r.is_ok() { "ok" } else { "failed" }),
+                );
             }
         }
         // `msgx-goto <name>`, `msgx-sticker-post <file>`, `msgx-mention <user> [text]`, `msgx-callout-click`, `msgx-drop-channels`: the channel of that name in this server
@@ -87,7 +109,9 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
                 })
             };
             match found {
-                Some((server, channel)) => state.update(cx, |s, cx| s.navigate(Route::Channel { server, channel }, cx)),
+                Some((server, channel)) => state.update(cx, |s, cx| {
+                    s.navigate(Route::Channel { server, channel }, cx)
+                }),
                 None => log::warn!("msgx-goto: no channel {name}"),
             }
         }
@@ -99,28 +123,60 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
                 (
                     s.current_server().map(str::to_owned),
                     s.current_channel(),
-                    s.config.as_ref().and_then(|c| c.files_url()).unwrap_or_default(),
+                    s.config
+                        .as_ref()
+                        .and_then(|c| c.files_url())
+                        .unwrap_or_default(),
                 )
             };
-            let (Some(server), Some(channel)) = (server, channel) else { return };
+            let (Some(server), Some(channel)) = (server, channel) else {
+                return;
+            };
             let path = std::path::PathBuf::from(rest.trim());
             let Ok(bytes) = std::fs::read(&path) else {
                 log::warn!("msgx-sticker-post: cannot read the file");
                 return;
             };
-            let filename = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "sticker.gif".into());
-            let mime = if filename.ends_with(".gif") { "image/gif" } else { "image/png" };
+            let filename = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "sticker.gif".into());
+            let mime = if filename.ends_with(".gif") {
+                "image/gif"
+            } else {
+                "image/png"
+            };
             super::call(
                 state,
                 cx,
                 move |api| async move {
-                    let id = api.upload(&base, "stickers", &filename, &bytes, mime).await?;
+                    let id = api
+                        .upload(&base, "stickers", &filename, &bytes, mime)
+                        .await?;
                     let owner = zrzur_core::routes_core::StickerOwner::of_server(&server);
-                    let sticker = api.create_sticker::<serde_json::Value>(&owner, &id, &serde_json::json!({ "name": "msgx_bounce" })).await?;
-                    let sid = sticker.get("_id").and_then(|v| v.as_str()).unwrap_or(&id).to_owned();
+                    let sticker = api
+                        .create_sticker::<serde_json::Value>(
+                            &owner,
+                            &id,
+                            &serde_json::json!({ "name": "msgx_bounce" }),
+                        )
+                        .await?;
+                    let sid = sticker
+                        .get("_id")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or(&id)
+                        .to_owned();
                     api.send_sticker(&channel, &sid).await
                 },
-                |r, _| log::warn!("msgx-sticker-post: {}", match &r { Ok(_) => "ok".to_owned(), Err(e) => e.clone() }),
+                |r, _| {
+                    log::warn!(
+                        "msgx-sticker-post: {}",
+                        match &r {
+                            Ok(_) => "ok".to_owned(),
+                            Err(e) => e.clone(),
+                        }
+                    )
+                },
             );
         }
         // `msgx-mention <username> [text]`: send "<@id> text" here (a real mention)
@@ -129,9 +185,14 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
             let name = it.next().unwrap_or_default().to_owned();
             let text = it.next().unwrap_or_default().to_owned();
             let s = state.read(cx);
-            let (Some(user), Some(channel)) =
-                (s.store.users.values().find(|u| u.username == name).map(|u| u.id.clone()), s.current_channel())
-            else {
+            let (Some(user), Some(channel)) = (
+                s.store
+                    .users
+                    .values()
+                    .find(|u| u.username == name)
+                    .map(|u| u.id.clone()),
+                s.current_channel(),
+            ) else {
                 log::warn!("msgx-mention: no user {name}");
                 return;
             };
@@ -143,7 +204,9 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
         "msgx-drop-channels" => {
             let ids: Vec<String> = {
                 let s = state.read(cx);
-                let Some(server) = s.current_server().map(str::to_owned) else { return };
+                let Some(server) = s.current_server().map(str::to_owned) else {
+                    return;
+                };
                 s.store
                     .channels
                     .values()
@@ -157,11 +220,24 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
             cx.spawn(async move |cx| {
                 for id in ids {
                     cx.update(|cx| {
-                        super::call(&st, cx, move |api| async move { api.delete_channel(&id, false).await }, |r, _| {
-                            log::warn!("msgx-drop-channels: {}", match &r { Ok(_) => "ok".to_owned(), Err(e) => e.clone() })
-                        })
+                        super::call(
+                            &st,
+                            cx,
+                            move |api| async move { api.delete_channel(&id, false).await },
+                            |r, _| {
+                                log::warn!(
+                                    "msgx-drop-channels: {}",
+                                    match &r {
+                                        Ok(_) => "ok".to_owned(),
+                                        Err(e) => e.clone(),
+                                    }
+                                )
+                            },
+                        )
                     });
-                    cx.background_executor().timer(std::time::Duration::from_millis(700)).await;
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(700))
+                        .await;
                 }
             })
             .detach();
@@ -184,7 +260,10 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
             };
             let text = rest.to_owned();
             // the window that holds the message box
-            let target = cx.windows().into_iter().find(|w| w.downcast::<gpui_component::Root>().is_some());
+            let target = cx
+                .windows()
+                .into_iter()
+                .find(|w| w.downcast::<gpui_component::Root>().is_some());
             if let Some(w) = cx.active_window().or(target) {
                 let r = w.update(cx, |_, window, cx| {
                     composer.update(cx, |c, cx| {
@@ -197,25 +276,40 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
                     let channel = state.read(cx).current_channel();
                     super::composer_emoji::sync(&composer, state, channel.as_deref(), cx);
                 });
-                log::warn!("msgx-type: {}", if r.is_ok() { "set" } else { "window gone" });
+                log::warn!(
+                    "msgx-type: {}",
+                    if r.is_ok() { "set" } else { "window gone" }
+                );
             }
         }
         // `msgx-block <username>`, `msgx-unblock <username>`, `msgx-ignore <username>` (toggles)
         "msgx-block" | "msgx-unblock" | "msgx-ignore" => {
             let name = rest.trim().to_owned();
-            let Some(user) = state.read(cx).store.users.values().find(|u| u.username == name || u.id == name).map(|u| u.id.clone())
+            let Some(user) = state
+                .read(cx)
+                .store
+                .users
+                .values()
+                .find(|u| u.username == name || u.id == name)
+                .map(|u| u.id.clone())
             else {
                 log::warn!("{cmd}: no user {name}");
                 return;
             };
             match cmd {
                 "msgx-ignore" => crate::ui::menus::prefs::toggle_ignore(state, &user, cx),
-                "msgx-block" => super::call(state, cx, move |api| async move { api.block(&user).await }, |r, _| {
-                    log::warn!("msgx-block: {}", if r.is_ok() { "ok" } else { "failed" })
-                }),
-                _ => super::call(state, cx, move |api| async move { api.unblock(&user).await }, |r, _| {
-                    log::warn!("msgx-unblock: {}", if r.is_ok() { "ok" } else { "failed" })
-                }),
+                "msgx-block" => super::call(
+                    state,
+                    cx,
+                    move |api| async move { api.block(&user).await },
+                    |r, _| log::warn!("msgx-block: {}", if r.is_ok() { "ok" } else { "failed" }),
+                ),
+                _ => super::call(
+                    state,
+                    cx,
+                    move |api| async move { api.unblock(&user).await },
+                    |r, _| log::warn!("msgx-unblock: {}", if r.is_ok() { "ok" } else { "failed" }),
+                ),
             }
         }
         _ => {}

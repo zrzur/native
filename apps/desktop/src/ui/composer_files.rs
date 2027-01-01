@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, ClipboardEntry, ClipboardItem, InteractiveElement, IntoElement, ObjectFit, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, StyledImage, div, img, px,
+    AnyElement, ClipboardEntry, ClipboardItem, InteractiveElement, IntoElement, ObjectFit,
+    ParentElement, SharedString, StatefulInteractiveElement, Styled, StyledImage, div, img, px,
 };
 use gpui_component::{Icon, h_flex, v_flex};
 use gpui_kit_assets::IconName as L;
@@ -32,7 +32,10 @@ impl ComposerFile {
 
 /// The MIME type by extension (the file server checks the real type).
 pub fn content_type(name: &str) -> &'static str {
-    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    let ext = name
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_ascii_lowercase())
+        .unwrap_or_default();
     match ext.as_str() {
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
@@ -144,8 +147,14 @@ mod paste_tests {
         // a 2 x 1 picture written as BMP, the way Windows hands it over
         let picture = image::RgbImage::from_raw(2, 1, vec![255, 0, 0, 0, 0, 255]).unwrap();
         let mut bmp = std::io::Cursor::new(Vec::new());
-        image::DynamicImage::ImageRgb8(picture).write_to(&mut bmp, image::ImageFormat::Bmp).unwrap();
-        let png = pasted_as_png(&gpui::Image::from_bytes(gpui::ImageFormat::Bmp, bmp.into_inner())).unwrap();
+        image::DynamicImage::ImageRgb8(picture)
+            .write_to(&mut bmp, image::ImageFormat::Bmp)
+            .unwrap();
+        let png = pasted_as_png(&gpui::Image::from_bytes(
+            gpui::ImageFormat::Bmp,
+            bmp.into_inner(),
+        ))
+        .unwrap();
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
         let back = image::load_from_memory_with_format(&png, image::ImageFormat::Png).unwrap();
         assert_eq!((back.width(), back.height()), (2, 1));
@@ -182,8 +191,15 @@ pub fn with_unit(size: String) -> String {
 }
 
 fn unit_in(size: String, code: &str) -> String {
-    let Some((number, unit)) = size.rsplit_once(' ') else { return size };
-    let Some(at) = ["B", "KB", "MB", "GB"].iter().position(|u| u.eq_ignore_ascii_case(unit)) else { return size };
+    let Some((number, unit)) = size.rsplit_once(' ') else {
+        return size;
+    };
+    let Some(at) = ["B", "KB", "MB", "GB"]
+        .iter()
+        .position(|u| u.eq_ignore_ascii_case(unit))
+    else {
+        return size;
+    };
     let units = match code {
         "ar" => ["بايت", "ك.ب", "م.ب", "ج.ب"],
         "fr" => ["o", "Ko", "Mo", "Go"],
@@ -195,7 +211,10 @@ fn unit_in(size: String, code: &str) -> String {
 
 /// Splits files into those under the limit and the error for the rest,
 /// with the web's title and words (`onFiles` in `Composition.tsx`).
-pub fn check_sizes(files: Vec<ComposerFile>, max: u64) -> (Vec<ComposerFile>, Option<(String, String)>) {
+pub fn check_sizes(
+    files: Vec<ComposerFile>,
+    max: u64,
+) -> (Vec<ComposerFile>, Option<(String, String)>) {
     let (ok, rejected): (Vec<_>, Vec<_>) = files.into_iter().partition(|f| f.file.size <= max);
     let max_text = human_size(max);
     let error = match rejected.as_slice() {
@@ -215,7 +234,10 @@ pub fn check_sizes(files: Vec<ComposerFile>, max: u64) -> (Vec<ComposerFile>, Op
             zrzur_i18n::t("Files too large").into_owned(),
             zrzur_i18n::t_args(
                 "{0} files are larger than {maxSizeFormatted} and were not added. Make them smaller or share links to them instead.",
-                &[("0", Arg::Int(many.len() as i64)), ("maxSizeFormatted", super::arg(max_text))],
+                &[
+                    ("0", Arg::Int(many.len() as i64)),
+                    ("maxSizeFormatted", super::arg(max_text)),
+                ],
             ),
         )),
     };
@@ -245,14 +267,22 @@ pub fn preview(file: &ComposerFile, size: f32, p: &Palette) -> AnyElement {
         _ => None,
     };
     match picture {
-        Some(i) => i.size(px(size)).rounded(px(6.)).object_fit(ObjectFit::Cover).into_any_element(),
+        Some(i) => i
+            .size(px(size))
+            .rounded(px(6.))
+            .object_fit(ObjectFit::Cover)
+            .into_any_element(),
         None => div()
             .size(px(size))
             .flex()
             .items_center()
             .justify_center()
             // no fill behind a bare type icon (Maher 2026-12-15: no icon tiles)
-            .child(Icon::new(file_icon(&file.file.content_type)).size(px(28.)).text_color(p.fg_secondary))
+            .child(
+                Icon::new(file_icon(&file.file.content_type))
+                    .size(px(28.))
+                    .text_color(p.fg_secondary),
+            )
             .into_any_element(),
     }
 }
@@ -276,8 +306,19 @@ pub fn tile(
         .border_1()
         .border_color(p.border_soft)
         .child(div().flex().justify_center().child(preview(file, 116., p)))
-        .child(div().text_xs().text_color(p.fg_primary).truncate().child(name.clone()))
-        .child(div().text_xs().text_color(p.fg_muted).child(human_size(file.file.size)))
+        .child(
+            div()
+                .text_xs()
+                .text_color(p.fg_primary)
+                .truncate()
+                .child(name.clone()),
+        )
+        .child(
+            div()
+                .text_xs()
+                .text_color(p.fg_muted)
+                .child(human_size(file.file.size)),
+        )
         .child(
             div()
                 .id(SharedString::from(format!("composer-file-remove:{ix}")))
@@ -329,7 +370,10 @@ mod unit_tests {
     fn a_size_carries_the_unit_of_the_language() {
         let of = |code| unit_in("4 MB".to_owned(), code);
         assert_eq!((of("en"), of("de")), ("4 MB".to_owned(), "4 MB".to_owned()));
-        assert_eq!((of("fr"), of("ru"), of("ar")), ("4 Mo".to_owned(), "4 МБ".to_owned(), "4 م.ب".to_owned()));
+        assert_eq!(
+            (of("fr"), of("ru"), of("ar")),
+            ("4 Mo".to_owned(), "4 МБ".to_owned(), "4 م.ب".to_owned())
+        );
         assert_eq!(unit_in("12 B".to_owned(), "fr"), "12 o");
         assert_eq!(unit_in("nothing".to_owned(), "fr"), "nothing");
     }

@@ -12,10 +12,11 @@
 use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, Context, Entity, FocusHandle, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+    AnyElement, Context, Entity, FocusHandle, FontWeight, InteractiveElement, IntoElement,
+    KeyDownEvent, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window,
+    div, px,
 };
-use gpui_component::{v_flex};
+use gpui_component::v_flex;
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::t;
 
@@ -67,9 +68,13 @@ enum Problem {
 pub(super) fn code_of(key: &str) -> Option<String> {
     let k = key.to_ascii_lowercase();
     Some(match k.as_str() {
-        c if c.len() == 1 && c.as_bytes()[0].is_ascii_lowercase() => format!("Key{}", c.to_ascii_uppercase()),
+        c if c.len() == 1 && c.as_bytes()[0].is_ascii_lowercase() => {
+            format!("Key{}", c.to_ascii_uppercase())
+        }
         c if c.len() == 1 && c.as_bytes()[0].is_ascii_digit() => format!("Digit{c}"),
-        c if c.starts_with('f') && c[1..].parse::<u8>().is_ok_and(|n| (1..=24).contains(&n)) => c.to_ascii_uppercase(),
+        c if c.starts_with('f') && c[1..].parse::<u8>().is_ok_and(|n| (1..=24).contains(&n)) => {
+            c.to_ascii_uppercase()
+        }
         "space" => "Space".into(),
         "tab" => "Tab".into(),
         "enter" => "Enter".into(),
@@ -106,7 +111,20 @@ fn types(code: &str) -> bool {
         || code.starts_with("Arrow")
         || matches!(
             code,
-            "Space" | "Backquote" | "Minus" | "Equal" | "BracketLeft" | "BracketRight" | "Backslash" | "Semicolon" | "Quote" | "Comma" | "Period" | "Slash" | "CapsLock" | "Delete"
+            "Space"
+                | "Backquote"
+                | "Minus"
+                | "Equal"
+                | "BracketLeft"
+                | "BracketRight"
+                | "Backslash"
+                | "Semicolon"
+                | "Quote"
+                | "Comma"
+                | "Period"
+                | "Slash"
+                | "CapsLock"
+                | "Delete"
         )
 }
 
@@ -134,8 +152,14 @@ pub struct GameKeysPage {
 impl GameKeysPage {
     pub fn new(_state: Entity<AppState>, cx: &mut Context<Self>) -> Self {
         // leaving the page ends the test (`onCleanup(endTest)`)
-        cx.on_release(|_, _| super::voice_live::set_testing(false)).detach();
-        let mut this = Self { recording: None, problem: None, focus: cx.focus_handle(), _watch: None };
+        cx.on_release(|_, _| super::voice_live::set_testing(false))
+            .detach();
+        let mut this = Self {
+            recording: None,
+            problem: None,
+            focus: cx.focus_handle(),
+            _watch: None,
+        };
         this.watch(cx);
         this
     }
@@ -145,7 +169,9 @@ impl GameKeysPage {
     fn watch(&mut self, cx: &mut Context<Self>) {
         self._watch = Some(cx.spawn(async move |this, cx| {
             loop {
-                cx.background_executor().timer(std::time::Duration::from_millis(250)).await;
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(250))
+                    .await;
                 if this.update(cx, |_, cx| cx.notify()).is_err() {
                     break;
                 }
@@ -164,7 +190,10 @@ impl GameKeysPage {
             return;
         }
         let m = &ev.keystroke.modifiers;
-        if matches!(key, "control" | "alt" | "shift" | "platform" | "cmd" | "super" | "fn") {
+        if matches!(
+            key,
+            "control" | "alt" | "shift" | "platform" | "cmd" | "super" | "fn"
+        ) {
             return;
         }
         let Some(code) = code_of(key) else {
@@ -186,11 +215,28 @@ impl GameKeysPage {
         let Some(action) = self.recording else { return };
         cx.stop_propagation();
         let m = &ev.modifiers;
-        self.record(action, code.to_owned(), m.control, m.alt, m.shift, m.platform, cx);
+        self.record(
+            action,
+            code.to_owned(),
+            m.control,
+            m.alt,
+            m.shift,
+            m.platform,
+            cx,
+        );
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn record(&mut self, action: &'static str, code: String, ctrl: bool, alt: bool, shift: bool, meta: bool, cx: &mut Context<Self>) {
+    fn record(
+        &mut self,
+        action: &'static str,
+        code: String,
+        ctrl: bool,
+        alt: bool,
+        shift: bool,
+        meta: bool,
+        cx: &mut Context<Self>,
+    ) {
         let mut parts = vec![];
         if ctrl {
             parts.push("Ctrl");
@@ -204,9 +250,18 @@ impl GameKeysPage {
         if meta {
             parts.push("Meta");
         }
-        let bind = parts.into_iter().map(str::to_owned).chain([code]).collect::<Vec<_>>().join("+");
+        let bind = parts
+            .into_iter()
+            .map(str::to_owned)
+            .chain([code])
+            .collect::<Vec<_>>()
+            .join("+");
         let prefs = voice_prefs::get();
-        if let Some((other, _)) = prefs.game_binds.iter().find(|(a, b)| a.as_str() != action && **b == bind) {
+        if let Some((other, _)) = prefs
+            .game_binds
+            .iter()
+            .find(|(a, b)| a.as_str() != action && **b == bind)
+        {
             self.problem = Some(Problem::Clash(other.clone()));
             cx.notify();
             return;
@@ -267,7 +322,9 @@ impl Render for GameKeysPage {
 
         let live = super::voice_live::status();
         let status = match (&live, on) {
-            (Some(Err(_)), true) => t("Zrzur could not start listening for keys on this computer. Your keys work while the Zrzur window is active."),
+            (Some(Err(_)), true) => t(
+                "Zrzur could not start listening for keys on this computer. Your keys work while the Zrzur window is active.",
+            ),
             (_, false) => t("Off. Your keys work only while the Zrzur window is active."),
             (Some(Ok(())), true) => t("Listening now: your keys work in every app."),
             _ => t("Ready. Zrzur listens only while you are in a call."),
@@ -292,16 +349,39 @@ impl Render for GameKeysPage {
             let recording = self.recording == Some(action);
             let bind = prefs.game_binds.get(action).cloned();
             let shown: AnyElement = if recording {
-                div().text_size(px(13.)).text_color(p.fg_secondary).child(t("Press a key…").into_owned()).into_any_element()
+                div()
+                    .text_size(px(13.))
+                    .text_color(p.fg_secondary)
+                    .child(t("Press a key…").into_owned())
+                    .into_any_element()
             } else if let Some(b) = &bind {
                 key_caps(&p, b)
             } else {
-                div().text_size(px(13.)).text_color(p.fg_muted).child(t("No key").into_owned()).into_any_element()
+                div()
+                    .text_size(px(13.))
+                    .text_color(p.fg_muted)
+                    .child(t("No key").into_owned())
+                    .into_any_element()
             };
             let (v1, v2) = (view.clone(), view.clone());
             let focus = self.focus.clone();
-            let mut controls = hrow().items_center().gap(px(8.)).flex_wrap().map(crate::ui::kit::justify_row_end).child(shown).child(
-                parts::button(&p, SharedString::from(format!("gk-change-{action}")), if recording { t("Cancel") } else { t("Change key") }, Variant::Tonal)
+            let mut controls = hrow()
+                .items_center()
+                .gap(px(8.))
+                .flex_wrap()
+                .map(crate::ui::kit::justify_row_end)
+                .child(shown)
+                .child(
+                    parts::button(
+                        &p,
+                        SharedString::from(format!("gk-change-{action}")),
+                        if recording {
+                            t("Cancel")
+                        } else {
+                            t("Change key")
+                        },
+                        Variant::Tonal,
+                    )
                     .when_off(!on)
                     .on_click(move |_, window, cx| {
                         if !on {
@@ -309,15 +389,25 @@ impl Render for GameKeysPage {
                         }
                         let _ = v1.update(cx, |this, cx| {
                             this.problem = None;
-                            this.recording = if this.recording == Some(action) { None } else { Some(action) };
+                            this.recording = if this.recording == Some(action) {
+                                None
+                            } else {
+                                Some(action)
+                            };
                             cx.notify();
                         });
                         focus.focus(window, cx);
                     }),
-            );
+                );
             if bind.is_some() && !recording {
                 controls = controls.child(
-                    parts::button(&p, SharedString::from(format!("gk-rm-{action}")), t("Remove"), Variant::Text).on_click(move |_, _, cx| {
+                    parts::button(
+                        &p,
+                        SharedString::from(format!("gk-rm-{action}")),
+                        t("Remove"),
+                        Variant::Text,
+                    )
+                    .on_click(move |_, _, cx| {
                         voice_prefs::update(|p| {
                             p.game_binds.remove(action);
                         });
@@ -328,38 +418,62 @@ impl Render for GameKeysPage {
             sec = sec.row(
                 row(SharedString::from(format!("gk-{action}")), name(action))
                     .icon(icon(action))
-                    .description(if recording { self.problem_text() } else { line(action) })
+                    .description(if recording {
+                        self.problem_text()
+                    } else {
+                        line(action)
+                    })
                     .disabled(!on)
                     .control(controls),
             );
         }
         let delay = prefs.ptt_release_delay;
-        let delay_label = |ms: u32| if ms == 0 { t("None").into_owned() } else { tx("{0} s", &[&format!("{}", ms as f32 / 1000.)]) };
+        let delay_label = |ms: u32| {
+            if ms == 0 {
+                t("None").into_owned()
+            } else {
+                tx("{0} s", &[&format!("{}", ms as f32 / 1000.)])
+            }
+        };
         let delay_view = view.clone();
         sec = sec.row(
-            row("gk-delay", t("Release delay")).icon(L::Hourglass).description(t("Keeps the mic open a moment after you let go.")).control(select(
-                &p,
-                "gk-delay-s",
-                delay_label(delay),
-                280.,
-                move |mut menu, _, _| {
-                    for ms in RELEASE_DELAYS {
-                        let v = delay_view.clone();
-                        menu = menu.item(SelectItem::new(delay_label(ms)).checked(ms == delay).on_click(move |_, _, cx| {
-                            voice_prefs::update(|p| p.ptt_release_delay = ms);
-                            let _ = v.update(cx, |_, cx| cx.notify());
-                        }));
-                    }
-                    menu
-                },
-            )),
+            row("gk-delay", t("Release delay"))
+                .icon(L::Hourglass)
+                .description(t("Keeps the mic open a moment after you let go."))
+                .control(select(
+                    &p,
+                    "gk-delay-s",
+                    delay_label(delay),
+                    280.,
+                    move |mut menu, _, _| {
+                        for ms in RELEASE_DELAYS {
+                            let v = delay_view.clone();
+                            menu = menu.item(
+                                SelectItem::new(delay_label(ms))
+                                    .checked(ms == delay)
+                                    .on_click(move |_, _, cx| {
+                                        voice_prefs::update(|p| p.ptt_release_delay = ms);
+                                        let _ = v.update(cx, |_, cx| cx.notify());
+                                    }),
+                            );
+                        }
+                        menu
+                    },
+                )),
         );
         let testing = super::voice_live::testing();
         let test_desc = if testing {
             let ptt = prefs.input_mode == "ptt" || testing;
             let listed: Vec<(String, String)> = super::voice_live::active_binds(&prefs, ptt);
-            let mut lines = v_flex().gap(px(4.)).child(div().child(crate::ui::dir_text::says(t("Switch to your game or any other window, hold each key, then come back."))));
-            for action in ACTIONS.iter().filter(|a| listed.iter().any(|(x, _)| x == *a)) {
+            let mut lines = v_flex()
+                .gap(px(4.))
+                .child(div().child(crate::ui::dir_text::says(t(
+                    "Switch to your game or any other window, hold each key, then come back.",
+                ))));
+            for action in ACTIONS
+                .iter()
+                .filter(|a| listed.iter().any(|(x, _)| x == *a))
+            {
                 let heard = match super::voice_live::heard(action) {
                     Some(super::voice_live::Heard::Away) => t("Heard in another window"),
                     Some(super::voice_live::Heard::Here) => t("Heard in the Zrzur window only"),
@@ -370,12 +484,20 @@ impl Render for GameKeysPage {
                     hrow()
                         .gap(px(8.))
                         .child(div().font_weight(FontWeight::SEMIBOLD).child(name(action)))
-                        .child(div().text_color(if good { p.success } else { p.fg_muted }).child(heard.into_owned())),
+                        .child(
+                            div()
+                                .text_color(if good { p.success } else { p.fg_muted })
+                                .child(heard.into_owned()),
+                        ),
                 );
             }
             lines.into_any_element()
         } else {
-            div().child(crate::ui::dir_text::says(t("Checks your keys while another window is in front."))).into_any_element()
+            div()
+                .child(crate::ui::dir_text::says(t(
+                    "Checks your keys while another window is in front.",
+                )))
+                .into_any_element()
         };
         let test_view = view.clone();
         sec = sec.row(
@@ -383,8 +505,19 @@ impl Render for GameKeysPage {
                 .icon(L::Keyboard) // (lane sweep) no check marks as row icons
                 .description_el(test_desc)
                 .disabled(!on)
-                .control(parts::button(&p, "gk-test-b", if testing { t("Stop test") } else { t("Start test") }, Variant::Tonal).when_off(!on).on_click(
-                    move |_, _, cx| {
+                .control(
+                    parts::button(
+                        &p,
+                        "gk-test-b",
+                        if testing {
+                            t("Stop test")
+                        } else {
+                            t("Start test")
+                        },
+                        Variant::Tonal,
+                    )
+                    .when_off(!on)
+                    .on_click(move |_, _, cx| {
                         if !on {
                             return;
                         }
@@ -396,17 +529,26 @@ impl Render for GameKeysPage {
                             }
                             cx.notify();
                         });
-                    },
-                )),
+                    }),
+                ),
         );
         let _ = window;
         div()
             .id("game-keys")
             .track_focus(&self.focus)
             .capture_key_down(cx.listener(Self::on_key))
-            .on_mouse_down(gpui::MouseButton::Middle, cx.listener(|this, ev, _, cx| this.on_mouse("Mouse3", ev, cx)))
-            .on_mouse_down(gpui::MouseButton::Navigate(gpui::NavigationDirection::Back), cx.listener(|this, ev, _, cx| this.on_mouse("Mouse4", ev, cx)))
-            .on_mouse_down(gpui::MouseButton::Navigate(gpui::NavigationDirection::Forward), cx.listener(|this, ev, _, cx| this.on_mouse("Mouse5", ev, cx)))
+            .on_mouse_down(
+                gpui::MouseButton::Middle,
+                cx.listener(|this, ev, _, cx| this.on_mouse("Mouse3", ev, cx)),
+            )
+            .on_mouse_down(
+                gpui::MouseButton::Navigate(gpui::NavigationDirection::Back),
+                cx.listener(|this, ev, _, cx| this.on_mouse("Mouse4", ev, cx)),
+            )
+            .on_mouse_down(
+                gpui::MouseButton::Navigate(gpui::NavigationDirection::Forward),
+                cx.listener(|this, ev, _, cx| this.on_mouse("Mouse5", ev, cx)),
+            )
             .w_full()
             .child(parts::page().child(start(div()).child(sec.render(&p))))
     }

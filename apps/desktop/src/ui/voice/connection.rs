@@ -19,14 +19,17 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, Bounds, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, PathBuilder, Pixels,
-    StatefulInteractiveElement, Styled, Task, anchored, canvas, deferred, div, point, prelude::FluentBuilder as _, px, rgba,
+    AnyElement, App, Bounds, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    PathBuilder, Pixels, StatefulInteractiveElement, Styled, Task, anchored, canvas, deferred, div,
+    point, prelude::FluentBuilder as _, px, rgba,
 };
 use gpui_component::v_flex;
 use zrzur_core::models as v0;
 use zrzur_i18n::{Arg, t, t_args};
-use zrzur_voice::stats::{self, Connection, Details, Kind, Label, Level, Shortfall, Snapshot, Source, Stream, Thresholds};
 use zrzur_voice::Signal;
+use zrzur_voice::stats::{
+    self, Connection, Details, Kind, Label, Level, Shortfall, Snapshot, Source, Stream, Thresholds,
+};
 
 use super::{icon, tok};
 use crate::state::AppState;
@@ -64,7 +67,10 @@ pub fn close(cx: &mut App) {
     let was = UI.with(|u| {
         let mut u = u.borrow_mut();
         let was = u.open;
-        *u = Ui { card: u.card, ..Ui::default() };
+        *u = Ui {
+            card: u.card,
+            ..Ui::default()
+        };
         was
     });
     if was {
@@ -94,7 +100,8 @@ pub fn toggle(state: &Entity<AppState>, cx: &mut App) {
                     if !u.open {
                         return false;
                     }
-                    let details = stats::summarize(u.before.as_ref(), &snapshot, &labels, &thresholds);
+                    let details =
+                        stats::summarize(u.before.as_ref(), &snapshot, &labels, &thresholds);
                     let raw = details.rtt_ms;
                     let details = stats::with_average_ping(details, &u.recent, &thresholds);
                     if let Some(rtt) = raw {
@@ -134,8 +141,19 @@ pub fn toggle(state: &Entity<AppState>, cx: &mut App) {
 /// `weakNetworkSettings`: the server's numbers where they make sense
 fn thresholds(state: &Entity<AppState>, cx: &App) -> Thresholds {
     let mut t = Thresholds::default();
-    let Some(from) = state.read(cx).config.as_ref().and_then(|c| c.features.get("voice_weak_network").cloned()) else { return t };
-    let get = |k: &str| from.get(k).and_then(|v| v.as_f64()).filter(|v| v.is_finite() && *v > 0.);
+    let Some(from) = state
+        .read(cx)
+        .config
+        .as_ref()
+        .and_then(|c| c.features.get("voice_weak_network").cloned())
+    else {
+        return t;
+    };
+    let get = |k: &str| {
+        from.get(k)
+            .and_then(|v| v.as_f64())
+            .filter(|v| v.is_finite() && *v > 0.)
+    };
     if let Some(v) = get("weak_loss_percent") {
         t.weak_loss_percent = v;
     }
@@ -156,7 +174,11 @@ fn thresholds(state: &Entity<AppState>, cx: &App) -> Thresholds {
 
 /// `nodeCity`: the city key of a node ("fra" -> "frankfurt")
 fn node_city(name: &str) -> Option<&'static str> {
-    let code: String = name.to_lowercase().chars().take_while(|c| c.is_ascii_lowercase()).collect();
+    let code: String = name
+        .to_lowercase()
+        .chars()
+        .take_while(|c| c.is_ascii_lowercase())
+        .collect();
     Some(match code.as_str() {
         "fra" => "frankfurt",
         "ams" => "amsterdam",
@@ -193,9 +215,17 @@ fn host(url: &str) -> &str {
 /// `useVoiceRegion`: (the node's name, "Frankfurt" or "FRA")
 fn region(state: &AppState, url: Option<&str>) -> (Option<String>, Option<String>) {
     let Some(url) = url else { return (None, None) };
-    let nodes = state.config.as_ref().map(|c| c.voice_nodes()).unwrap_or_default();
-    let Some(node) = nodes.into_iter().find(|n| host(&n.public_url) == host(url)) else { return (None, None) };
-    let region = node_city(&node.name).map(city).unwrap_or_else(|| node.name.to_uppercase());
+    let nodes = state
+        .config
+        .as_ref()
+        .map(|c| c.voice_nodes())
+        .unwrap_or_default();
+    let Some(node) = nodes.into_iter().find(|n| host(&n.public_url) == host(url)) else {
+        return (None, None);
+    };
+    let region = node_city(&node.name)
+        .map(city)
+        .unwrap_or_else(|| node.name.to_uppercase());
     (Some(node.name), Some(region))
 }
 
@@ -214,7 +244,13 @@ pub fn region_name(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
             .text_size(px(11.))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(tok::fg_muted())
-            .child(div().flex_none().when(!is_rtl(), |d| d.mr(px(6.))).when(is_rtl(), |d| d.ml(px(6.))).child("·"))
+            .child(
+                div()
+                    .flex_none()
+                    .when(!is_rtl(), |d| d.mr(px(6.)))
+                    .when(is_rtl(), |d| d.ml(px(6.)))
+                    .child("·"),
+            )
             .child(div().min_w_0().truncate().child(region))
             .into_any_element(),
     )
@@ -245,11 +281,17 @@ pub fn probe() -> AnyElement {
 }
 
 fn ms(v: Option<f64>) -> String {
-    v.map(|v| format!("{} ms", v.round() as i64)).unwrap_or_else(|| "—".to_owned())
+    v.map(|v| format!("{} ms", v.round() as i64))
+        .unwrap_or_else(|| "—".to_owned())
 }
 
 fn join(parts: Vec<Option<String>>) -> String {
-    parts.into_iter().flatten().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" · ")
+    parts
+        .into_iter()
+        .flatten()
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ")
 }
 
 /// A `dt` / `dd` pair of the grid: the label at the start, the value at the end
@@ -262,7 +304,14 @@ fn row(label: String, value: AnyElement) -> AnyElement {
         // the label keeps its words ("Your screen" was cut to "Dein
         // Bildsc..." by the value's hint below it, Maher 2026-12-16): only a
         // long name is cut, at 150; the value takes the rest and its hint wraps
-        .child(div().flex_none().max_w(px(150.)).truncate().text_color(tok::fg_secondary()).child(label))
+        .child(
+            div()
+                .flex_none()
+                .max_w(px(150.))
+                .truncate()
+                .text_color(tok::fg_secondary())
+                .child(label),
+        )
         .child(
             div()
                 .flex_1()
@@ -281,7 +330,11 @@ fn text(s: String) -> AnyElement {
 }
 
 fn rows(items: Vec<AnyElement>) -> AnyElement {
-    v_flex().w_full().gap(px(6.)).children(items).into_any_element()
+    v_flex()
+        .w_full()
+        .gap(px(6.))
+        .children(items)
+        .into_any_element()
 }
 
 /// The section heads ("AUDIO")
@@ -308,7 +361,11 @@ fn bars(level: Option<Level>) -> AnyElement {
     let mut b = crate::ui::kit::hrow().items_end().gap(px(2.)).h(px(12.));
     b = if is_rtl() { b.mr(px(8.)) } else { b.ml(px(8.)) };
     b.children([5., 8., 12.].into_iter().enumerate().map(|(i, h)| {
-        div().w(px(3.)).h(px(h)).rounded(px(1.)).bg(if i < lit { color } else { dim })
+        div()
+            .w(px(3.))
+            .h(px(h))
+            .rounded(px(1.))
+            .bg(if i < lit { color } else { dim })
     }))
     .into_any_element()
 }
@@ -349,7 +406,11 @@ fn sparkline(values: Vec<f64>) -> AnyElement {
 }
 
 fn name_of(state: &AppState, server: Option<&str>, label: &Label) -> String {
-    let who = label.who.as_deref().map(|u| crate::ui::people::name_in(&state.store, u, server)).unwrap_or_default();
+    let who = label
+        .who
+        .as_deref()
+        .map(|u| crate::ui::people::name_in(&state.store, u, server))
+        .unwrap_or_default();
     let mine = label.who.is_none();
     let named = |key: &str| t_args(key, &[("who", Arg::Str(who.clone().into()))]);
     match label.source {
@@ -384,7 +445,11 @@ fn hint(s: String, warn: bool) -> AnyElement {
         .mt(px(2.))
         .text_size(px(11.))
         .line_height(px(14.))
-        .text_color(if warn { tok::status_warning() } else { tok::fg_muted() })
+        .text_color(if warn {
+            tok::status_warning()
+        } else {
+            tok::fg_muted()
+        })
         .child(s)
         .into_any_element()
 }
@@ -410,7 +475,10 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
     };
     let weak = matches!(vs.signal, Some(Signal::Poor) | Some(Signal::Lost));
     let (node, region) = region(s, vs.call_url().as_deref());
-    let since = vs.joined_at.map(|at| stats::format_duration(at.elapsed().as_secs())).unwrap_or_else(|| "—".to_owned());
+    let since = vs
+        .joined_at
+        .map(|at| stats::format_duration(at.elapsed().as_secs()))
+        .unwrap_or_else(|| "—".to_owned());
     let (details, history) = UI.with(|u| (u.borrow().details.clone(), u.borrow().history.clone()));
     let d = details.clone().unwrap_or_default();
 
@@ -425,7 +493,10 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
         Some(Connection::Udp) => Some("UDP".to_owned()),
         Some(Connection::Tcp) => Some("TCP".to_owned()),
         Some(Connection::Relay) => Some(match &d.relay_protocol {
-            Some(p) if !p.is_empty() => t_args("Relay (TURN, {protocol})", &[("protocol", Arg::Str(p.clone().into()))]),
+            Some(p) if !p.is_empty() => t_args(
+                "Relay (TURN, {protocol})",
+                &[("protocol", Arg::Str(p.clone().into()))],
+            ),
             _ => t("Relay (TURN)").into_owned(),
         }),
         None => None,
@@ -440,22 +511,45 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
         {
             parts.push(format!("({n})"));
         }
-        if parts.is_empty() { "—".to_owned() } else { parts.join(" ") }
+        if parts.is_empty() {
+            "—".to_owned()
+        } else {
+            parts.join(" ")
+        }
     };
     let audio = |out: bool| {
-        let list: Vec<&Stream> = d.streams.iter().filter(|s| s.kind == Kind::Audio && s.out == out).collect();
+        let list: Vec<&Stream> = d
+            .streams
+            .iter()
+            .filter(|s| s.kind == Kind::Audio && s.out == out)
+            .collect();
         if list.is_empty() {
             return "—".to_owned();
         }
-        let bitrate = list.iter().any(|s| s.bitrate.is_some()).then(|| list.iter().map(|s| s.bitrate.unwrap_or(0.)).sum());
+        let bitrate = list
+            .iter()
+            .any(|s| s.bitrate.is_some())
+            .then(|| list.iter().map(|s| s.bitrate.unwrap_or(0.)).sum());
         let codec = list.iter().find_map(|s| s.codec.clone());
         let line = join(vec![stats::format_bitrate(bitrate), codec]);
-        if line.is_empty() { "—".to_owned() } else { line }
+        if line.is_empty() {
+            "—".to_owned()
+        } else {
+            line
+        }
     };
     let videos: Vec<&Stream> = d.streams.iter().filter(|s| s.kind == Kind::Video).collect();
 
-    let loss = d.loss_percent.map(|l| format!("{l:.1} %")).unwrap_or_else(|| "—".to_owned());
-    let ping = crate::ui::kit::hrow().gap(px(8.)).items_center().child(sparkline(history)).child(div().child(ms(d.rtt_ms))).into_any_element();
+    let loss = d
+        .loss_percent
+        .map(|l| format!("{l:.1} %"))
+        .unwrap_or_else(|| "—".to_owned());
+    let ping = crate::ui::kit::hrow()
+        .gap(px(8.))
+        .items_center()
+        .child(sparkline(history))
+        .child(div().child(ms(d.rtt_ms)))
+        .into_any_element();
 
     let mut body = v_flex()
         .id("connection-details")
@@ -468,19 +562,22 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
         .border_1()
         .border_color(rgba(0xa0aaff14))
         .bg(tok::box_bg())
-        .shadow(vec![gpui::BoxShadow {
-            color: gpui::hsla(0., 0., 0., 0.7),
-            offset: point(px(0.), px(10.)),
-            blur_radius: px(28.),
-            spread_radius: px(-18.),
-            inset: false,
-        }, gpui::BoxShadow {
-            color: gpui::hsla(0., 0., 1., 0.05),
-            offset: point(px(0.), px(1.)),
-            blur_radius: px(0.),
-            spread_radius: px(0.),
-            inset: true,
-        }])
+        .shadow(vec![
+            gpui::BoxShadow {
+                color: gpui::hsla(0., 0., 0., 0.7),
+                offset: point(px(0.), px(10.)),
+                blur_radius: px(28.),
+                spread_radius: px(-18.),
+                inset: false,
+            },
+            gpui::BoxShadow {
+                color: gpui::hsla(0., 0., 1., 0.05),
+                offset: point(px(0.), px(1.)),
+                blur_radius: px(0.),
+                spread_radius: px(0.),
+                inset: true,
+            },
+        ])
         .text_color(tok::fg_primary())
         .text_size(px(13.))
         // the head: the title with the bars, and close
@@ -496,7 +593,9 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                         .child(t("Connection details").into_owned())
                         .child(div().id("connection-level").child(bars(d.level)).tooltip({
                             let level_text = level_text.clone();
-                            move |window, cx| crate::ui::kit::tooltip::tooltip(level_text.clone())(window, cx)
+                            move |window, cx| {
+                                crate::ui::kit::tooltip::tooltip(level_text.clone())(window, cx)
+                            }
                         })),
                 )
                 .child(
@@ -519,28 +618,54 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
             row(t("Ping").into_owned(), ping),
             row(t("Packet loss").into_owned(), text(loss)),
             row(t("Jitter").into_owned(), text(ms(d.jitter_ms))),
-            row(t("Connection type").into_owned(), text(connection.unwrap_or_else(|| "—".to_owned()))),
+            row(
+                t("Connection type").into_owned(),
+                text(connection.unwrap_or_else(|| "—".to_owned())),
+            ),
         ]))
         .child(section(t("Audio").into_owned()))
-        .child(rows(vec![row(t("Sending").into_owned(), text(audio(true))), row(t("Receiving").into_owned(), text(audio(false)))]));
+        .child(rows(vec![
+            row(t("Sending").into_owned(), text(audio(true))),
+            row(t("Receiving").into_owned(), text(audio(false))),
+        ]));
     if !videos.is_empty() {
         let mut items = Vec::new();
         for stream in videos {
             let line = join(vec![
-                stream.width.zip(stream.height).map(|(w, h)| crate::ui::dir_text::w_by_h(w, h)),
+                stream
+                    .width
+                    .zip(stream.height)
+                    .map(|(w, h)| crate::ui::dir_text::w_by_h(w, h)),
                 stream.fps.map(|f| format!("{} fps", f.round() as i64)),
                 stats::format_bitrate(stream.bitrate),
                 stream.codec.clone(),
             ]);
-            let line = if line.is_empty() { t("Paused").into_owned() } else { line };
-            let value = v_flex().when(!is_rtl(), |d| d.items_end()).when(is_rtl(), |d| d.items_start()).child(div().whitespace_nowrap().child(line));
+            let line = if line.is_empty() {
+                t("Paused").into_owned()
+            } else {
+                line
+            };
+            let value = v_flex()
+                .when(!is_rtl(), |d| d.items_end())
+                .when(is_rtl(), |d| d.items_start())
+                .child(div().whitespace_nowrap().child(line));
             // the notes under the whole row, at its full width (in the value's
             // narrow column "60 fps" fell onto a line of its own)
-            let mut notes = v_flex().w_full().when(!is_rtl(), |d| d.items_end().text_right()).when(is_rtl(), |d| d.items_start());
+            let mut notes = v_flex()
+                .w_full()
+                .when(!is_rtl(), |d| d.items_end().text_right())
+                .when(is_rtl(), |d| d.items_start());
             let mut any = false;
             if let Some(target) = stream.label.target {
-                let target_line = join(vec![Some(crate::ui::dir_text::w_by_h(target.width, target.height)), target.fps.map(|f| format!("{f} fps"))]);
-                let words = if stream.out { tf("Chosen quality: {0}", &[arg(target_line)]) } else { tf("Sent at up to: {0}", &[arg(target_line)]) };
+                let target_line = join(vec![
+                    Some(crate::ui::dir_text::w_by_h(target.width, target.height)),
+                    target.fps.map(|f| format!("{f} fps")),
+                ]);
+                let words = if stream.out {
+                    tf("Chosen quality: {0}", &[arg(target_line)])
+                } else {
+                    tf("Sent at up to: {0}", &[arg(target_line)])
+                };
                 notes = notes.child(hint(words, false));
                 any = true;
             }
@@ -548,19 +673,38 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                 notes = notes.child(hint(why, true));
                 any = true;
             }
-            let r = row(name_of(s, server.as_deref(), &stream.label), value.into_any_element());
-            items.push(if any { v_flex().w_full().child(r).child(notes).into_any_element() } else { r });
+            let r = row(
+                name_of(s, server.as_deref(), &stream.label),
+                value.into_any_element(),
+            );
+            items.push(if any {
+                v_flex().w_full().child(r).child(notes).into_any_element()
+            } else {
+                r
+            });
         }
-        body = body.child(section(t("Video and screen share").into_owned())).child(rows(items));
+        body = body
+            .child(section(t("Video and screen share").into_owned()))
+            .child(rows(items));
     }
     // (lane e2ee, security M1) `CallEncryptionLock footer`: the last line
     // says the call is end-to-end encrypted, in green as Discord does
     // (security M1) or a warning in its colour while someone does not
     // encrypt or cannot be decrypted
-    if let Some((text, ok)) = crate::ui::voice::room::call_encryption_text(vs.session.encryption, false) {
+    if let Some((text, ok)) =
+        crate::ui::voice::room::call_encryption_text(vs.session.encryption, false)
+    {
         let tok = crate::ui::kit::tokens(cx);
-        let green = if ok { tok.status_success } else { tok.status_warning };
-        let lock = if ok { "lock-simple" } else { "lock-simple-open" };
+        let green = if ok {
+            tok.status_success
+        } else {
+            tok.status_warning
+        };
+        let lock = if ok {
+            "lock-simple"
+        } else {
+            "lock-simple-open"
+        };
         body = body.child(
             crate::ui::kit::hrow()
                 .id("connection-e2ee")
@@ -575,16 +719,39 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                 .line_height(px(18.))
                 .font_weight(gpui::FontWeight::MEDIUM)
                 .text_color(green)
-                .child(div().h(px(18.)).flex().items_center().child(icon(lock, 14., green)))
+                .child(
+                    div()
+                        .h(px(18.))
+                        .flex()
+                        .items_center()
+                        .child(icon(lock, 14., green)),
+                )
                 .child(crate::ui::dir_text::says(text)),
         );
     }
     // just above the card, at its reading-start edge
-    let at = point(if is_rtl() { card.origin.x + card.size.width } else { card.origin.x }, card.origin.y - px(8.));
-    let anchor = if is_rtl() { gpui::Anchor::BottomRight } else { gpui::Anchor::BottomLeft };
+    let at = point(
+        if is_rtl() {
+            card.origin.x + card.size.width
+        } else {
+            card.origin.x
+        },
+        card.origin.y - px(8.),
+    );
+    let anchor = if is_rtl() {
+        gpui::Anchor::BottomRight
+    } else {
+        gpui::Anchor::BottomLeft
+    };
     Some(
-        deferred(anchored().position(at).anchor(anchor).position_mode(gpui::AnchoredPositionMode::Window).child(body.occlude()))
-            .with_priority(3)
-            .into_any_element(),
+        deferred(
+            anchored()
+                .position(at)
+                .anchor(anchor)
+                .position_mode(gpui::AnchoredPositionMode::Window)
+                .child(body.occlude()),
+        )
+        .with_priority(3)
+        .into_any_element(),
     )
 }

@@ -20,15 +20,11 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnimationExt as _, AnyElement, App, BoxShadow, ElementId, Entity, Focusable as _, FontWeight, Hsla, InteractiveElement,
-    IntoElement, ParentElement, Render, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, px,
+    AnimationExt as _, AnyElement, App, BoxShadow, ElementId, Entity, Focusable as _, FontWeight,
+    Hsla, InteractiveElement, IntoElement, ParentElement, Render, RenderOnce, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
-use gpui_component::{
-    Icon, WindowExt as _,
-    input::InputState,
-    v_flex,
-};
+use gpui_component::{Icon, WindowExt as _, input::InputState, v_flex};
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::t;
 
@@ -118,7 +114,9 @@ pub fn shell(dialog: gpui_component::dialog::Dialog, _cx: &App) -> gpui_componen
 /// The component takes Enter for the box's OK and closes it, before a field or
 /// a button in it hears the key: the box was gone and nothing had happened.
 /// Here the key goes on to what is in the box.
-pub fn enter_answers_nothing(dialog: gpui_component::dialog::Dialog) -> gpui_component::dialog::Dialog {
+pub fn enter_answers_nothing(
+    dialog: gpui_component::dialog::Dialog,
+) -> gpui_component::dialog::Dialog {
     dialog.on_ok(|_, _, cx| {
         cx.propagate();
         false
@@ -172,11 +170,19 @@ pub const CARD: Size = Size::Px(super::event_parts::DIALOG);
 
 /// Opens `view` (which renders a [`Frame`]) as a dialog. `persistent`: a
 /// click on the backdrop does not close it (Escape and the X still do).
-pub fn open<V: Render>(window: &mut Window, cx: &mut App, size: Size, persistent: bool, view: Entity<V>) {
+pub fn open<V: Render>(
+    window: &mut Window,
+    cx: &mut App,
+    size: Size,
+    persistent: bool,
+    view: Entity<V>,
+) {
     // a game over the whole screen goes back first
     #[cfg(windows)]
     if crate::ui::activity::full::here(window) {
-        crate::ui::activity::full::leave_first(window, cx, move |window, cx| open(window, cx, size, persistent, view));
+        crate::ui::activity::full::leave_first(window, cx, move |window, cx| {
+            open(window, cx, size, persistent, view)
+        });
         return;
     }
     // (lane features) the tooltip of the control that opened it goes
@@ -214,7 +220,9 @@ pub fn open_dismissable<V: Render>(
 ) {
     #[cfg(windows)]
     if crate::ui::activity::full::here(window) {
-        crate::ui::activity::full::leave_first(window, cx, move |window, cx| open_dismissable(window, cx, size, persistent, view, on_dismiss));
+        crate::ui::activity::full::leave_first(window, cx, move |window, cx| {
+            open_dismissable(window, cx, size, persistent, view, on_dismiss)
+        });
         return;
     }
     // (lane features) the tooltip of the control that opened it goes
@@ -281,7 +289,15 @@ pub struct Action {
 
 impl Action {
     pub fn new(text: impl Into<SharedString>) -> Self {
-        Self { text: text.into(), icon: None, variant: None, disabled: false, loading: false, start: false, on_click: None }
+        Self {
+            text: text.into(),
+            icon: None,
+            variant: None,
+            disabled: false,
+            loading: false,
+            start: false,
+            on_click: None,
+        }
     }
     /// "Cancel": closes the dialog.
     pub fn cancel() -> Self {
@@ -353,7 +369,11 @@ impl Hold {
     /// `front`: the window has the person's attention. The press that brings
     /// it back may be told before the window is.
     fn over(&self, now: std::time::Instant, front: bool) -> bool {
-        front && self.0.get().is_some_and(|since| now.saturating_duration_since(since) >= Self::LONG)
+        front
+            && self
+                .0
+                .get()
+                .is_some_and(|since| now.saturating_duration_since(since) >= Self::LONG)
     }
 
     /// It takes a press now
@@ -587,8 +607,16 @@ fn button_variant(v: ActionVariant) -> Variant {
 /// (lane icons) Dialog.tsx `Spinner`: a 14px ring in the text colour, its
 /// inline-end quarter open, a turn every 0.7s (assets_icons.rs draws it).
 pub fn spinner(color: Hsla, id: impl Into<ElementId>) -> impl IntoElement {
-    let path = if crate::ui::is_rtl() { "frame/spinner-rtl.svg" } else { "frame/spinner.svg" };
-    let ring = gpui::svg().path(path).size(px(14.)).flex_none().text_color(color);
+    let path = if crate::ui::is_rtl() {
+        "frame/spinner-rtl.svg"
+    } else {
+        "frame/spinner.svg"
+    };
+    let ring = gpui::svg()
+        .path(path)
+        .size(px(14.))
+        .flex_none()
+        .text_color(color);
     // (lane motion) still with reduced motion, as the web's global CSS rule
     if crate::ui::kit::presence::css_still() {
         return ring.into_any_element();
@@ -601,22 +629,36 @@ pub fn spinner(color: Hsla, id: impl Into<ElementId>) -> impl IntoElement {
     .into_any_element()
 }
 
-fn action_buttons(p: &Palette, actions: Vec<Action>, tone: Tone, all_disabled: bool, held: Option<&Hold>) -> Vec<AnyElement> {
+fn action_buttons(
+    p: &Palette,
+    actions: Vec<Action>,
+    tone: Tone,
+    all_disabled: bool,
+    held: Option<&Hold>,
+) -> Vec<AnyElement> {
     let n = actions.len();
     actions
         .into_iter()
         .enumerate()
         .map(|(i, a)| {
             // Cancel is a filled button beside the main one, in every box
-            let given = a.variant.filter(|v| !(*v == ActionVariant::Text && !a.start));
+            let given = a
+                .variant
+                .filter(|v| !(*v == ActionVariant::Text && !a.start));
             let v = given.unwrap_or(if i + 1 == n && !(n == 1 && a.on_click.is_none()) {
-                if tone == Tone::Danger { ActionVariant::Destructive } else { ActionVariant::Primary }
+                if tone == Tone::Danger {
+                    ActionVariant::Destructive
+                } else {
+                    ActionVariant::Primary
+                }
             } else {
                 ActionVariant::Secondary
             });
             let disabled = a.disabled || a.loading || all_disabled;
             let fg = match v {
-                ActionVariant::Primary | ActionVariant::Destructive | ActionVariant::Success => gpui::white(),
+                ActionVariant::Primary | ActionVariant::Destructive | ActionVariant::Success => {
+                    gpui::white()
+                }
                 ActionVariant::Warning => float_warning(),
                 ActionVariant::Text => p.fg_secondary,
                 ActionVariant::Secondary => p.fg_primary,
@@ -634,24 +676,36 @@ fn action_buttons(p: &Palette, actions: Vec<Action>, tone: Tone, all_disabled: b
             } else if let Some(icon) = a.icon {
                 b = b.child(Icon::new(icon).size(px(16.)).text_color(fg));
             }
-            b = b.child(div().text_color(fg).child(crate::ui::dir_text::says_line(&a.text)));
+            b = b.child(
+                div()
+                    .text_color(fg)
+                    .child(crate::ui::dir_text::says_line(&a.text)),
+            );
             if a.start {
                 // to the start of the row: the left, the right in Arabic
-                b = if crate::ui::is_rtl() { b.ml_auto() } else { b.mr_auto() };
+                b = if crate::ui::is_rtl() {
+                    b.ml_auto()
+                } else {
+                    b.mr_auto()
+                };
             }
             if disabled {
                 // no glow around a button that does nothing yet
-                b.shadow(vec![]).opacity(0.5).cursor_default().into_any_element()
+                b.shadow(vec![])
+                    .opacity(0.5)
+                    .cursor_default()
+                    .into_any_element()
             } else {
                 let f = a.on_click.clone();
                 // the one that only closes works at once
                 let held = held.filter(|_| f.is_some()).cloned();
-                b.when_some(held.clone(), |b, h| b.capture_any_mouse_down(refuse(h))).on_click(move |_, window, cx| match &f {
-                    Some(_) if held.as_ref().is_some_and(|h| !h.ready(window)) => {}
-                    Some(f) => f(window, cx),
-                    None => window.close_dialog(cx),
-                })
-                .into_any_element()
+                b.when_some(held.clone(), |b, h| b.capture_any_mouse_down(refuse(h)))
+                    .on_click(move |_, window, cx| match &f {
+                        Some(_) if held.as_ref().is_some_and(|h| !h.ready(window)) => {}
+                        Some(f) => f(window, cx),
+                        None => window.close_dialog(cx),
+                    })
+                    .into_any_element()
             }
         })
         .collect()
@@ -675,7 +729,15 @@ impl RenderOnce for Frame {
         let max_h = (viewport - 96.).min(self.max_height).max(160.);
         let held = self.held.clone();
         let enters = self.enter.clone();
-        let main = enters.is_some().then(|| self.actions.last().filter(|a| !(a.disabled || a.loading || self.disabled)).and_then(|a| a.on_click.clone())).flatten();
+        let main = enters
+            .is_some()
+            .then(|| {
+                self.actions
+                    .last()
+                    .filter(|a| !(a.disabled || a.loading || self.disabled))
+                    .and_then(|a| a.on_click.clone())
+            })
+            .flatten();
         let quiet = held.clone().or(enters.clone()).map(|hold| {
             hold.drawn(std::time::Instant::now());
             let own = window.use_keyed_state("dialog-held", cx, move |window, cx| {
@@ -694,19 +756,34 @@ impl RenderOnce for Frame {
         let n = self.actions.len();
         let only_closes = n == 1 && self.actions[0].on_click.is_none();
         let stood = (quiet.is_none() && n > 0).then(|| {
-            let own = window.use_keyed_state("dialog-stood", cx, |_, cx| Stood { focus: cx.focus_handle(), since: std::time::Instant::now() });
+            let own = window.use_keyed_state("dialog-stood", cx, |_, cx| Stood {
+                focus: cx.focus_handle(),
+                since: std::time::Instant::now(),
+            });
             let own = own.read(cx);
             // a stop for the component's first step only
-            own.focus.clone().tab_stop(!own.focus.is_focused(window) && own.since.elapsed() < Hold::LONG)
+            own.focus
+                .clone()
+                .tab_stop(!own.focus.is_focused(window) && own.since.elapsed() < Hold::LONG)
         });
         // a button that closes the box takes the place of the X
         let leaves = self.actions.iter().any(|a| a.on_click.is_none());
         let cross = self.show_close && has_title && !leaves;
-        let buttons = if n > 0 { action_buttons(&p, self.actions, self.tone, self.disabled, held.as_ref()) } else { vec![] };
-        let (end_buttons, bottom_buttons) =
-            if n == 0 { (None, None) } else if self.actions_at_end { (Some(buttons), None) } else { (None, Some(buttons)) };
+        let buttons = if n > 0 {
+            action_buttons(&p, self.actions, self.tone, self.disabled, held.as_ref())
+        } else {
+            vec![]
+        };
+        let (end_buttons, bottom_buttons) = if n == 0 {
+            (None, None)
+        } else if self.actions_at_end {
+            (Some(buttons), None)
+        } else {
+            (None, Some(buttons))
+        };
         // the head of every box: a large title and at most a line under it
-        let heading = (has_title || self.description.is_some()).then(|| super::event_parts::heading_of(&p, self.title, self.description));
+        let heading = (has_title || self.description.is_some())
+            .then(|| super::event_parts::heading_of(&p, self.title, self.description));
         // a box says what went wrong over its buttons, not under them
         let card_error = self.error;
         let error_line = |e: SharedString| {
@@ -742,46 +819,71 @@ impl RenderOnce for Frame {
         let rtl = crate::ui::is_rtl();
         #[cfg(debug_assertions)]
         let (body_scroll, fits) = {
-            let own = window.use_keyed_state("dialog-body-scroll", cx, |_, _| gpui::ScrollHandle::new()).read(cx).clone();
+            let own = window
+                .use_keyed_state("dialog-body-scroll", cx, |_, _| gpui::ScrollHandle::new())
+                .read(cx)
+                .clone();
             let handle = self.scroll.clone().unwrap_or(own);
-            (Some(handle.clone()), self.steps.is_some().then(|| fit_check(format!("{:?}", self.id), self.a11y_title.clone().unwrap_or_default(), handle)))
+            (
+                Some(handle.clone()),
+                self.steps.is_some().then(|| {
+                    fit_check(
+                        format!("{:?}", self.id),
+                        self.a11y_title.clone().unwrap_or_default(),
+                        handle,
+                    )
+                }),
+            )
         };
         #[cfg(not(debug_assertions))]
         let (body_scroll, fits) = {
-            let own = self.more_below.then(|| window.use_keyed_state("dialog-body-scroll", cx, |_, _| gpui::ScrollHandle::new()).read(cx).clone());
+            let own = self.more_below.then(|| {
+                window
+                    .use_keyed_state("dialog-body-scroll", cx, |_, _| gpui::ScrollHandle::new())
+                    .read(cx)
+                    .clone()
+            });
             (self.scroll.clone().or(own), None::<AnyElement>)
         };
-        let below = self.more_below.then(|| body_scroll.clone()).flatten().map(more_fade);
+        let below = self
+            .more_below
+            .then(|| body_scroll.clone())
+            .flatten()
+            .map(more_fade);
         v_flex()
             .id(self.id)
             // (lane infra) a dialog to screen readers, named by its title
             .role(gpui::Role::Dialog)
             .when_some(self.a11y_title.clone(), |d, l| d.aria_label(l))
             .when_some(stood, |d, own| {
-                d.track_focus(&own).on_key_down(move |e: &gpui::KeyDownEvent, window, cx| {
-                    if e.keystroke.key != "enter" || !own.is_focused(window) {
-                        return;
-                    }
-                    cx.stop_propagation();
-                    if untouched_enter_closes(only_closes, e.is_held) {
-                        window.close_dialog(cx);
-                    }
-                })
+                d.track_focus(&own)
+                    .on_key_down(move |e: &gpui::KeyDownEvent, window, cx| {
+                        if e.keystroke.key != "enter" || !own.is_focused(window) {
+                            return;
+                        }
+                        cx.stop_propagation();
+                        if untouched_enter_closes(only_closes, e.is_held) {
+                            window.close_dialog(cx);
+                        }
+                    })
             })
             .when_some(quiet.clone().zip(enters), |d, (own, hold)| {
-                d.track_focus(&own).capture_key_down(move |e: &gpui::KeyDownEvent, window, cx| {
-                    if e.keystroke.key != "enter" || e.keystroke.modifiers.modified() {
-                        return;
-                    }
-                    let what = enter(own.is_focused(window), e.is_held, hold.ready(window));
-                    if what != Enter::Theirs {
-                        window.prevent_default();
-                        cx.stop_propagation();
-                    }
-                    if what == Enter::Main && let Some(f) = &main {
-                        f(window, cx);
-                    }
-                })
+                d.track_focus(&own)
+                    .capture_key_down(move |e: &gpui::KeyDownEvent, window, cx| {
+                        if e.keystroke.key != "enter" || e.keystroke.modifiers.modified() {
+                            return;
+                        }
+                        let what = enter(own.is_focused(window), e.is_held, hold.ready(window));
+                        if what != Enter::Theirs {
+                            window.prevent_default();
+                            cx.stop_propagation();
+                        }
+                        if what == Enter::Main
+                            && let Some(f) = &main
+                        {
+                            f(window, cx);
+                        }
+                    })
             })
             .when_some(quiet.zip(held.clone()), |d, (f, h)| {
                 let (keys, enter, own) = (h.clone(), h, f.clone());
@@ -830,9 +932,16 @@ impl RenderOnce for Frame {
                         .active(|d| d.bg(float_button_hover()))
                         .on_click(|_, window, cx| window.close_dialog(cx))
                         // (lane fixJ) the X gives in on a press
-                        .child(crate::ui::kit::alive::layer("dialog-close", crate::ui::kit::alive::Feel::press(), |pose| {
-                            Icon::new(L::X).size(px(18.)).transform(pose.transformation()).into_any_element()
-                        }))
+                        .child(crate::ui::kit::alive::layer(
+                            "dialog-close",
+                            crate::ui::kit::alive::Feel::press(),
+                            |pose| {
+                                Icon::new(L::X)
+                                    .size(px(18.))
+                                    .transform(pose.transformation())
+                                    .into_any_element()
+                            },
+                        ))
                         .child(crate::ui::kit::alive::sensor("dialog-close")),
                 )
             })
@@ -879,13 +988,26 @@ fn more_fade(scroll: gpui::ScrollHandle) -> AnyElement {
         |_, _, _| {},
         move |_, _, window, _| {
             let body = scroll.bounds();
-            if !goes_on(f32::from(scroll.max_offset().y), f32::from(scroll.offset().y)) {
+            if !goes_on(
+                f32::from(scroll.max_offset().y),
+                f32::from(scroll.offset().y),
+            ) {
                 return;
             }
             let tall = px(TALL).min(body.size.height);
-            let at = gpui::Bounds::new(gpui::point(body.origin.x, body.bottom() - tall), gpui::size(body.size.width, tall));
+            let at = gpui::Bounds::new(
+                gpui::point(body.origin.x, body.bottom() - tall),
+                gpui::size(body.size.width, tall),
+            );
             let ground = surface();
-            window.paint_quad(gpui::fill(at, gpui::linear_gradient(180., gpui::linear_color_stop(ground.opacity(0.), 0.), gpui::linear_color_stop(ground, 1.))));
+            window.paint_quad(gpui::fill(
+                at,
+                gpui::linear_gradient(
+                    180.,
+                    gpui::linear_color_stop(ground.opacity(0.), 0.),
+                    gpui::linear_color_stop(ground, 1.),
+                ),
+            ));
         },
     )
     .absolute()
@@ -907,8 +1029,14 @@ fn fit_check(id: String, title: SharedString, scroll: gpui::ScrollHandle) -> Any
     }
     gpui::canvas(
         move |_, window, _| {
-            let (tall, over) = (f32::from(scroll.bounds().size.height), f32::from(scroll.max_offset().y));
-            let said = format!("card {id} \"{title}\": body {tall:.0}, too tall by {over:.0}, window {:.0}", f32::from(window.viewport_size().height));
+            let (tall, over) = (
+                f32::from(scroll.bounds().size.height),
+                f32::from(scroll.max_offset().y),
+            );
+            let said = format!(
+                "card {id} \"{title}\": body {tall:.0}, too tall by {over:.0}, window {:.0}",
+                f32::from(window.viewport_size().height)
+            );
             LAST.with_borrow_mut(|last| {
                 if *last != said {
                     if over > 0.5 {
@@ -946,7 +1074,12 @@ pub fn text(s: impl Into<SharedString>) -> gpui::Div {
 }
 
 /// `DialogSubject`: a small card of what an action touches.
-pub fn subject(p: &Palette, icon: impl IntoElement, name: impl Into<SharedString>, small: Option<SharedString>) -> gpui::Div {
+pub fn subject(
+    p: &Palette,
+    icon: impl IntoElement,
+    name: impl Into<SharedString>,
+    small: Option<SharedString>,
+) -> gpui::Div {
     parts::hrow()
         .w_full()
         .items_center()
@@ -964,8 +1097,24 @@ pub fn subject(p: &Palette, icon: impl IntoElement, name: impl Into<SharedString
                 .min_w_0()
                 .gap(px(2.))
                 .when(crate::ui::is_rtl(), |d| d.items_end().text_right())
-                .child(div().text_size(px(15.)).line_height(px(20.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).truncate().child(name.into()))
-                .when_some(small, |d, s| d.child(div().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_secondary).child(crate::ui::dir_text::says(s)))),
+                .child(
+                    div()
+                        .text_size(px(15.))
+                        .line_height(px(20.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(p.fg_primary)
+                        .truncate()
+                        .child(name.into()),
+                )
+                .when_some(small, |d, s| {
+                    d.child(
+                        div()
+                            .text_size(px(13.))
+                            .line_height(px(18.))
+                            .text_color(p.fg_secondary)
+                            .child(crate::ui::dir_text::says(s)),
+                    )
+                }),
         )
 }
 
@@ -985,8 +1134,18 @@ pub fn text_field(
 
 /// A text of a creation card: the large name, the field, the count only when
 /// the end is near.
-pub fn card_field(window: &Window, cx: &App, label: impl Into<SharedString>, input: &Entity<InputState>, max: usize) -> AnyElement {
-    super::kit::field(("card-field", input.entity_id()), input).label(label).card().counter(max).render(window, cx)
+pub fn card_field(
+    window: &Window,
+    cx: &App,
+    label: impl Into<SharedString>,
+    input: &Entity<InputState>,
+    max: usize,
+) -> AnyElement {
+    super::kit::field(("card-field", input.entity_id()), input)
+        .label(label)
+        .card()
+        .counter(max)
+        .render(window, cx)
 }
 
 /// [`text_field`] for links and codes: left to right in Arabic too.
@@ -1014,7 +1173,8 @@ fn text_field_dir(
     let len = input.read(cx).value().chars().count();
     // (lane inputs) the one field look
     let look = FieldLook::focused(focused);
-    let frame = field_frame_still(("field", input.entity_id()), look).child(field_input(input, ltr));
+    let frame =
+        field_frame_still(("field", input.entity_id()), look).child(field_input(input, ltr));
     let frame = ease_focus(frame, ("field", input.entity_id()), look);
     v_flex()
         .w_full()
@@ -1050,12 +1210,23 @@ fn text_field_dir(
 
 /// The helper line under a field (12px muted).
 pub fn helper(p: &Palette, s: impl Into<SharedString>) -> gpui::Div {
-    div().when(crate::ui::is_rtl(), |d| d.text_right()).text_size(px(12.)).line_height(px(16.)).text_color(p.fg_muted).child(crate::ui::dir_text::says(s.into()))
+    div()
+        .when(crate::ui::is_rtl(), |d| d.text_right())
+        .text_size(px(12.))
+        .line_height(px(16.))
+        .text_color(p.fg_muted)
+        .child(crate::ui::dir_text::says(s.into()))
 }
 
 /// A field label as the web's `Form2.Select` / `TextField` draw it.
 pub fn field_label(p: &Palette, s: impl Into<SharedString>) -> gpui::Div {
-    div().when(crate::ui::is_rtl(), |d| d.text_right()).text_size(px(16.)).line_height(px(20.)).font_weight(FontWeight::MEDIUM).text_color(p.fg_primary).child(s.into())
+    div()
+        .when(crate::ui::is_rtl(), |d| d.text_right())
+        .text_size(px(16.))
+        .line_height(px(20.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(p.fg_primary)
+        .child(s.into())
 }
 
 /// A labelled select (`Form2.Select`): the label above the settings select.
@@ -1066,10 +1237,19 @@ pub fn select_field(
     value: impl Into<SharedString>,
     width: f32,
     // (lane controls) the rows are `kit::select::SelectItem`s now
-    menu: impl Fn(crate::ui::kit::select::SelectMenu, &mut Window, &mut gpui::App) -> crate::ui::kit::select::SelectMenu + 'static,
+    menu: impl Fn(
+        crate::ui::kit::select::SelectMenu,
+        &mut Window,
+        &mut gpui::App,
+    ) -> crate::ui::kit::select::SelectMenu
+    + 'static,
 ) -> gpui::Div {
     // as wide as the fields beside it, whatever the box was drawn for
-    let width = if width > 320. { super::event_parts::INNER } else { width };
+    let width = if width > 320. {
+        super::event_parts::INNER
+    } else {
+        width
+    };
     // Arabic: the label and the select sit on the right
     v_flex()
         .w_full()
@@ -1092,8 +1272,14 @@ mod tests {
         hold.drawn(start);
         hold.drawn(at(600));
         assert!(!hold.over(at(699), true));
-        assert!(hold.over(at(700), true), "later frames do not start it anew");
-        assert!(!hold.over(at(5000), false), "the press that brings the window back");
+        assert!(
+            hold.over(at(700), true),
+            "later frames do not start it anew"
+        );
+        assert!(
+            !hold.over(at(5000), false),
+            "the press that brings the window back"
+        );
         hold.again(at(6000));
         assert!(!hold.over(at(6699), true));
         assert!(hold.over(at(6700), true));
@@ -1102,17 +1288,42 @@ mod tests {
     #[test]
     fn enter_never_says_yes_by_accident() {
         assert_eq!(enter(true, false, true), Enter::Main);
-        assert_eq!(enter(true, false, false), Enter::Nothing, "the box has just come");
-        assert_eq!(enter(true, true, true), Enter::Nothing, "held since the box before");
-        assert_eq!(enter(false, true, true), Enter::Nothing, "held, on a button");
-        assert_eq!(enter(false, false, true), Enter::Theirs, "on Cancel it is Cancel's");
+        assert_eq!(
+            enter(true, false, false),
+            Enter::Nothing,
+            "the box has just come"
+        );
+        assert_eq!(
+            enter(true, true, true),
+            Enter::Nothing,
+            "held since the box before"
+        );
+        assert_eq!(
+            enter(false, true, true),
+            Enter::Nothing,
+            "held, on a button"
+        );
+        assert_eq!(
+            enter(false, false, true),
+            Enter::Theirs,
+            "on Cancel it is Cancel's"
+        );
     }
 
     #[test]
     fn enter_in_an_untouched_box_answers_nothing() {
-        assert!(!untouched_enter_closes(false, false), "neither yes nor Cancel");
-        assert!(untouched_enter_closes(true, false), "its one button closes it");
-        assert!(!untouched_enter_closes(true, true), "held since the box before");
+        assert!(
+            !untouched_enter_closes(false, false),
+            "neither yes nor Cancel"
+        );
+        assert!(
+            untouched_enter_closes(true, false),
+            "its one button closes it"
+        );
+        assert!(
+            !untouched_enter_closes(true, true),
+            "held since the box before"
+        );
     }
 
     #[test]

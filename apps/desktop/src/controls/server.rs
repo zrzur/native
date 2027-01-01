@@ -19,7 +19,9 @@ use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 
 use super::{Action, Now, To, Why};
-use crate::overlay::ws::{Handshake, MAX_HANDSHAKE, Message, WsReader, close_frame, encode_ws, handshake, text_frame};
+use crate::overlay::ws::{
+    Handshake, MAX_HANDSHAKE, Message, WsReader, close_frame, encode_ws, handshake, text_frame,
+};
 
 /// Tried in this order
 pub const PORTS: [u16; 3] = [48663, 48664, 48665];
@@ -34,11 +36,25 @@ const A_SECOND: usize = 10;
 #[derive(Debug, PartialEq)]
 pub enum Event {
     /// `known`: which permission it says it has, and its random number
-    Hello { conn: u64, name: String, known: Option<(String, String)> },
+    Hello {
+        conn: u64,
+        name: String,
+        known: Option<(String, String)>,
+    },
     /// It proved that it holds the token of this hash
-    Proven { conn: u64, hash: String },
-    Do { conn: u64, action: Action, to: To, hold: bool },
-    Closed { conn: u64 },
+    Proven {
+        conn: u64,
+        hash: String,
+    },
+    Do {
+        conn: u64,
+        action: Action,
+        to: To,
+        hold: bool,
+    },
+    Closed {
+        conn: u64,
+    },
 }
 
 /// 32 random bytes of the system as text
@@ -49,7 +65,10 @@ pub fn new_token() -> Option<String> {
 }
 
 pub fn hash(token: &str) -> String {
-    Sha256::digest(token.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+    Sha256::digest(token.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 /// Which permission a hash is, told to whoever holds the port: worth nothing
@@ -62,8 +81,14 @@ pub fn id_of(hash: &str) -> String {
 fn proof(hash: &str, who: &str, port: u16, theirs: &str, ours: &str) -> String {
     let mut key = [0u8; 64];
     key[..hash.len().min(64)].copy_from_slice(&hash.as_bytes()[..hash.len().min(64)]);
-    let inner = Sha256::new().chain_update(key.map(|b| b ^ 0x36)).chain_update(format!("{who}:{port}:{theirs}:{ours}")).finalize();
-    let outer = Sha256::new().chain_update(key.map(|b| b ^ 0x5c)).chain_update(inner).finalize();
+    let inner = Sha256::new()
+        .chain_update(key.map(|b| b ^ 0x36))
+        .chain_update(format!("{who}:{port}:{theirs}:{ours}"))
+        .finalize();
+    let outer = Sha256::new()
+        .chain_update(key.map(|b| b ^ 0x5c))
+        .chain_update(inner)
+        .finalize();
     outer.iter().map(|b| format!("{b:02x}")).collect()
 }
 
@@ -80,7 +105,12 @@ fn hang_up(stream: &TcpStream) {
     {
         use std::os::windows::io::AsRawSocket as _;
         // SAFETY: the socket is ours and open; nothing is written through the null
-        unsafe { windows_sys::Win32::System::IO::CancelIoEx(stream.as_raw_socket() as _, std::ptr::null()) };
+        unsafe {
+            windows_sys::Win32::System::IO::CancelIoEx(
+                stream.as_raw_socket() as _,
+                std::ptr::null(),
+            )
+        };
     }
 }
 
@@ -132,13 +162,18 @@ impl Drop for Server {
             conn.close();
         }
         // wakes the waiting accept, so that it sees the flag
-        let _ = TcpStream::connect_timeout(&([127, 0, 0, 1], self.port).into(), Duration::from_millis(200));
+        let _ = TcpStream::connect_timeout(
+            &([127, 0, 0, 1], self.port).into(),
+            Duration::from_millis(200),
+        );
     }
 }
 
 impl Server {
     pub fn start(tx: UnboundedSender<Event>) -> Option<Server> {
-        let listener = PORTS.iter().find_map(|p| TcpListener::bind(("127.0.0.1", *p)).ok())?;
+        let listener = PORTS
+            .iter()
+            .find_map(|p| TcpListener::bind(("127.0.0.1", *p)).ok())?;
         Server::on(listener, tx)
     }
 
@@ -164,12 +199,14 @@ impl Server {
                     }
                     let (tx, conns, mine) = (tx.clone(), conns2.clone(), open.clone());
                     let id = NEXT.fetch_add(1, Ordering::Relaxed);
-                    let _ = std::thread::Builder::new().name("controls-conn".into()).spawn(move || {
-                        serve(stream, id, &conns, &tx);
-                        lock(&conns).remove(&id);
-                        let _ = tx.unbounded_send(Event::Closed { conn: id });
-                        drop(mine);
-                    });
+                    let _ = std::thread::Builder::new()
+                        .name("controls-conn".into())
+                        .spawn(move || {
+                            serve(stream, id, &conns, &tx);
+                            lock(&conns).remove(&id);
+                            let _ = tx.unbounded_send(Event::Closed { conn: id });
+                            drop(mine);
+                        });
                 }
             })
             .ok()?;
@@ -188,11 +225,18 @@ impl Server {
 
     /// Zrzur shows that it knows the permission too, and asks for the proof
     pub fn prove(&self, conn: u64, hash: &str, theirs: &str) {
-        let Some(ours) = new_token() else { return self.refuse(conn) };
+        let Some(ours) = new_token() else {
+            return self.refuse(conn);
+        };
         if let Some(c) = lock(&self.conns).get_mut(&conn) {
-            c.owes = Some((hash.to_owned(), proof(hash, "controller", self.port, theirs, &ours)));
+            c.owes = Some((
+                hash.to_owned(),
+                proof(hash, "controller", self.port, theirs, &ours),
+            ));
             let mine = proof(hash, "zrzur", self.port, theirs, &ours);
-            c.send(&text_frame(&json!({ "type": "prove", "nonce": ours, "proof": mine })));
+            c.send(&text_frame(
+                &json!({ "type": "prove", "nonce": ours, "proof": mine }),
+            ));
         }
     }
 
@@ -218,7 +262,10 @@ impl Server {
 
     pub fn tell(&self, now: Now) {
         let frame = text_frame(&state_message(now));
-        for c in lock(&self.conns).values_mut().filter(|c| c.allowed.is_some()) {
+        for c in lock(&self.conns)
+            .values_mut()
+            .filter(|c| c.allowed.is_some())
+        {
             c.send(&frame);
         }
     }
@@ -229,7 +276,10 @@ impl Server {
 
     /// The person took the permission back
     pub fn drop_token(&self, hash: &str) {
-        for c in lock(&self.conns).values_mut().filter(|c| c.allowed.as_deref() == Some(hash)) {
+        for c in lock(&self.conns)
+            .values_mut()
+            .filter(|c| c.allowed.as_deref() == Some(hash))
+        {
             // said, so that it does not come back at once and ask again
             c.send(&text_frame(&json!({ "type": "refused" })));
             c.close();
@@ -246,8 +296,16 @@ fn answer(action: &str, done: Result<(), Why>) -> Value {
 
 /// The name as the person reads it: one line, nothing that turns the text round
 fn clean_name(name: &str) -> String {
-    let ok = |c: &char| !c.is_control() && !matches!(*c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}');
-    name.chars().filter(ok).take(MAX_NAME).collect::<String>().trim().to_owned()
+    let ok = |c: &char| {
+        !c.is_control()
+            && !matches!(*c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}')
+    };
+    name.chars()
+        .filter(ok)
+        .take(MAX_NAME)
+        .collect::<String>()
+        .trim()
+        .to_owned()
 }
 
 fn hello(conn: u64, text: &str) -> Option<Event> {
@@ -256,7 +314,11 @@ fn hello(conn: u64, text: &str) -> Option<Event> {
         return None;
     }
     let name = clean_name(v["name"].as_str()?);
-    let hex = |v: &Value, len: usize| v.as_str().filter(|t| t.len() == len && t.bytes().all(|b| b.is_ascii_hexdigit())).map(str::to_owned);
+    let hex = |v: &Value, len: usize| {
+        v.as_str()
+            .filter(|t| t.len() == len && t.bytes().all(|b| b.is_ascii_hexdigit()))
+            .map(str::to_owned)
+    };
     let known = hex(&v["id"], 16).zip(hex(&v["nonce"], 64));
     (!name.is_empty()).then_some(Event::Hello { conn, name, known })
 }
@@ -273,7 +335,12 @@ fn request(conn: u64, text: &str) -> Result<Event, Value> {
         _ => None,
     };
     match (v["type"] == "do", Action::parse(name), to) {
-        (true, Some(action), Some(to)) => Ok(Event::Do { conn, action, to, hold: v["hold"] == true }),
+        (true, Some(action), Some(to)) => Ok(Event::Do {
+            conn,
+            action,
+            to,
+            hold: v["hold"] == true,
+        }),
         _ => Err(answer(&clean_name(name), Err(Why::Unknown))),
     }
 }
@@ -295,7 +362,9 @@ fn serve(mut stream: TcpStream, id: u64, conns: &Conns, tx: &UnboundedSender<Eve
 
     let mut request_bytes: Vec<u8> = Vec::new();
     let end = loop {
-        let Some(n) = read(&mut stream, &mut buf, true) else { return };
+        let Some(n) = read(&mut stream, &mut buf, true) else {
+            return;
+        };
         request_bytes.extend_from_slice(&buf[..n]);
         if let Some(at) = request_bytes.windows(4).position(|w| w == b"\r\n\r\n") {
             break at;
@@ -315,8 +384,17 @@ fn serve(mut stream: TcpStream, id: u64, conns: &Conns, tx: &UnboundedSender<Eve
     if stream.write_all(response.as_bytes()).is_err() {
         return;
     }
-    let Ok(writer) = stream.try_clone() else { return };
-    lock(conns).insert(id, Conn { stream: writer, owes: None, allowed: None });
+    let Ok(writer) = stream.try_clone() else {
+        return;
+    };
+    lock(conns).insert(
+        id,
+        Conn {
+            stream: writer,
+            owes: None,
+            allowed: None,
+        },
+    );
     let send = |bytes: &[u8]| {
         if let Some(c) = lock(conns).get_mut(&id) {
             c.send(bytes);
@@ -340,7 +418,9 @@ fn serve(mut stream: TcpStream, id: u64, conns: &Conns, tx: &UnboundedSender<Eve
                 Message::Ping(p) => send(&encode_ws(0xA, &p)),
                 Message::Text(t) if t.len() > MAX_TEXT => return send(&close_frame(1009)),
                 Message::Text(t) if !greeted => {
-                    let Some(event) = hello(id, &t) else { return send(&close_frame(1008)) };
+                    let Some(event) = hello(id, &t) else {
+                        return send(&close_frame(1008));
+                    };
                     greeted = true;
                     let _ = tx.unbounded_send(event);
                 }
@@ -362,13 +442,17 @@ fn serve(mut stream: TcpStream, id: u64, conns: &Conns, tx: &UnboundedSender<Eve
                         return send(&close_frame(1008));
                     }
                     let now = Instant::now();
-                    while recent.front().is_some_and(|t| now.duration_since(*t) > Duration::from_secs(1)) {
+                    while recent
+                        .front()
+                        .is_some_and(|t| now.duration_since(*t) > Duration::from_secs(1))
+                    {
                         recent.pop_front();
                     }
                     match request(id, &t) {
                         // letting go of push to talk is never too fast
                         Ok(Event::Do { action, to, .. })
-                            if recent.len() >= A_SECOND && !(action == Action::Mute && to == To::On) =>
+                            if recent.len() >= A_SECOND
+                                && !(action == Action::Mute && to == To::On) =>
                         {
                             send(&text_frame(&answer(action.name(), Err(Why::TooFast))));
                         }
@@ -389,7 +473,9 @@ fn serve(mut stream: TcpStream, id: u64, conns: &Conns, tx: &UnboundedSender<Eve
             }
         }
         let owes = !proven && lock(conns).get(&id).is_some_and(|c| c.owes.is_some());
-        let Some(n) = read(&mut stream, &mut buf, !greeted || owes) else { return };
+        let Some(n) = read(&mut stream, &mut buf, !greeted || owes) else {
+            return;
+        };
         chunk.clear();
         chunk.extend_from_slice(&buf[..n]);
     }
@@ -450,7 +536,10 @@ mod tests {
 
     fn server() -> (Server, UnboundedReceiver<Event>) {
         let (tx, rx) = unbounded();
-        (Server::on(TcpListener::bind("127.0.0.1:0").unwrap(), tx).unwrap(), rx)
+        (
+            Server::on(TcpListener::bind("127.0.0.1:0").unwrap(), tx).unwrap(),
+            rx,
+        )
     }
 
     fn next(rx: &mut UnboundedReceiver<Event>) -> Event {
@@ -470,7 +559,14 @@ mod tests {
     fn greeted(server: &Server, rx: &mut UnboundedReceiver<Event>) -> (Client, u64) {
         let (mut c, _) = Client::knock(server.port, "");
         c.say(serde_json::from_str(HELLO).unwrap());
-        let Event::Hello { conn, known: None, name } = next(rx) else { panic!() };
+        let Event::Hello {
+            conn,
+            known: None,
+            name,
+        } = next(rx)
+        else {
+            panic!()
+        };
         assert_eq!(name, "Deck");
         (c, conn)
     }
@@ -478,8 +574,18 @@ mod tests {
     #[test]
     fn a_web_page_is_refused() {
         let (s, _rx) = server();
-        for origin in ["https://example.org", "null", "http://127.0.0.1", "chrome-extension://abcdefghijklmnop"] {
-            assert!(Client::knock(s.port, &format!("Origin: {origin}\r\n")).1.starts_with("HTTP/1.1 403"), "{origin}");
+        for origin in [
+            "https://example.org",
+            "null",
+            "http://127.0.0.1",
+            "chrome-extension://abcdefghijklmnop",
+        ] {
+            assert!(
+                Client::knock(s.port, &format!("Origin: {origin}\r\n"))
+                    .1
+                    .starts_with("HTTP/1.1 403"),
+                "{origin}"
+            );
         }
         assert!(Client::knock(s.port, "").1.starts_with("HTTP/1.1 101"));
     }
@@ -491,16 +597,36 @@ mod tests {
         s.ask(conn);
         assert_eq!(c.hear().unwrap()["type"], "ask");
         // nothing is told before the yes
-        s.tell(Now { in_call: true, ..Now::default() });
+        s.tell(Now {
+            in_call: true,
+            ..Now::default()
+        });
         s.ready(conn, "h", Some("t"), Now::default());
-        assert_eq!(c.hear().unwrap(), json!({ "type": "allowed", "token": "t" }));
+        assert_eq!(
+            c.hear().unwrap(),
+            json!({ "type": "allowed", "token": "t" })
+        );
         assert_eq!(c.hear().unwrap()["inCall"], false);
-        s.tell(Now { muted: true, ..Now::default() });
+        s.tell(Now {
+            muted: true,
+            ..Now::default()
+        });
         assert_eq!(c.hear().unwrap()["muted"], true);
         c.say(json!({ "type": "do", "action": "mute", "to": "off", "hold": true }));
-        assert_eq!(next(&mut rx), Event::Do { conn, action: Action::Mute, to: To::Off, hold: true });
+        assert_eq!(
+            next(&mut rx),
+            Event::Do {
+                conn,
+                action: Action::Mute,
+                to: To::Off,
+                hold: true
+            }
+        );
         s.answer(conn, Action::Mute, Ok(()));
-        assert_eq!(c.hear().unwrap(), json!({ "type": "done", "action": "mute" }));
+        assert_eq!(
+            c.hear().unwrap(),
+            json!({ "type": "done", "action": "mute" })
+        );
         c.say(json!({ "type": "do", "action": "delete" }));
         assert_eq!(c.hear().unwrap()["why"], "unknown");
         // the permission taken back
@@ -528,7 +654,14 @@ mod tests {
             while matches!(event, Event::Closed { .. }) {
                 event = next(&mut rx);
             }
-            let Event::Hello { conn, known: Some((id, theirs)), .. } = event else { panic!() };
+            let Event::Hello {
+                conn,
+                known: Some((id, theirs)),
+                ..
+            } = event
+            else {
+                panic!()
+            };
             assert_eq!((id, theirs.as_str()), (id_of(&hash), nonce.as_str()));
             s.prove(conn, &hash, &theirs);
             let m = c.hear().unwrap();
@@ -538,7 +671,13 @@ mod tests {
             (next(&mut rx), conn)
         };
         let (event, conn) = knock(&|ours| proof(&hash, "controller", s.port, &nonce, ours));
-        assert_eq!(event, Event::Proven { conn, hash: hash.clone() });
+        assert_eq!(
+            event,
+            Event::Proven {
+                conn,
+                hash: hash.clone()
+            }
+        );
         // the app's own words back, words made for another port, nothing
         for wrong in [
             &(|ours: &str| proof(&hash, "zrzur", s.port, &nonce, ours)) as &dyn Fn(&str) -> String,
@@ -553,7 +692,10 @@ mod tests {
     /// Made with Python's `hmac`: any library gives a controller the same
     #[test]
     fn the_proof_is_what_the_plugins_make() {
-        assert_eq!(proof(&hash("known"), "zrzur", 48663, "aa", "bb"), "764b34a90b5ce3989a9ad205e52f5d2ac4291d28a2329b9a894ee9171d56f98a");
+        assert_eq!(
+            proof(&hash("known"), "zrzur", 48663, "aa", "bb"),
+            "764b34a90b5ce3989a9ad205e52f5d2ac4291d28a2329b9a894ee9171d56f98a"
+        );
         assert_eq!(id_of(&hash("known")), "e56a01d2f06d4e31");
     }
 
@@ -581,9 +723,22 @@ mod tests {
         // but the microphone can always be shut
         c.say(json!({ "type": "do", "action": "mute", "to": "on" }));
         for _ in 0..A_SECOND {
-            assert!(matches!(next(&mut rx), Event::Do { action: Action::Deafen, .. }));
+            assert!(matches!(
+                next(&mut rx),
+                Event::Do {
+                    action: Action::Deafen,
+                    ..
+                }
+            ));
         }
-        assert!(matches!(next(&mut rx), Event::Do { action: Action::Mute, to: To::On, .. }));
+        assert!(matches!(
+            next(&mut rx),
+            Event::Do {
+                action: Action::Mute,
+                to: To::On,
+                ..
+            }
+        ));
         let _more: Vec<_> = (0..MOST - 1).map(|_| greeted(&s, &mut rx)).collect();
         assert_eq!(Client::knock(s.port, "").1, "");
     }
@@ -603,7 +758,13 @@ mod tests {
     fn a_name_cannot_play_tricks() {
         assert_eq!(clean_name("  Stream\u{202E} Deck\n "), "Stream Deck");
         assert_eq!(clean_name(&"x".repeat(90)).len(), MAX_NAME);
-        assert_eq!(hello(1, r#"{"type":"hello","version":1,"name":"\u200b"}"#), None);
-        assert_eq!(hello(1, r#"{"type":"hello","version":2,"name":"Deck"}"#), None);
+        assert_eq!(
+            hello(1, r#"{"type":"hello","version":1,"name":"\u200b"}"#),
+            None
+        );
+        assert_eq!(
+            hello(1, r#"{"type":"hello","version":2,"name":"Deck"}"#),
+            None
+        );
     }
 }

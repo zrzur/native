@@ -6,7 +6,9 @@
 //! open: the accent border, the field focus shadow and the magnifier in the
 //! accent's text step. Hover: a 18% frame.
 
-use gpui::{App, ElementId, Hsla, InteractiveElement as _, ParentElement as _, Styled as _, Window, px};
+use gpui::{
+    App, ElementId, Hsla, InteractiveElement as _, ParentElement as _, Styled as _, Window, px,
+};
 
 use super::presence::{Curve, lerp_color, tween};
 
@@ -15,7 +17,14 @@ pub const OPEN_W: f32 = 300.;
 
 /// The width to draw now (tweened 160 ms `ease`).
 pub fn width(id: impl Into<ElementId>, active: bool, window: &mut Window, cx: &mut App) -> f32 {
-    tween(id, if active { OPEN_W } else { REST_W }, 160, Curve::Ease, window, cx)
+    tween(
+        id,
+        if active { OPEN_W } else { REST_W },
+        160,
+        Curve::Ease,
+        window,
+        cx,
+    )
 }
 
 /// The field box with its open look eased in: `t` from [`progress`].
@@ -47,7 +56,14 @@ pub fn field(id: &'static str, t: f32) -> gpui::Stateful<gpui::Div> {
 
 /// 0 → 1 as the field opens (the colour and shadow transition, 160 ms `ease`).
 pub fn progress(id: impl Into<ElementId>, active: bool, window: &mut Window, cx: &mut App) -> f32 {
-    tween(id, if active { 1. } else { 0. }, 160, Curve::Ease, window, cx)
+    tween(
+        id,
+        if active { 1. } else { 0. },
+        160,
+        Curve::Ease,
+        window,
+        cx,
+    )
 }
 
 trait SearchExt: Sized {
@@ -57,9 +73,17 @@ trait SearchExt: Sized {
 
 impl SearchExt for gpui::Stateful<gpui::Div> {
     fn when_dir(self, rtl: bool) -> Self {
-        if rtl { self.pr(px(12.)).pl(px(4.)) } else { self.pl(px(12.)).pr(px(4.)) }
+        if rtl {
+            self.pr(px(12.)).pl(px(4.))
+        } else {
+            self.pl(px(12.)).pr(px(4.))
+        }
     }
     fn when_open(self, hover: bool, c: Hsla) -> Self {
-        if hover { self.hover(move |d| d.border_color(c)) } else { self }
+        if hover {
+            self.hover(move |d| d.border_color(c))
+        } else {
+            self
+        }
     }
 }

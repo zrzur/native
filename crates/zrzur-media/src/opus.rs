@@ -89,7 +89,9 @@ pub fn ogg_packets(data: &[u8]) -> Result<Packets> {
             let rest = data.get(pos + 1..).unwrap_or_default();
             match rest.windows(4).position(|w| w == b"OggS") {
                 Some(i) => {
-                    pos = pos.checked_add(1 + i).ok_or_else(|| anyhow!("ogg: bad position"))?;
+                    pos = pos
+                        .checked_add(1 + i)
+                        .ok_or_else(|| anyhow!("ogg: bad position"))?;
                     continue;
                 }
                 None => break,
@@ -99,11 +101,15 @@ pub fn ogg_packets(data: &[u8]) -> Result<Packets> {
         let granule = u64::from_le_bytes(header[6..14].try_into().unwrap_or([0; 8]));
         let page_serial = u32::from_le_bytes(header[14..18].try_into().unwrap_or([0; 4]));
         let segs = header[26] as usize;
-        let table_at = pos.checked_add(27).ok_or_else(|| anyhow!("ogg: bad position"))?;
+        let table_at = pos
+            .checked_add(27)
+            .ok_or_else(|| anyhow!("ogg: bad position"))?;
         let table = slice(data, table_at, segs, "ogg: page")?;
         // at most 255 segments of 255 bytes each
         let body_len: usize = table.iter().map(|&b| b as usize).sum();
-        let body_at = table_at.checked_add(segs).ok_or_else(|| anyhow!("ogg: bad position"))?;
+        let body_at = table_at
+            .checked_add(segs)
+            .ok_or_else(|| anyhow!("ogg: bad position"))?;
         let body = slice(data, body_at, body_len, "ogg: page")?;
         pos = body_at + body_len;
 
@@ -237,15 +243,23 @@ pub fn webm_packets(data: &[u8]) -> Result<Packets> {
             finish_entry(&mut entry, &mut opus_track, &mut p)?;
             entry_end = usize::MAX;
         }
-        let Some((id, il)) = read_id(data, pos) else { break };
-        let Some((size, sl)) = pos.checked_add(il).and_then(|at| read_size(data, at)) else { break };
-        let Some(body) = pos.checked_add(il + sl) else { break };
+        let Some((id, il)) = read_id(data, pos) else {
+            break;
+        };
+        let Some((size, sl)) = pos.checked_add(il).and_then(|at| read_size(data, at)) else {
+            break;
+        };
+        let Some(body) = pos.checked_add(il + sl) else {
+            break;
+        };
         // a size that does not fit in memory runs past the end of the data
         let size = size.map(|s| usize::try_from(s).unwrap_or(usize::MAX));
         match id {
             0x1A45_DFA3 => {
                 // EBML header: skip it
-                let Some(s) = size else { bail!("webm: bad header") };
+                let Some(s) = size else {
+                    bail!("webm: bad header")
+                };
                 pos = body.saturating_add(s);
             }
             SEGMENT | TRACKS | CLUSTER | BLOCK_GROUP | AUDIO => pos = body,
@@ -297,7 +311,9 @@ pub fn webm_packets(data: &[u8]) -> Result<Packets> {
 /// A block of another track is skipped; a block whose lace sizes do not
 /// fit in it is an error.
 fn block(b: &[u8], track: u64, out: &mut Vec<Vec<u8>>) -> Result<()> {
-    let Some((Some(n), nl)) = read_size(b, 0) else { return Ok(()) };
+    let Some((Some(n), nl)) = read_size(b, 0) else {
+        return Ok(());
+    };
     if n != track {
         return Ok(());
     }
@@ -351,12 +367,16 @@ fn block(b: &[u8], track: u64, out: &mut Vec<Vec<u8>>) -> Result<()> {
         }
         3 => {
             // EBML: first size, then signed differences
-            let Some((Some(first), l)) = read_size(b, at) else { bail!("webm: bad lace size") };
+            let Some((Some(first), l)) = read_size(b, at) else {
+                bail!("webm: bad lace size")
+            };
             at += l;
             let mut s = i64::try_from(first).map_err(|_| anyhow!("webm: bad lace size"))?;
             let mut raw_sizes = vec![s];
             for _ in 1..count - 1 {
-                let Some((Some(raw), l)) = read_size(b, at) else { bail!("webm: bad lace size") };
+                let Some((Some(raw), l)) = read_size(b, at) else {
+                    bail!("webm: bad lace size")
+                };
                 at += l;
                 // signed: the unsigned value minus (2^(7l-1) - 1)
                 let bias = (1i64 << (7 * l - 1)) - 1;
@@ -364,7 +384,9 @@ fn block(b: &[u8], track: u64, out: &mut Vec<Vec<u8>>) -> Result<()> {
                     .ok()
                     .and_then(|r| r.checked_sub(bias))
                     .ok_or_else(|| anyhow!("webm: bad lace size"))?;
-                s = s.checked_add(diff).ok_or_else(|| anyhow!("webm: bad lace size"))?;
+                s = s
+                    .checked_add(diff)
+                    .ok_or_else(|| anyhow!("webm: bad lace size"))?;
                 raw_sizes.push(s);
             }
             for s in raw_sizes {
@@ -385,7 +407,11 @@ fn block(b: &[u8], track: u64, out: &mut Vec<Vec<u8>>) -> Result<()> {
         }
     }
     // the last frame is what is left
-    let last = b.len().checked_sub(at).and_then(|l| l.checked_sub(used)).ok_or_else(cut)?;
+    let last = b
+        .len()
+        .checked_sub(at)
+        .and_then(|l| l.checked_sub(used))
+        .ok_or_else(cut)?;
     sizes.push(last);
     for s in sizes {
         let frame = slice(b, at, s, "webm: frame")?;
@@ -426,7 +452,10 @@ impl Pcm {
         if c == 1 {
             return self.samples.clone();
         }
-        self.samples.chunks(c).map(|f| f.iter().sum::<f32>() / c as f32).collect()
+        self.samples
+            .chunks(c)
+            .map(|f| f.iter().sum::<f32>() / c as f32)
+            .collect()
     }
 }
 
@@ -460,7 +489,8 @@ mod ffi {
     }
     // libopus inside the WebRTC library the voice crate links (webrtc-sys)
     unsafe extern "C" {
-        pub fn opus_decoder_create(fs: i32, channels: c_int, error: *mut c_int) -> *mut OpusDecoder;
+        pub fn opus_decoder_create(fs: i32, channels: c_int, error: *mut c_int)
+        -> *mut OpusDecoder;
         pub fn opus_decode_float(
             st: *mut OpusDecoder,
             data: *const c_uchar,
@@ -538,7 +568,10 @@ fn decode_packets(p: &Packets) -> Result<Pcm> {
         let g = 10f32.powf(p.gain_db / 20.0);
         out.iter_mut().for_each(|s| *s *= g);
     }
-    Ok(Pcm { samples: out, channels: ch as u16 })
+    Ok(Pcm {
+        samples: out,
+        channels: ch as u16,
+    })
 }
 
 #[cfg(not(feature = "libopus"))]
@@ -624,8 +657,13 @@ mod tests {
     fn webm_as_chrome_records_it() {
         // EBML header, then a Segment and a Cluster of unknown size
         let mut f = el(&[0x1A, 0x45, 0xDF, 0xA3], &el(&[0x42, 0x82], b"webm"));
-        f.extend_from_slice(&[0x18, 0x53, 0x80, 0x67, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]);
-        f.extend(el(&[0x15, 0x49, 0xA9, 0x66], &el(&[0x2A, 0xD7, 0xB1], &[0x0F, 0x42, 0x40])));
+        f.extend_from_slice(&[
+            0x18, 0x53, 0x80, 0x67, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+        ]);
+        f.extend(el(
+            &[0x15, 0x49, 0xA9, 0x66],
+            &el(&[0x2A, 0xD7, 0xB1], &[0x0F, 0x42, 0x40]),
+        ));
         let mut entry = el(&[0xD7], &[1]);
         entry.extend(el(&[0x86], b"A_OPUS"));
         entry.extend(el(&[0x63, 0xA2], &head(2, 120)));
@@ -645,7 +683,9 @@ mod tests {
     /// A minimal WebM with one Opus track and one SimpleBlock body
     fn webm_with_block(block: &[u8]) -> Vec<u8> {
         let mut f = el(&[0x1A, 0x45, 0xDF, 0xA3], &el(&[0x42, 0x82], b"webm"));
-        f.extend_from_slice(&[0x18, 0x53, 0x80, 0x67, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]);
+        f.extend_from_slice(&[
+            0x18, 0x53, 0x80, 0x67, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+        ]);
         let mut entry = el(&[0xD7], &[1]);
         entry.extend(el(&[0x86], b"A_OPUS"));
         entry.extend(el(&[0x63, 0xA2], &head(1, 0)));
@@ -657,7 +697,9 @@ mod tests {
 
     fn webm_seed() -> Vec<u8> {
         let mut f = el(&[0x1A, 0x45, 0xDF, 0xA3], &el(&[0x42, 0x82], b"webm"));
-        f.extend_from_slice(&[0x18, 0x53, 0x80, 0x67, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]);
+        f.extend_from_slice(&[
+            0x18, 0x53, 0x80, 0x67, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+        ]);
         let mut entry = el(&[0xD7], &[1]);
         entry.extend(el(&[0x86], b"A_OPUS"));
         entry.extend(el(&[0x63, 0xA2], &head(2, 120)));
@@ -667,7 +709,10 @@ mod tests {
         f.extend(el(&[0xA3], &[0x81, 0, 0, 0x80, 7, 7, 7]));
         // Xiph, EBML and fixed lacing, three frames each
         f.extend(el(&[0xA3], &[0x81, 0, 0, 0x82, 2, 1, 2, 1, 2, 2, 3, 3, 3]));
-        f.extend(el(&[0xA3], &[0x81, 0, 0, 0x86, 2, 0x81, 0xC0, 1, 2, 2, 3, 3, 3]));
+        f.extend(el(
+            &[0xA3],
+            &[0x81, 0, 0, 0x86, 2, 0x81, 0xC0, 1, 2, 2, 3, 3, 3],
+        ));
         f.extend(el(&[0xA3], &[0x81, 0, 0, 0x84, 2, 1, 1, 2, 2, 3, 3]));
         f.extend(el(&[0xA0], &el(&[0xA1], &[0x81, 0, 20, 0, 8, 8])));
         f
@@ -724,7 +769,12 @@ mod tests {
         // EBML lacing: a size larger than what is left of the block
         assert!(packets(&webm_with_block(&[0x81, 0, 0, 0x86, 1, 0x85, 1, 2])).is_err());
         // EBML lacing: a negative size
-        assert!(packets(&webm_with_block(&[0x81, 0, 0, 0x86, 2, 0x81, 0x80, 1, 2, 3])).is_err());
+        assert!(
+            packets(&webm_with_block(&[
+                0x81, 0, 0, 0x86, 2, 0x81, 0x80, 1, 2, 3
+            ]))
+            .is_err()
+        );
         // Xiph lacing: sizes past the end of the block
         assert!(packets(&webm_with_block(&[0x81, 0, 0, 0x82, 1, 255, 255, 10, 1, 2])).is_err());
         // a block with no room for its header
@@ -798,8 +848,11 @@ mod tests {
         }
         // random bodies behind each container's magic
         for i in 0..10_000 {
-            let mut d: Vec<u8> =
-                if i % 2 == 0 { b"OggS".to_vec() } else { vec![0x1A, 0x45, 0xDF, 0xA3] };
+            let mut d: Vec<u8> = if i % 2 == 0 {
+                b"OggS".to_vec()
+            } else {
+                vec![0x1A, 0x45, 0xDF, 0xA3]
+            };
             let n = r.below(256);
             d.extend((0..n).map(|_| r.next() as u8));
             let _ = packets(&d);
@@ -846,7 +899,13 @@ mod tests {
             let at = ((i * 50 + chunk.len()) * 960).min(total) as u64;
             // (the flush frame's page ends at the real end, as RFC 7845 4.4)
             let last = (i + 1) * 50 >= packets.len();
-            page(&mut f, &refs, 312 + at, if last { 4 } else { 0 }, 2 + i as u32);
+            page(
+                &mut f,
+                &refs,
+                312 + at,
+                if last { 4 } else { 0 },
+                2 + i as u32,
+            );
         }
         if let Ok(out) = std::env::var("ZRZUR_OPUS_OUT") {
             std::fs::write(&out, &f).unwrap();
@@ -858,7 +917,9 @@ mod tests {
         assert!(peak > 0.15 && peak < 0.4, "{peak}");
         // WebM
         let mut w = el(&[0x1A, 0x45, 0xDF, 0xA3], &el(&[0x42, 0x82], b"webm"));
-        w.extend_from_slice(&[0x18, 0x53, 0x80, 0x67, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]);
+        w.extend_from_slice(&[
+            0x18, 0x53, 0x80, 0x67, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+        ]);
         let mut entry = el(&[0xD7], &[1]);
         entry.extend(el(&[0x86], b"A_OPUS"));
         entry.extend(el(&[0x63, 0xA2], &head(1, 312)));
@@ -872,15 +933,27 @@ mod tests {
         let pcm = decode(&w).unwrap();
         // (WebM has no end position: the flush frame's 20 ms stay)
         assert!((pcm.seconds() - 10.0).abs() < 0.03, "{}", pcm.seconds());
-        println!("round trip: ogg {} bytes, webm {} bytes, 10.00 s each", f.len(), w.len());
+        println!(
+            "round trip: ogg {} bytes, webm {} bytes, 10.00 s each",
+            f.len(),
+            w.len()
+        );
     }
 
     /// `ZRZUR_OPUS_FILE=<path> cargo test -p zrzur-media --features libopus opus_of_file -- --nocapture`
     #[test]
     fn opus_of_file() {
-        let Ok(path) = std::env::var("ZRZUR_OPUS_FILE") else { return };
+        let Ok(path) = std::env::var("ZRZUR_OPUS_FILE") else {
+            return;
+        };
         let data = std::fs::read(&path).unwrap();
         let p = packets(&data).unwrap();
-        println!("{} packets, {} ch, pre-skip {}, end {:?}", p.packets.len(), p.channels, p.pre_skip, p.end_granule);
+        println!(
+            "{} packets, {} ch, pre-skip {}, end {:?}",
+            p.packets.len(),
+            p.channels,
+            p.pre_skip,
+            p.end_granule
+        );
     }
 }

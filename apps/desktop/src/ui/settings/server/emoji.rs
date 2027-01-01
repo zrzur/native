@@ -187,13 +187,19 @@ impl EmojiPage {
                 let weak = this.clone();
                 let _ = this.update_in(cx, |_, window, cx| {
                     let options = crate::ui::modals::crop::CropOptions::emoji().max_size(max);
-                    crate::ui::modals::crop::crop_then(path, options, window, cx, move |path, _, cx| {
-                        let _ = weak.update(cx, |this, cx| {
-                            this.file = Some(path);
-                            this.error = None;
-                            cx.notify();
-                        });
-                    });
+                    crate::ui::modals::crop::crop_then(
+                        path,
+                        options,
+                        window,
+                        cx,
+                        move |path, _, cx| {
+                            let _ = weak.update(cx, |this, cx| {
+                                this.file = Some(path);
+                                this.error = None;
+                                cx.notify();
+                            });
+                        },
+                    );
                 });
             }
         })
@@ -537,19 +543,18 @@ impl Render for EmojiPage {
                     cx.stop_propagation();
                     this.open_rename(e1.clone(), window, cx);
                 }));
-                let delete =
-                    danger_tool(
-                        &p,
-                        SharedString::from(format!("emoji-delete-{}", emoji.id)),
-                        L::Trash,
-                    )
-                    .tooltip(|w, cx| {
-                        crate::ui::kit::tooltip::tooltip(t("Delete emoji").into_owned())(w, cx)
-                    })
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        cx.stop_propagation();
-                        this.open_delete(e2.clone(), window, cx)
-                    }));
+                let delete = danger_tool(
+                    &p,
+                    SharedString::from(format!("emoji-delete-{}", emoji.id)),
+                    L::Trash,
+                )
+                .tooltip(|w, cx| {
+                    crate::ui::kit::tooltip::tooltip(t("Delete emoji").into_owned())(w, cx)
+                })
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    this.open_delete(e2.clone(), window, cx)
+                }));
                 // (lane gaps) EmojiList.tsx: the row opens `emoji_preview`
                 let preview: std::rc::Rc<dyn Fn(&mut Window, &mut gpui::App)> = {
                     let (st, id, name) = (self.state.clone(), emoji.id.clone(), emoji.name.clone());

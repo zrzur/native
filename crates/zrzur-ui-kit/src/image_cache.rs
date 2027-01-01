@@ -16,7 +16,10 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use gpui::{App, AppContext as _, Entity, ImageCache, ImageCacheError, ImageCacheItem, RenderImage, Resource, WeakEntity, Window};
+use gpui::{
+    App, AppContext as _, Entity, ImageCache, ImageCacheError, ImageCacheItem, RenderImage,
+    Resource, WeakEntity, Window,
+};
 
 /// Decoded bytes kept before old pictures are let go (40 MB since 27.0.1,
 /// when the Designs art started decoding at its shown size too: 64 MB held
@@ -45,7 +48,12 @@ pub struct LruImageCache {
 
 impl LruImageCache {
     pub fn new(cx: &mut App) -> Entity<Self> {
-        let cache = cx.new(|cx| LruImageCache { items: HashMap::new(), total: 0, sweep_pending: false, me: cx.weak_entity() });
+        let cache = cx.new(|cx| LruImageCache {
+            items: HashMap::new(),
+            total: 0,
+            sweep_pending: false,
+            me: cx.weak_entity(),
+        });
         cx.observe_release(&cache, |cache, cx| {
             for (_, e) in std::mem::take(&mut cache.items) {
                 if let Some(Ok(image)) = e.item.get() {
@@ -95,7 +103,10 @@ impl LruImageCache {
         self.total = 0;
         HELD_BYTES.store(0, std::sync::atomic::Ordering::Relaxed);
         HELD_COUNT.store(0, std::sync::atomic::Ordering::Relaxed);
-        log::debug!("[images] out of sight: {} MB of pictures let go", freed / (1024 * 1024));
+        log::debug!(
+            "[images] out of sight: {} MB of pictures let go",
+            freed / (1024 * 1024)
+        );
     }
 
     /// Drops the least recently drawn pictures until the total is under the
@@ -124,22 +135,32 @@ impl LruImageCache {
                 }
             }
         }
-        log::debug!("[images] kept {} pictures, {} MB", self.items.len(), self.total / (1024 * 1024));
+        log::debug!(
+            "[images] kept {} pictures, {} MB",
+            self.items.len(),
+            self.total / (1024 * 1024)
+        );
     }
 }
 
 impl ImageCache for LruImageCache {
-    fn load(&mut self, resource: &Resource, window: &mut Window, cx: &mut App) -> Option<Result<Arc<RenderImage>, ImageCacheError>> {
+    fn load(
+        &mut self,
+        resource: &Resource,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<Result<Arc<RenderImage>, ImageCacheError>> {
         let mut h = DefaultHasher::new();
         resource.hash(&mut h);
         let key = h.finish();
-        let entry = self
-            .items
-            .entry(key)
-            .or_insert_with(|| {
-                crate::host::count("image cache: new picture");
-                Entry { item: ImageCacheItem::new(resource, cx), used: Instant::now(), bytes: 0 }
-            });
+        let entry = self.items.entry(key).or_insert_with(|| {
+            crate::host::count("image cache: new picture");
+            Entry {
+                item: ImageCacheItem::new(resource, cx),
+                used: Instant::now(),
+                bytes: 0,
+            }
+        });
         entry.used = Instant::now();
         let result = entry.item.use_image(window);
         if entry.bytes == 0
@@ -197,7 +218,10 @@ pub fn shared(cx: &mut App) -> Entity<LruImageCache> {
 /// keep-forever cache.
 pub fn held(child: impl gpui::IntoElement, cx: &mut App) -> gpui::AnyElement {
     use gpui::{IntoElement as _, ParentElement as _, Styled as _};
-    gpui::image_cache(shared(cx)).w_full().child(child).into_any_element()
+    gpui::image_cache(shared(cx))
+        .w_full()
+        .child(child)
+        .into_any_element()
 }
 
 /// `url` with a size hint: the picture is decoded scaled down to cover a box
@@ -216,20 +240,33 @@ pub fn fit(url: &str, w: f32, h: f32, scale: f32) -> String {
         px.div_ceil(64) * 64
     };
     let base = url.split(gpui::IMAGE_FIT_FRAGMENT).next().unwrap_or(url);
-    format!("{base}{}{}x{}", gpui::IMAGE_FIT_FRAGMENT, device(w), device(h))
+    format!(
+        "{base}{}{}x{}",
+        gpui::IMAGE_FIT_FRAGMENT,
+        device(w),
+        device(h)
+    )
 }
 
 static SCALE_BITS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3f80_0000); // 1.0
 
 /// The main window's scale factor, kept by its render for [`fit_shown`].
 pub fn set_scale(scale: f32) {
-    SCALE_BITS.store(scale.clamp(1., 4.).to_bits(), std::sync::atomic::Ordering::Relaxed);
+    SCALE_BITS.store(
+        scale.clamp(1., 4.).to_bits(),
+        std::sync::atomic::Ordering::Relaxed,
+    );
 }
 
 /// [`fit`] at the main window's scale factor, for code that has no window at
 /// hand (message rows, markdown, embeds).
 pub fn fit_shown(url: &str, w: f32, h: f32) -> String {
-    fit(url, w, h, f32::from_bits(SCALE_BITS.load(std::sync::atomic::Ordering::Relaxed)))
+    fit(
+        url,
+        w,
+        h,
+        f32::from_bits(SCALE_BITS.load(std::sync::atomic::Ordering::Relaxed)),
+    )
 }
 
 /// `held` for every row a `uniform_list` asks for.
@@ -243,10 +280,22 @@ mod tests {
 
     #[test]
     fn fit_hint_rounds_up_to_64_device_pixels() {
-        assert_eq!(fit("https://f/banners/a", 480., 100., 1.), "https://f/banners/a#zrzur-fit=512x128");
-        assert_eq!(fit("https://f/banners/a", 480., 100., 1.5), "https://f/banners/a#zrzur-fit=768x192");
+        assert_eq!(
+            fit("https://f/banners/a", 480., 100., 1.),
+            "https://f/banners/a#zrzur-fit=512x128"
+        );
+        assert_eq!(
+            fit("https://f/banners/a", 480., 100., 1.5),
+            "https://f/banners/a#zrzur-fit=768x192"
+        );
         // a hint already there is replaced, not stacked
-        assert_eq!(fit("https://f/a#zrzur-fit=64x64", 10., 10., 1.), "https://f/a#zrzur-fit=64x64");
-        assert_eq!(fit("frame/avatars/a.webp", 10., 10., 1.), "frame/avatars/a.webp");
+        assert_eq!(
+            fit("https://f/a#zrzur-fit=64x64", 10., 10., 1.),
+            "https://f/a#zrzur-fit=64x64"
+        );
+        assert_eq!(
+            fit("frame/avatars/a.webp", 10., 10., 1.),
+            "frame/avatars/a.webp"
+        );
     }
 }

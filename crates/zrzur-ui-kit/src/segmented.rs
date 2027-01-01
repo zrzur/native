@@ -91,7 +91,11 @@ impl RenderOnce for Segmented {
                             .id(super::sub(&self.id, i))
                             .role(gpui::Role::RadioButton) // (lane infra)
                             .aria_label(label.clone())
-                            .aria_toggled(if checked { gpui::Toggled::True } else { gpui::Toggled::False })
+                            .aria_toggled(if checked {
+                                gpui::Toggled::True
+                            } else {
+                                gpui::Toggled::False
+                            })
                             .aria_position_in_set(i + 1)
                             .aria_size_of_set(count)
                             .h(px(30.))
@@ -111,7 +115,11 @@ impl RenderOnce for Segmented {
                                     .hover(move |s| s.text_color(hover_fg).bg(hover_bg))
                             })
                             .when(enabled, |d| {
-                                d.tab_index(0).on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default()).focus_visible(move |s| s.shadow(focus_ring(focus)))
+                                d.tab_index(0)
+                                    .on_mouse_down(gpui::MouseButton::Left, |_, w, _| {
+                                        w.prevent_default()
+                                    })
+                                    .focus_visible(move |s| s.shadow(focus_ring(focus)))
                             })
                             .when_some(ic, |d, n| d.child(icon(n, 16., fg)))
                             .child(label)

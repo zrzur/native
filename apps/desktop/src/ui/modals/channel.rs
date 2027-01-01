@@ -8,9 +8,9 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Window, div, prelude::FluentBuilder, px, uniform_list,
+    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Window,
+    div, prelude::FluentBuilder, px, uniform_list,
 };
 use gpui_component::{
     Icon, WindowExt as _,
@@ -238,7 +238,11 @@ impl CreateChannel {
                 window,
                 cx,
             ),
-            "step" => self.go(arg.parse::<usize>().unwrap_or(1).saturating_sub(1), window, cx),
+            "step" => self.go(
+                arg.parse::<usize>().unwrap_or(1).saturating_sub(1),
+                window,
+                cx,
+            ),
             "private" => self.private = !self.private,
             "ok" => self.create(window, cx),
             _ => {}
@@ -385,9 +389,18 @@ impl Render for CreateChannel {
         let mut types = v_flex().w_full().gap(px(8.));
         for kind in kinds {
             let w = weak.clone();
-            types = types.child(event_parts::choice(&p, kind.id(), kind.icon(), kind.label(), kind.hint(), self.kind == kind, move |window, cx| {
-                w.update(cx, |this, cx| this.set_kind(kind, window, cx)).ok();
-            }));
+            types = types.child(event_parts::choice(
+                &p,
+                kind.id(),
+                kind.icon(),
+                kind.label(),
+                kind.hint(),
+                self.kind == kind,
+                move |window, cx| {
+                    w.update(cx, |this, cx| this.set_kind(kind, window, cx))
+                        .ok();
+                },
+            ));
         }
         let voice_like = matches!(self.kind, ChannelKind::Voice | ChannelKind::Stage);
         let mut name_field = kit::field("channel-name", &self.name)
@@ -409,7 +422,14 @@ impl Render for CreateChannel {
         let w = weak.clone();
         let card = Frame::new("create-channel")
             .creation()
-            .title(if step == 0 { t("What kind of channel?") } else { t("What is it called?") }.into_owned())
+            .title(
+                if step == 0 {
+                    t("What kind of channel?")
+                } else {
+                    t("What is it called?")
+                }
+                .into_owned(),
+            )
             .description(description)
             .steps(event_parts::steps_line(
                 &p,
@@ -423,48 +443,56 @@ impl Render for CreateChannel {
             .disabled(self.busy)
             .error(self.error.clone());
         if step == 0 {
-            return card.action(Action::cancel()).action(Action::new(t("Next").into_owned()).on_click(go(1))).child(types);
+            return card
+                .action(Action::cancel())
+                .action(Action::new(t("Next").into_owned()).on_click(go(1)))
+                .child(types);
         }
         let w = weak.clone();
-        card.action(Action::new(t("Back").into_owned()).variant(ActionVariant::Text).start().on_click(go(0)))
-            .action(Action::cancel())
-            .action(
-                Action::new(t("Create channel").into_owned())
-                    .disabled(!self.can_submit(cx))
-                    .loading(self.busy)
-                    .on_click(move |window, cx| {
-                        w.update(cx, |this, cx| this.create(window, cx)).ok();
-                    }),
-            )
-            .child(
-                v_flex()
-                    .w_full()
-                    .gap(px(16.))
-                    .child(name_field.render(window, cx))
-                    .child(
-                        kit::field("channel-description", &self.description)
-                            .label(t("Description (optional)").into_owned())
-                            .card()
-                            .disabled(self.busy)
-                            .render(window, cx),
-                    )
-                    .child(event_parts::switch_box(
-                        &p,
-                        "channel-private",
-                        Some(L::Lock),
-                        t("Private channel").into_owned(),
-                        t("Only you and the roles or members you add can see it.").into_owned(),
-                        self.private,
-                        move |v, _, cx| {
-                            toggle_weak
-                                .update(cx, |this, cx| {
-                                    this.private = v;
-                                    cx.notify();
-                                })
-                                .ok();
-                        },
-                    )),
-            )
+        card.action(
+            Action::new(t("Back").into_owned())
+                .variant(ActionVariant::Text)
+                .start()
+                .on_click(go(0)),
+        )
+        .action(Action::cancel())
+        .action(
+            Action::new(t("Create channel").into_owned())
+                .disabled(!self.can_submit(cx))
+                .loading(self.busy)
+                .on_click(move |window, cx| {
+                    w.update(cx, |this, cx| this.create(window, cx)).ok();
+                }),
+        )
+        .child(
+            v_flex()
+                .w_full()
+                .gap(px(16.))
+                .child(name_field.render(window, cx))
+                .child(
+                    kit::field("channel-description", &self.description)
+                        .label(t("Description (optional)").into_owned())
+                        .card()
+                        .disabled(self.busy)
+                        .render(window, cx),
+                )
+                .child(event_parts::switch_box(
+                    &p,
+                    "channel-private",
+                    Some(L::Lock),
+                    t("Private channel").into_owned(),
+                    t("Only you and the roles or members you add can see it.").into_owned(),
+                    self.private,
+                    move |v, _, cx| {
+                        toggle_weak
+                            .update(cx, |this, cx| {
+                                this.private = v;
+                                cx.notify();
+                            })
+                            .ok();
+                    },
+                )),
+        )
     }
 }
 
@@ -666,7 +694,10 @@ pub fn delete_channel(
         }) => (
             Kind::Delete,
             name.clone(),
-            tf("Delete {0}?", &[arg(crate::ui::pages::applications::isolate(&name))]),
+            tf(
+                "Delete {0}?",
+                &[arg(crate::ui::pages::applications::isolate(&name))],
+            ),
             t("Once it's deleted, there's no going back."),
             t("Delete"),
             ticket
@@ -677,7 +708,10 @@ pub fn delete_channel(
         Some(v0::Channel::Group { name, .. }) => (
             Kind::Leave,
             name.clone(),
-            tf("Leave {0}?", &[arg(crate::ui::pages::applications::isolate(&name))]),
+            tf(
+                "Leave {0}?",
+                &[arg(crate::ui::pages::applications::isolate(&name))],
+            ),
             t("You won't be able to rejoin unless you are re-invited."),
             t("Leave"),
             None,
@@ -816,7 +850,12 @@ impl Render for DeleteChannel {
             .action(confirm)
             .when(self.kind == Kind::Delete, |f| {
                 let s = self.state.read(cx);
-                let is_forum = |id: &String| matches!(s.store.channels.get(id), Some(v0::Channel::TextChannel { forum: Some(_), .. }));
+                let is_forum = |id: &String| {
+                    matches!(
+                        s.store.channels.get(id),
+                        Some(v0::Channel::TextChannel { forum: Some(_), .. })
+                    )
+                };
                 let what = match crate::ui::channel_glyph::parent(s, &self.channel) {
                     Some(parent) if is_forum(&parent) => t("The post and all of its messages"),
                     Some(_) => t("The thread and all of its messages"),
@@ -824,7 +863,11 @@ impl Render for DeleteChannel {
                 };
                 f.child(frame::subject(
                     &p,
-                    crate::ui::menus::icons::icon(crate::ui::channel_glyph::channel_glyph(s, &self.channel), 20., crate::ui::chat::tokens::icon_muted()),
+                    crate::ui::menus::icons::icon(
+                        crate::ui::channel_glyph::channel_glyph(s, &self.channel),
+                        20.,
+                        crate::ui::chat::tokens::icon_muted(),
+                    ),
                     self.name.clone(),
                     Some(what.into_owned().into()),
                 ))
@@ -925,7 +968,11 @@ impl CreateGroup {
                 .search
                 .update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
             "pick" => self.toggle(arg),
-            "step" => self.go(arg.parse::<usize>().unwrap_or(1).saturating_sub(1), window, cx),
+            "step" => self.go(
+                arg.parse::<usize>().unwrap_or(1).saturating_sub(1),
+                window,
+                cx,
+            ),
             "ok" => self.create(window, cx),
             _ => {}
         }
@@ -936,7 +983,11 @@ impl CreateGroup {
         self.step = step.min(1);
         self.reached = self.reached.max(self.step);
         self.error = None;
-        let field = if self.step == 0 { &self.search } else { &self.name };
+        let field = if self.step == 0 {
+            &self.search
+        } else {
+            &self.name
+        };
         field.clone().update(cx, |s, cx| s.focus(window, cx));
         cx.notify();
     }
@@ -1047,7 +1098,11 @@ impl CreateGroup {
                             .cursor_pointer()
                             // (lane features) picked: an accent border, no tick (Maher: no circled checks)
                             .border_1()
-                            .border_color(if picked { p.accent } else { gpui::transparent_black() })
+                            .border_color(if picked {
+                                p.accent
+                            } else {
+                                gpui::transparent_black()
+                            })
                             .when(!picked, move |d| d.hover(move |s| s.bg(hover)))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.toggle(&uid);
@@ -1065,7 +1120,7 @@ impl CreateGroup {
                                         32.,
                                     ))
                                     .child(div().min_w_0().truncate().child(name)),
-                            )
+                            ),
                     )
                     .into_any_element(),
             );
@@ -1076,7 +1131,10 @@ impl CreateGroup {
 
 impl Render for CreateGroup {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Conversations, window);
+        crate::ui::stream_privacy::private(
+            crate::ui::stream_privacy::Private::Conversations,
+            window,
+        );
         let count = self.users(cx).len();
         let picked = self.picked.len();
         let weak = cx.weak_entity();
@@ -1090,9 +1148,15 @@ impl Render for CreateGroup {
         };
         let w = weak.clone();
         let (title, line) = if step == 0 {
-            (t("Who is in the group?"), t("Pick your friends; more can join later."))
+            (
+                t("Who is in the group?"),
+                t("Pick your friends; more can join later."),
+            )
         } else {
-            (t("What is the group called?"), t("Everyone in it sees this name."))
+            (
+                t("What is the group called?"),
+                t("Everyone in it sees this name."),
+            )
         };
         let card = Frame::new("create-group")
             .creation()
@@ -1109,56 +1173,75 @@ impl Render for CreateGroup {
             ))
             .disabled(self.busy)
             .error(self.error.clone());
-        let chosen = (picked > 0)
-            .then(|| event_parts::hint(&p, tf("{0, plural, one {# selected} other {# selected}}", &[picked.into()])));
+        let chosen = (picked > 0).then(|| {
+            event_parts::hint(
+                &p,
+                tf(
+                    "{0, plural, one {# selected} other {# selected}}",
+                    &[picked.into()],
+                ),
+            )
+        });
         if step == 0 {
-            return card.action(Action::cancel()).action(Action::new(t("Next").into_owned()).on_click(go(1))).child(
-                v_flex()
-                    .w_full()
-                    .gap(px(8.))
-                    .child(event_parts::label(&p, t("Select members to add").into_owned(), false))
-                    .child(frame::text_field(window, cx, None, &self.search, None))
-                    .children(chosen)
-                    .child(
-                        div().h(px(288.)).w_full().child(
-                            uniform_list(
-                                "create-group-list",
-                                count,
-                                cx.processor(|this, range, window, cx| {
-                                    // rows' pictures in the app's bounded cache (image_cache.rs)
-                                    let rows = this.render_rows(range, window, cx);
-                                    crate::image_cache::held_rows(rows, cx)
-                                }),
-                            )
-                            .size_full(),
+            return card
+                .action(Action::cancel())
+                .action(Action::new(t("Next").into_owned()).on_click(go(1)))
+                .child(
+                    v_flex()
+                        .w_full()
+                        .gap(px(8.))
+                        .child(event_parts::label(
+                            &p,
+                            t("Select members to add").into_owned(),
+                            false,
+                        ))
+                        .child(frame::text_field(window, cx, None, &self.search, None))
+                        .children(chosen)
+                        .child(
+                            div().h(px(288.)).w_full().child(
+                                uniform_list(
+                                    "create-group-list",
+                                    count,
+                                    cx.processor(|this, range, window, cx| {
+                                        // rows' pictures in the app's bounded cache (image_cache.rs)
+                                        let rows = this.render_rows(range, window, cx);
+                                        crate::image_cache::held_rows(rows, cx)
+                                    }),
+                                )
+                                .size_full(),
+                            ),
                         ),
-                    ),
-            );
+                );
         }
-        card.action(Action::new(t("Back").into_owned()).variant(ActionVariant::Text).start().on_click(go(0)))
-            .action(Action::cancel())
-            .action(
-                Action::new(t("Create").into_owned())
-                    .disabled(!self.can_submit(cx))
-                    .loading(self.busy)
-                    .on_click(move |window, cx| {
-                        weak.update(cx, |this, cx| this.create(window, cx)).ok();
-                    }),
-            )
-            .child(
-                v_flex()
-                    .w_full()
-                    .gap(px(8.))
-                    .child(
-                        kit::field("group-name", &self.name)
-                            .label(t("Group name").into_owned())
-                            .card()
-                            .counter(GROUP_NAME_MAX)
-                            .disabled(self.busy)
-                            .render(window, cx),
-                    )
-                    .children(chosen),
-            )
+        card.action(
+            Action::new(t("Back").into_owned())
+                .variant(ActionVariant::Text)
+                .start()
+                .on_click(go(0)),
+        )
+        .action(Action::cancel())
+        .action(
+            Action::new(t("Create").into_owned())
+                .disabled(!self.can_submit(cx))
+                .loading(self.busy)
+                .on_click(move |window, cx| {
+                    weak.update(cx, |this, cx| this.create(window, cx)).ok();
+                }),
+        )
+        .child(
+            v_flex()
+                .w_full()
+                .gap(px(8.))
+                .child(
+                    kit::field("group-name", &self.name)
+                        .label(t("Group name").into_owned())
+                        .card()
+                        .counter(GROUP_NAME_MAX)
+                        .disabled(self.busy)
+                        .render(window, cx),
+                )
+                .children(chosen),
+        )
     }
 }
 

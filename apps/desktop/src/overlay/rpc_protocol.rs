@@ -13,7 +13,7 @@
 //! carries a placeholder user (some game libraries refuse an answer without
 //! one), never the account's id, name or picture.
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 use serde::{Deserialize, Serialize};
 
@@ -497,7 +497,6 @@ impl Connection {
         }
     }
 }
-
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct DataActivity {

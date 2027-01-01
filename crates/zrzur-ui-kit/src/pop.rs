@@ -41,7 +41,10 @@ pub fn live_pop(e: impl IntoElement, group: &str, key: &str, value: u64) -> AnyE
     let now = Instant::now();
     let (round, at) = change(group, key, value, now);
     let wrap = div().flex_none().child(e);
-    let fresh = at.is_some_and(|at| now.duration_since(at) < Duration::from_millis(super::motion::slow(FRESH.as_millis() as u64)));
+    let fresh = at.is_some_and(|at| {
+        now.duration_since(at)
+            < Duration::from_millis(super::motion::slow(FRESH.as_millis() as u64))
+    });
     if !fresh || css_still() {
         return wrap.into_any_element();
     }
@@ -50,7 +53,11 @@ pub fn live_pop(e: impl IntoElement, group: &str, key: &str, value: u64) -> AnyE
         ElementId::Name(format!("pop:{group}:{key}:{round}").into()),
         MS,
         Curve::Bouncy,
-        |d, t| d.opacity(0.35 + 0.65 * t.clamp(0., 1.)).relative().top(px(4. * (1. - t))),
+        |d, t| {
+            d.opacity(0.35 + 0.65 * t.clamp(0., 1.))
+                .relative()
+                .top(px(4. * (1. - t)))
+        },
     )
 }
 
@@ -76,7 +83,9 @@ pub fn live_enter(e: impl IntoElement, group: &str, key: &str) -> AnyElement {
         };
         let group_live = now.duration_since(since) > Duration::from_millis(300);
         let k = format!("{group}\u{1f}{key}");
-        let away = d.get(&k).is_none_or(|at| now.duration_since(*at) > Duration::from_secs(1));
+        let away = d
+            .get(&k)
+            .is_none_or(|at| now.duration_since(*at) > Duration::from_secs(1));
         d.insert(gk, since);
         d.insert(group.to_owned(), now);
         d.insert(k, now);
@@ -94,14 +103,20 @@ pub fn live_enter(e: impl IntoElement, group: &str, key: &str) -> AnyElement {
         SEEN.with(|s| {
             let mut s = s.borrow_mut();
             s.groups.entry(group.to_owned()).or_insert(now);
-            let e = s.values.entry((group.to_owned(), key.to_owned())).or_insert((0, 0, None));
+            let e = s
+                .values
+                .entry((group.to_owned(), key.to_owned()))
+                .or_insert((0, 0, None));
             e.2 = None;
         });
         return div().flex_none().child(e).into_any_element();
     }
     let (round, at) = change(group, key, 0, now);
     let wrap = div().flex_none().child(e);
-    let fresh = at.is_some_and(|at| now.duration_since(at) < Duration::from_millis(super::motion::slow(FRESH.as_millis() as u64)));
+    let fresh = at.is_some_and(|at| {
+        now.duration_since(at)
+            < Duration::from_millis(super::motion::slow(FRESH.as_millis() as u64))
+    });
     if !fresh || css_still() {
         return wrap.into_any_element();
     }
@@ -175,13 +190,23 @@ pub fn keep_leaving<T: Clone + 'static>(
         if h.len() > 4_000 {
             h.retain(|_, g| now.duration_since(g.drawn) < Duration::from_secs(5));
         }
-        let g = h.entry(group.to_owned()).or_insert_with(|| Held { drawn: now, last: HashMap::new(), leaving: Vec::new() });
+        let g = h.entry(group.to_owned()).or_insert_with(|| Held {
+            drawn: now,
+            last: HashMap::new(),
+            leaving: Vec::new(),
+        });
         let fresh = now.duration_since(g.drawn) > Duration::from_secs(1);
-        let keys: std::collections::HashSet<&str> = present.iter().map(|(k, _)| k.as_str()).collect();
+        let keys: std::collections::HashSet<&str> =
+            present.iter().map(|(k, _)| k.as_str()).collect();
         if fresh || still {
             g.leaving.clear();
         } else {
-            let gone: Vec<String> = g.last.keys().filter(|k| !keys.contains(k.as_str())).cloned().collect();
+            let gone: Vec<String> = g
+                .last
+                .keys()
+                .filter(|k| !keys.contains(k.as_str()))
+                .cloned()
+                .collect();
             for k in gone {
                 if let Some(v) = g.last.remove(&k) {
                     g.leaving.retain(|(lk, _, _)| lk != &k);
@@ -190,8 +215,13 @@ pub fn keep_leaving<T: Clone + 'static>(
             }
         }
         // back again: not leaving any more
-        g.leaving.retain(|(k, _, at)| !keys.contains(k.as_str()) && now.duration_since(*at).as_millis() < ms as u128);
-        g.last = present.into_iter().map(|(k, v)| (k, Box::new(v) as Box<dyn std::any::Any>)).collect();
+        g.leaving.retain(|(k, _, at)| {
+            !keys.contains(k.as_str()) && now.duration_since(*at).as_millis() < ms as u128
+        });
+        g.last = present
+            .into_iter()
+            .map(|(k, v)| (k, Box::new(v) as Box<dyn std::any::Any>))
+            .collect();
         g.drawn = now;
         g.leaving
             .iter()
@@ -226,7 +256,9 @@ pub fn as_ghost<R>(f: impl FnOnce() -> R) -> R {
 /// who left and joins again plays the enter).
 pub fn forget(group: &str, key: &str) {
     SEEN.with(|s| {
-        s.borrow_mut().values.remove(&(group.to_owned(), key.to_owned()));
+        s.borrow_mut()
+            .values
+            .remove(&(group.to_owned(), key.to_owned()));
     });
 }
 

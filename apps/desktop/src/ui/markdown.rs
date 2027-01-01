@@ -4,8 +4,9 @@
 use std::ops::Range;
 
 use gpui::{
-    AnyElement, App, FontStyle, FontWeight, HighlightStyle, IntoElement, ParentElement, SharedString,
-    StrikethroughStyle, Styled, StyledImage as _, UnderlineStyle, div, prelude::FluentBuilder, px,
+    AnyElement, App, FontStyle, FontWeight, HighlightStyle, IntoElement, ParentElement,
+    SharedString, StrikethroughStyle, Styled, StyledImage as _, UnderlineStyle, div,
+    prelude::FluentBuilder, px,
 };
 use gpui_component::{h_flex, v_flex};
 use zrzur_core::Store;
@@ -13,7 +14,7 @@ use zrzur_core::models as v0;
 use zrzur_markdown::{Block, Direction, Document, Inline};
 
 use super::bidi_text::BidiText;
-use crate::theme::{Palette};
+use crate::theme::Palette;
 
 /// The file server (`autumn`), for custom emoji pictures: set once the
 /// instance config is known.
@@ -75,12 +76,23 @@ const COMMAND_LINK: &str = "zrzur-command:";
 /// `🔊 name` for voice, `@name` for a DM; `None` for one we cannot see.
 fn channel_label(cx: &Ctx, channel: &str) -> Option<String> {
     match cx.store.channels.get(channel) {
-        Some(v0::Channel::TextChannel { name, voice, .. }) => Some(format!("{}{name}", if voice.is_some() { VOICE_SIGN } else { "#" })),
+        Some(v0::Channel::TextChannel { name, voice, .. }) => Some(format!(
+            "{}{name}",
+            if voice.is_some() { VOICE_SIGN } else { "#" }
+        )),
         Some(v0::Channel::Group { name, .. }) => Some(format!("#{name}")),
         Some(v0::Channel::DirectMessage { recipients, .. }) => {
             let me = cx.store.me.as_deref().unwrap_or_default();
-            let other = recipients.iter().find(|r| r.as_str() != me).or(recipients.first());
-            Some(format!("@{}", other.map(|u| crate::ui::people::name_in(cx.store, u, None)).unwrap_or_default()))
+            let other = recipients
+                .iter()
+                .find(|r| r.as_str() != me)
+                .or(recipients.first());
+            Some(format!(
+                "@{}",
+                other
+                    .map(|u| crate::ui::people::name_in(cx.store, u, None))
+                    .unwrap_or_default()
+            ))
         }
         Some(_) => Some(zrzur_i18n::t("Notes").into_owned()),
         None => None,
@@ -99,7 +111,10 @@ fn parse_user_link(url: &str) -> Option<(String, Option<String>)> {
     let rest = url.strip_prefix(USER_LINK)?;
     let mut parts = rest.splitn(2, '\u{1f}');
     let user = parts.next().filter(|u| !u.is_empty())?.to_owned();
-    Some((user, parts.next().filter(|s| !s.is_empty()).map(str::to_owned)))
+    Some((
+        user,
+        parts.next().filter(|s| !s.is_empty()).map(str::to_owned),
+    ))
 }
 
 /// A click on one of the mention links above; false when `url` is not one.
@@ -157,7 +172,8 @@ impl Runs {
         if label.starts_with(VOICE_SIGN)
             && let Some(color) = style.color
         {
-            self.objects.push((start..start + VOICE_SIGN.len(), Object::Voice(color)));
+            self.objects
+                .push((start..start + VOICE_SIGN.len(), Object::Voice(color)));
         }
     }
 }
@@ -177,21 +193,62 @@ fn inlines(cx: &Ctx, items: &[Inline], style: HighlightStyle, out: &mut Runs) {
                 let start = out.text.len();
                 out.push(t, style);
                 if let Some(flag) = super::flag_emoji::key(t) {
-                    out.objects.push((start..out.text.len(), Object::Flag(flag)));
+                    out.objects
+                        .push((start..out.text.len(), Object::Flag(flag)));
                 }
             }
-            Inline::Strong(c) => inlines(cx, c, merge(style, HighlightStyle { font_weight: Some(FontWeight::BOLD), ..Default::default() }), out),
-            Inline::Emphasis(c) => inlines(cx, c, merge(style, HighlightStyle { font_style: Some(FontStyle::Italic), ..Default::default() }), out),
+            Inline::Strong(c) => inlines(
+                cx,
+                c,
+                merge(
+                    style,
+                    HighlightStyle {
+                        font_weight: Some(FontWeight::BOLD),
+                        ..Default::default()
+                    },
+                ),
+                out,
+            ),
+            Inline::Emphasis(c) => inlines(
+                cx,
+                c,
+                merge(
+                    style,
+                    HighlightStyle {
+                        font_style: Some(FontStyle::Italic),
+                        ..Default::default()
+                    },
+                ),
+                out,
+            ),
             Inline::Underline(c) => inlines(
                 cx,
                 c,
-                merge(style, HighlightStyle { underline: Some(UnderlineStyle { thickness: px(1.), ..Default::default() }), ..Default::default() }),
+                merge(
+                    style,
+                    HighlightStyle {
+                        underline: Some(UnderlineStyle {
+                            thickness: px(1.),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                ),
                 out,
             ),
             Inline::Strike(c) => inlines(
                 cx,
                 c,
-                merge(style, HighlightStyle { strikethrough: Some(StrikethroughStyle { thickness: px(1.), ..Default::default() }), ..Default::default() }),
+                merge(
+                    style,
+                    HighlightStyle {
+                        strikethrough: Some(StrikethroughStyle {
+                            thickness: px(1.),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                ),
                 out,
             ),
             // hidden until clicked, then on a soft fill (plugins/spoiler.tsx)
@@ -199,13 +256,37 @@ fn inlines(cx: &Ctx, items: &[Inline], style: HighlightStyle, out: &mut Runs) {
                 out.spoilers += 1;
                 let key = format!("{}#{}", cx.key, out.spoilers);
                 if REVEALED.with(|r| r.borrow().contains(&key)) {
-                    inlines(cx, c, merge(style, HighlightStyle { background_color: Some(p.fg_primary.opacity(0.12)), ..Default::default() }), out)
+                    inlines(
+                        cx,
+                        c,
+                        merge(
+                            style,
+                            HighlightStyle {
+                                background_color: Some(p.fg_primary.opacity(0.12)),
+                                ..Default::default()
+                            },
+                        ),
+                        out,
+                    )
                 } else {
                     let (start, pictures) = (out.text.len(), out.objects.len());
-                    inlines(cx, c, merge(style, HighlightStyle { color: Some(p.field), background_color: Some(p.field), ..Default::default() }), out);
+                    inlines(
+                        cx,
+                        c,
+                        merge(
+                            style,
+                            HighlightStyle {
+                                color: Some(p.field),
+                                background_color: Some(p.field),
+                                ..Default::default()
+                            },
+                        ),
+                        out,
+                    );
                     // no picture shows through it either
                     out.objects.truncate(pictures);
-                    out.links.push((start..out.text.len(), format!("{SPOILER_LINK}{key}")));
+                    out.links
+                        .push((start..out.text.len(), format!("{SPOILER_LINK}{key}")));
                 }
             }
             // elements.ts `inlineCodeStyles` + `code`: #c9d1d9 on #0d1117,
@@ -222,17 +303,26 @@ fn inlines(cx: &Ctx, items: &[Inline], style: HighlightStyle, out: &mut Runs) {
             // (lane routes) anchors.tsx `internalLink`: a link to one of our
             // channels shows as a pill, `#name` (voice: 🔊), "› 💬" for a
             // message; a channel we cannot see is "Private channel", unlinked
-            Inline::Link { url, .. } if let Some((channel, message)) = super::app_links::channel_link(url) => {
+            Inline::Link { url, .. }
+                if let Some((channel, message)) = super::app_links::channel_link(url) =>
+            {
                 match channel_label(cx, &channel) {
                     Some(label) => {
                         let start = out.text.len();
-                        let label = if message.is_some() { format!("{label} › 💬") } else { label };
+                        let label = if message.is_some() {
+                            format!("{label} › 💬")
+                        } else {
+                            label
+                        };
                         out.push_channel(&label, mention(p, style));
                         out.links.push((start..out.text.len(), url.clone()));
                         // the pill's words are not a masked address: no warning
                         out.shown.push((url.clone(), url.clone()));
                     }
-                    None => out.push(&format!("#{}", zrzur_i18n::t("Private channel")), mention(p, style)),
+                    None => out.push(
+                        &format!("#{}", zrzur_i18n::t("Private channel")),
+                        mention(p, style),
+                    ),
                 }
             }
             Inline::Link { url, children, .. } => {
@@ -250,12 +340,17 @@ fn inlines(cx: &Ctx, items: &[Inline], style: HighlightStyle, out: &mut Runs) {
                 } else {
                     let start = out.text.len();
                     out.push(&at_name(&name), mention(p, style));
-                    out.links.push((start..out.text.len(), user_link(id, cx.server)));
+                    out.links
+                        .push((start..out.text.len(), user_link(id, cx.server)));
                 }
             }
             // mentions.tsx `RoleMention`: a role this server lacks is "Unknown role"
             Inline::RoleMention(id) => {
-                match cx.server.and_then(|s| cx.store.servers.get(s)).and_then(|s| s.roles.get(id)) {
+                match cx
+                    .server
+                    .and_then(|s| cx.store.servers.get(s))
+                    .and_then(|s| s.roles.get(id))
+                {
                     Some(r) => out.push(&at_name(&r.name), mention(p, style)),
                     None => out.push(&zrzur_i18n::t("Unknown role"), mention(p, style)),
                 }
@@ -268,40 +363,70 @@ fn inlines(cx: &Ctx, items: &[Inline], style: HighlightStyle, out: &mut Runs) {
                 Some(label) => {
                     let start = out.text.len();
                     out.push_channel(&label, mention(p, style));
-                    out.links.push((start..out.text.len(), format!("{CHANNEL_LINK}{id}")));
+                    out.links
+                        .push((start..out.text.len(), format!("{CHANNEL_LINK}{id}")));
                 }
-                None => out.push(&format!("#{}", zrzur_i18n::t("Private channel")), mention(p, style)),
+                None => out.push(
+                    &format!("#{}", zrzur_i18n::t("Private channel")),
+                    mention(p, style),
+                ),
             },
             // commands.tsx: a click starts the command in the message box
             Inline::CommandMention { name, id } => {
                 let start = out.text.len();
                 out.push(&format!("\u{200E}/{name}\u{200E}"), mention(p, style));
-                out.links.push((start..out.text.len(), format!("{COMMAND_LINK}{id}\u{1f}{name}")));
+                out.links.push((
+                    start..out.text.len(),
+                    format!("{COMMAND_LINK}{id}\u{1f}{name}"),
+                ));
             }
             // elements.ts `time`: the code chip's colours and padding, in
             // the text's own font
             Inline::Timestamp { unix, style: ts } => {
                 let start = out.text.len();
-                out.push(&super::time::timestamp(*unix, *ts), merge(style, code_style()));
+                out.push(
+                    &super::time::timestamp(*unix, *ts),
+                    merge(style, code_style()),
+                );
                 out.chips.push((start..out.text.len(), false));
             }
             Inline::CustomEmoji(id) => {
-                let name = cx.store.emojis.get(id).map(|e| e.name.clone()).unwrap_or_else(|| "emoji".into());
+                let name = cx
+                    .store
+                    .emojis
+                    .get(id)
+                    .map(|e| e.name.clone())
+                    .unwrap_or_else(|| "emoji".into());
                 let start = out.text.len();
                 out.push(&format!(":{name}:"), style);
                 if files_url().is_some() {
-                    out.objects.push((start..out.text.len(), Object::Emoji(id.clone())));
+                    out.objects
+                        .push((start..out.text.len(), Object::Emoji(id.clone())));
                 }
             }
             // `.katex { font-size: 1.21em }` of the 16 px text; a formula
             // KaTeX cannot read stays as its source
-            Inline::Math(tex) => match super::math::formula(tex, false, style.color.unwrap_or(cx.p.fg_primary), 16. * 1.21) {
+            Inline::Math(tex) => match super::math::formula(
+                tex,
+                false,
+                style.color.unwrap_or(cx.p.fg_primary),
+                16. * 1.21,
+            ) {
                 Some(f) => {
                     let start = out.text.len();
                     out.push(tex, style);
                     out.objects.push((start..out.text.len(), Object::Math(f)));
                 }
-                None => out.push(tex, merge(style, HighlightStyle { font_style: Some(FontStyle::Italic), ..Default::default() })),
+                None => out.push(
+                    tex,
+                    merge(
+                        style,
+                        HighlightStyle {
+                            font_style: Some(FontStyle::Italic),
+                            ..Default::default()
+                        },
+                    ),
+                ),
             },
             Inline::LineBreak => out.push("\n", style),
         }
@@ -348,7 +473,11 @@ pub fn shortcodes(text: &str) -> std::borrow::Cow<'_, str> {
         }
     }
     out.push_str(rest);
-    if changed { std::borrow::Cow::Owned(out) } else { std::borrow::Cow::Borrowed(text) }
+    if changed {
+        std::borrow::Cow::Owned(out)
+    } else {
+        std::borrow::Cow::Borrowed(text)
+    }
 }
 
 /// elements.ts `inlineCodeStyles`: #c9d1d9 on #0d1117 (the code block's).
@@ -362,8 +491,16 @@ fn code_style() -> HighlightStyle {
 
 /// A link's words: its colour, underlined too in high contrast
 fn link_style(color: gpui::Hsla) -> HighlightStyle {
-    let underline = super::reading::links_underlined().then(|| UnderlineStyle { thickness: px(1.), color: Some(color), wavy: false });
-    HighlightStyle { color: Some(color), underline, ..Default::default() }
+    let underline = super::reading::links_underlined().then(|| UnderlineStyle {
+        thickness: px(1.),
+        color: Some(color),
+        wavy: false,
+    });
+    HighlightStyle {
+        color: Some(color),
+        underline,
+        ..Default::default()
+    }
 }
 
 /// Inline code at 85 % in the code font, with the system's monospace
@@ -375,7 +512,9 @@ fn code_chips(ranges: Vec<(Range<usize>, bool)>) -> super::bidi_text::Chips {
     super::bidi_text::Chips {
         ranges,
         family: crate::ui::reading::code_font(),
-        fallbacks: ["Consolas", "Cascadia Mono", "Segoe UI Symbol"].map(String::from).to_vec(),
+        fallbacks: ["Consolas", "Cascadia Mono", "Segoe UI Symbol"]
+            .map(String::from)
+            .to_vec(),
         scale: CODE_SCALE,
         pad: CODE_PAD,
     }
@@ -387,7 +526,11 @@ fn code_chips(ranges: Vec<(Range<usize>, bool)>) -> super::bidi_text::Chips {
 /// left-to-right mark ties it to the name.
 fn at_name(name: &str) -> String {
     let rtl = zrzur_bidi::first_strong_direction(name) == Some(zrzur_bidi::Direction::Rtl);
-    if rtl { format!("@{name}") } else { format!("\u{200E}@{name}\u{200E}") }
+    if rtl {
+        format!("@{name}")
+    } else {
+        format!("\u{200E}@{name}\u{200E}")
+    }
 }
 
 fn mention(p: &Palette, style: HighlightStyle) -> HighlightStyle {
@@ -413,10 +556,18 @@ fn text_element(cx: &Ctx, id: String, items: &[Inline], dir: Direction) -> AnyEl
         Direction::Ltr => zrzur_bidi::BaseDirection::Fixed(zrzur_bidi::Direction::Ltr),
         // a block with one direction for all its lines (an embed field)
         Direction::Auto if BLOCK_FIXED.with(|f| f.get()) => {
-            zrzur_bidi::BaseDirection::Fixed(if fallback_rtl() { zrzur_bidi::Direction::Rtl } else { zrzur_bidi::Direction::Ltr })
+            zrzur_bidi::BaseDirection::Fixed(if fallback_rtl() {
+                zrzur_bidi::Direction::Rtl
+            } else {
+                zrzur_bidi::Direction::Ltr
+            })
         }
         Direction::Auto => zrzur_bidi::BaseDirection::Auto {
-            fallback: if fallback_rtl() { zrzur_bidi::Direction::Rtl } else { zrzur_bidi::Direction::Ltr },
+            fallback: if fallback_rtl() {
+                zrzur_bidi::Direction::Rtl
+            } else {
+                zrzur_bidi::Direction::Ltr
+            },
         },
     };
     let shown = std::rc::Rc::new(runs.shown);
@@ -431,7 +582,11 @@ fn text_element(cx: &Ctx, id: String, items: &[Inline], dir: Direction) -> AnyEl
                 range,
                 width: f.width,
                 height: f.height,
-                element: gpui::img(f.image.clone()).w(px(f.width)).h(px(f.height)).flex_none().into_any_element(),
+                element: gpui::img(f.image.clone())
+                    .w(px(f.width))
+                    .h(px(f.height))
+                    .flex_none()
+                    .into_any_element(),
             }),
         })
         .collect();
@@ -461,7 +616,11 @@ fn text_element(cx: &Ctx, id: String, items: &[Inline], dir: Direction) -> AnyEl
                 return;
             }
             if zrzur_markdown::is_allowed_link(url) {
-                let display = shown.iter().find(|(u, _)| u == url).map(|(_, d)| d.as_str()).unwrap_or(url);
+                let display = shown
+                    .iter()
+                    .find(|(u, _)| u == url)
+                    .map(|(_, d)| d.as_str())
+                    .unwrap_or(url);
                 super::link_open::open_user_link(url, display, window, cx);
             }
         })
@@ -474,8 +633,14 @@ mod mention_link_tests {
 
     #[test]
     fn user_link_round_trips_with_and_without_server() {
-        assert_eq!(parse_user_link(&user_link("01U", Some("01S"))), Some(("01U".into(), Some("01S".into()))));
-        assert_eq!(parse_user_link(&user_link("01U", None)), Some(("01U".into(), None)));
+        assert_eq!(
+            parse_user_link(&user_link("01U", Some("01S"))),
+            Some(("01U".into(), Some("01S".into())))
+        );
+        assert_eq!(
+            parse_user_link(&user_link("01U", None)),
+            Some(("01U".into(), None))
+        );
         assert_eq!(parse_user_link("zrzur-user:"), None);
         assert_eq!(parse_user_link("https://zrzur.com"), None);
     }
@@ -505,9 +670,9 @@ pub fn simple_line(cx: &Ctx, content: &str, limit: usize, tail: &str) -> AnyElem
                 out.push(Inline::Text(" ".into()));
             }
             match b {
-                Block::Paragraph { content, .. } | Block::Subtext { content, .. } | Block::Heading { content, .. } => {
-                    out.extend(content.iter().cloned())
-                }
+                Block::Paragraph { content, .. }
+                | Block::Subtext { content, .. }
+                | Block::Heading { content, .. } => out.extend(content.iter().cloned()),
                 Block::Quote { blocks, .. } => flat(blocks, out),
                 Block::List { items, .. } => {
                     for item in items {
@@ -534,15 +699,22 @@ pub fn simple_line(cx: &Ctx, content: &str, limit: usize, tail: &str) -> AnyElem
             Object::Math(_) => None,
         })
         .collect();
-    let fallback = if fallback_rtl() { zrzur_bidi::Direction::Rtl } else { zrzur_bidi::Direction::Ltr };
-    BidiText::new(SharedString::from(format!("reply-line:{}", cx.key)), SharedString::from(runs.text.replace('\n', " ")))
-        .objects(objects)
-        .base(zrzur_bidi::BaseDirection::Auto { fallback })
-        .align(Some(side_dir()))
-        .highlights(runs.styles)
-        .one_line()
-        .chips(code_chips(runs.chips))
-        .into_any_element()
+    let fallback = if fallback_rtl() {
+        zrzur_bidi::Direction::Rtl
+    } else {
+        zrzur_bidi::Direction::Ltr
+    };
+    BidiText::new(
+        SharedString::from(format!("reply-line:{}", cx.key)),
+        SharedString::from(runs.text.replace('\n', " ")),
+    )
+    .objects(objects)
+    .base(zrzur_bidi::BaseDirection::Auto { fallback })
+    .align(Some(side_dir()))
+    .highlights(runs.styles)
+    .one_line()
+    .chips(code_chips(runs.chips))
+    .into_any_element()
 }
 
 thread_local! {
@@ -572,7 +744,11 @@ fn start_side() -> bool {
 }
 
 fn side_dir() -> zrzur_bidi::Direction {
-    if start_side() { zrzur_bidi::Direction::Rtl } else { zrzur_bidi::Direction::Ltr }
+    if start_side() {
+        zrzur_bidi::Direction::Rtl
+    } else {
+        zrzur_bidi::Direction::Ltr
+    }
 }
 
 /// The side lists, quotes and tables start on ([`start_side`]).
@@ -633,15 +809,30 @@ fn custom_emoji_object(range: Range<usize>, emoji: &str) -> Option<super::bidi_t
         .child(
             // a square of the emoji size, the picture contained in it (its
             // own shape, no fill behind it); GIF/WebP animate
-            gpui::img(SharedString::from(crate::image_cache::fit_shown(&url, size, size)))
-                .size(px(size))
-                .object_fit(gpui::ObjectFit::Contain)
-                // `CustomEmoji`'s fallback: an emoji that cannot be loaded
-                // shows "◇" in its square
-                .with_fallback(move || div().size(px(size)).flex().items_center().justify_center().child("◇").into_any_element()),
+            gpui::img(SharedString::from(crate::image_cache::fit_shown(
+                &url, size, size,
+            )))
+            .size(px(size))
+            .object_fit(gpui::ObjectFit::Contain)
+            // `CustomEmoji`'s fallback: an emoji that cannot be loaded
+            // shows "◇" in its square
+            .with_fallback(move || {
+                div()
+                    .size(px(size))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child("◇")
+                    .into_any_element()
+            }),
         )
         .into_any_element();
-    Some(super::bidi_text::InlineObject { range, width: size + ml + mr, height: size, element })
+    Some(super::bidi_text::InlineObject {
+        range,
+        width: size + ml + mr,
+        height: size,
+        element,
+    })
 }
 
 /// A flag emoji's picture in the emoji square (`EmojiBase`, as a custom
@@ -655,37 +846,74 @@ fn flag_object(range: Range<usize>, flag: &'static str) -> Option<super::bidi_te
         .w(px(size + ml + mr))
         .h(px(size))
         .pl(px(ml))
-        .child(gpui::img(image).size(px(size)).object_fit(gpui::ObjectFit::Contain))
+        .child(
+            gpui::img(image)
+                .size(px(size))
+                .object_fit(gpui::ObjectFit::Contain),
+        )
         .into_any_element();
-    Some(super::bidi_text::InlineObject { range, width: size + ml + mr, height: size, element })
+    Some(super::bidi_text::InlineObject {
+        range,
+        width: size + ml + mr,
+        height: size,
+        element,
+    })
 }
 
 /// The speaker sign of a voice room in its mention
 fn voice_object(range: Range<usize>, color: gpui::Hsla) -> super::bidi_text::InlineObject {
     const SIZE: f32 = 16.;
     const ROOM: f32 = 3.;
-    let element = div().w(px(SIZE + 2. * ROOM)).h(px(SIZE)).px(px(ROOM)).child(crate::ui::kit::icon("speaker-high", SIZE, color)).into_any_element();
-    super::bidi_text::InlineObject { range, width: SIZE + 2. * ROOM, height: SIZE, element }
+    let element = div()
+        .w(px(SIZE + 2. * ROOM))
+        .h(px(SIZE))
+        .px(px(ROOM))
+        .child(crate::ui::kit::icon("speaker-high", SIZE, color))
+        .into_any_element();
+    super::bidi_text::InlineObject {
+        range,
+        width: SIZE + 2. * ROOM,
+        height: SIZE,
+        element,
+    }
 }
 
 fn aligned(el: impl IntoElement) -> gpui::Div {
     // (Maher 2026-12-18, evening) every paragraph on one side, the
     // message's or card's ([`start_side`]), whatever its words read
     let right = start_side();
-    div().w_full().when(right, |d| d.flex().justify_end().text_right()).child(el)
+    div()
+        .w_full()
+        .when(right, |d| d.flex().justify_end().text_right())
+        .child(el)
 }
 
 fn block(cx: &Ctx, b: &Block, path: String) -> AnyElement {
     let p = cx.p;
     match b {
         // a blank line kept by the parser (the web keeps it as `<br>`): one empty line
-        Block::Paragraph { content, .. } if content.iter().all(|i| matches!(i, Inline::LineBreak)) => {
-            div().h(gpui::rems(1.25 * content.len().max(1) as f32 - 0.5)).into_any_element()
+        Block::Paragraph { content, .. }
+            if content.iter().all(|i| matches!(i, Inline::LineBreak)) =>
+        {
+            div()
+                .h(gpui::rems(1.25 * content.len().max(1) as f32 - 0.5))
+                .into_any_element()
         }
-        Block::Paragraph { dir, content } => aligned(text_element(cx, path, content, *dir)).into_any_element(),
-        Block::Subtext { dir, content } => aligned(text_element(cx, path, content, *dir)).text_xs().text_color(p.fg_muted).into_any_element(),
-        Block::Heading { dir, level, content } => {
-            let el = aligned(text_element(cx, path, content, *dir)).font_weight(FontWeight::BOLD).text_color(p.header_primary);
+        Block::Paragraph { dir, content } => {
+            aligned(text_element(cx, path, content, *dir)).into_any_element()
+        }
+        Block::Subtext { dir, content } => aligned(text_element(cx, path, content, *dir))
+            .text_xs()
+            .text_color(p.fg_muted)
+            .into_any_element(),
+        Block::Heading {
+            dir,
+            level,
+            content,
+        } => {
+            let el = aligned(text_element(cx, path, content, *dir))
+                .font_weight(FontWeight::BOLD)
+                .text_color(p.header_primary);
             match level {
                 1 => el.text_2xl(),
                 2 => el.text_xl(),
@@ -712,38 +940,59 @@ fn block(cx: &Ctx, b: &Block, path: String) -> AnyElement {
                 let t = crate::ui::frame::tok::current();
                 if t.dark { t.fg_secondary } else { t.fg_primary }
             })
-            .children(blocks.iter().enumerate().map(|(i, b)| block(cx, b, format!("{path}.{i}"))))
+            .children(
+                blocks
+                    .iter()
+                    .enumerate()
+                    .map(|(i, b)| block(cx, b, format!("{path}.{i}"))),
+            )
             .into_any_element(),
-        Block::List { ordered, start, items, .. } => {
+        Block::List {
+            ordered,
+            start,
+            items,
+            ..
+        } => {
             // numbers end on one line, so 9. and 10. start their words together
             let last = start.unwrap_or(1) as usize + items.len().saturating_sub(1);
-            let marker_w = if *ordered { 8. * last.to_string().len() as f32 + 8. } else { 16. };
+            let marker_w = if *ordered {
+                8. * last.to_string().len() as f32 + 8.
+            } else {
+                16.
+            };
             let rtl_list = layout_rtl();
             v_flex()
-            .gap_0p5()
-            .children(items.iter().enumerate().map(|(i, item)| {
-                let marker = match (ordered, item.checked) {
-                    (_, Some(true)) => "☑".to_string(),
-                    (_, Some(false)) => "☐".to_string(),
-                    (true, None) => format!("{}.", start.unwrap_or(1) as usize + i),
-                    (false, None) => "•".to_string(),
-                };
-                h_flex() // ltr-ok: mirrors by the block's direction (dir="auto" message)
-                    .when(rtl_list, |d| d.flex_row_reverse())
-                    .items_start()
-                    .gap_2()
-                    .child(
-                        div()
-                            .flex_none()
-                            .w(px(marker_w))
-                            .when(*ordered && !rtl_list, |d| d.text_right())
-                            .when(*ordered && rtl_list, |d| d.text_left())
-                            .text_color(p.fg_muted)
-                            .child(marker),
-                    )
-                    .child(v_flex().flex_1().children(item.blocks.iter().enumerate().map(|(j, b)| block(cx, b, format!("{path}.{i}.{j}")))))
-            }))
-            .into_any_element()
+                .gap_0p5()
+                .children(items.iter().enumerate().map(|(i, item)| {
+                    let marker = match (ordered, item.checked) {
+                        (_, Some(true)) => "☑".to_string(),
+                        (_, Some(false)) => "☐".to_string(),
+                        (true, None) => format!("{}.", start.unwrap_or(1) as usize + i),
+                        (false, None) => "•".to_string(),
+                    };
+                    h_flex() // ltr-ok: mirrors by the block's direction (dir="auto" message)
+                        .when(rtl_list, |d| d.flex_row_reverse())
+                        .items_start()
+                        .gap_2()
+                        .child(
+                            div()
+                                .flex_none()
+                                .w(px(marker_w))
+                                .when(*ordered && !rtl_list, |d| d.text_right())
+                                .when(*ordered && rtl_list, |d| d.text_left())
+                                .text_color(p.fg_muted)
+                                .child(marker),
+                        )
+                        .child(
+                            v_flex().flex_1().children(
+                                item.blocks
+                                    .iter()
+                                    .enumerate()
+                                    .map(|(j, b)| block(cx, b, format!("{path}.{i}.{j}"))),
+                            ),
+                        )
+                }))
+                .into_any_element()
         }
         // plugins/Codeblock.tsx: #c9d1d9 on #0d1117, fit-content, padding 8,
         // margin 4 0, radius 10, always left to right
@@ -761,41 +1010,66 @@ fn block(cx: &Ctx, b: &Block, path: String) -> AnyElement {
             .when_some(lang.clone().filter(|_| false), |d, l: String| d.child(l))
             // (lane select) selectable like the paragraphs (selection.rs)
             .child(
-                gpui_base::SelectableText::new(SharedString::from(format!("{path}:code")), text.trim_end_matches('\n').to_owned())
-                    .document_order(super::selection::order_for_id(&path))
-                    .selection_color(p.accent.opacity(0.35)),
+                gpui_base::SelectableText::new(
+                    SharedString::from(format!("{path}:code")),
+                    text.trim_end_matches('\n').to_owned(),
+                )
+                .document_order(super::selection::order_for_id(&path))
+                .selection_color(p.accent.opacity(0.35)),
             )
             .into_any_element(),
         Block::Table { header, rows, .. } => {
             let row = |cells: &[zrzur_markdown::TableCell], head: bool, key: String| {
-                h_flex().when(layout_rtl(), |d| d.flex_row_reverse()).children(cells.iter().enumerate().map(|(i, c)| { // ltr-ok: the block's direction
-                    div()
-                        .flex_1()
-                        .px_2()
-                        .py_1()
-                        .border_1()
-                        .border_color(p.border_soft)
-                        .when(head, |d| d.font_weight(FontWeight::SEMIBOLD))
-                        .child(text_element(cx, format!("{key}.{i}"), &c.content, c.dir))
-                }))
+                h_flex()
+                    .when(layout_rtl(), |d| d.flex_row_reverse())
+                    .children(cells.iter().enumerate().map(|(i, c)| {
+                        // ltr-ok: the block's direction
+                        div()
+                            .flex_1()
+                            .px_2()
+                            .py_1()
+                            .border_1()
+                            .border_color(p.border_soft)
+                            .when(head, |d| d.font_weight(FontWeight::SEMIBOLD))
+                            .child(text_element(cx, format!("{key}.{i}"), &c.content, c.dir))
+                    }))
             };
             v_flex()
                 .child(row(header, true, format!("{path}.h")))
-                .children(rows.iter().enumerate().map(|(i, r)| row(r, false, format!("{path}.{i}"))))
+                .children(
+                    rows.iter()
+                        .enumerate()
+                        .map(|(i, r)| row(r, false, format!("{path}.{i}"))),
+                )
                 .into_any_element()
         }
         // `.katex-display`: centred, 1em above and below, scrolls when wider
-        Block::MathBlock { tex } => match super::math::formula(tex, true, p.fg_primary, 16. * 1.21) {
+        Block::MathBlock { tex } => match super::math::formula(tex, true, p.fg_primary, 16. * 1.21)
+        {
             Some(f) => div()
                 .w_full()
                 .py(px(8.))
                 .flex()
                 .justify_center()
-                .child(gpui::img(f.image.clone()).w(px(f.width)).h(px(f.height)).flex_none())
+                .child(
+                    gpui::img(f.image.clone())
+                        .w(px(f.width))
+                        .h(px(f.height))
+                        .flex_none(),
+                )
                 .into_any_element(),
-            None => div().font_family(crate::ui::reading::code_font()).text_color(p.fg_secondary).child(tex.clone()).into_any_element(),
+            None => div()
+                .font_family(crate::ui::reading::code_font())
+                .text_color(p.fg_secondary)
+                .child(tex.clone())
+                .into_any_element(),
         },
-        Block::ThematicBreak => div().w_full().h(px(1.)).my_1().bg(p.float_divider).into_any_element(),
+        Block::ThematicBreak => div()
+            .w_full()
+            .h(px(1.))
+            .my_1()
+            .bg(p.float_divider)
+            .into_any_element(),
     }
 }
 
@@ -823,7 +1097,12 @@ pub fn render(cx: &Ctx, doc: &Document) -> AnyElement {
     BIG.with(|b| b.set(big));
     let children: Vec<AnyElement> = match with_bars(cx, &doc.blocks) {
         Some(children) => children,
-        None => doc.blocks.iter().enumerate().map(|(i, b)| block(cx, b, format!("{}:{i}", cx.key))).collect(),
+        None => doc
+            .blocks
+            .iter()
+            .enumerate()
+            .map(|(i, b)| block(cx, b, format!("{}:{i}", cx.key)))
+            .collect(),
     };
     v_flex()
         .w_full()
@@ -862,7 +1141,10 @@ fn split_lines(content: &[Inline]) -> Vec<Vec<Inline>> {
     for i in content {
         match i {
             Inline::LineBreak => lines.push(Vec::new()),
-            other => lines.last_mut().expect("one line at least").push(other.clone()),
+            other => lines
+                .last_mut()
+                .expect("one line at least")
+                .push(other.clone()),
         }
     }
     lines
@@ -883,24 +1165,42 @@ fn with_bars(cx: &Ctx, blocks: &[Block]) -> Option<Vec<AnyElement>> {
     let mut texts: Vec<Option<String>> = Vec::new();
     for (i, b) in blocks.iter().enumerate() {
         match b {
-            Block::Paragraph { content, .. } if content.iter().all(|x| matches!(x, Inline::LineBreak)) => {
-                lines.push(Line { block: i, inlines: Vec::new() });
+            Block::Paragraph { content, .. }
+                if content.iter().all(|x| matches!(x, Inline::LineBreak)) =>
+            {
+                lines.push(Line {
+                    block: i,
+                    inlines: Vec::new(),
+                });
                 texts.push(Some(String::new()));
             }
             Block::Paragraph { content, .. } => {
                 for l in split_lines(content) {
                     texts.push(plain_line(&l));
-                    lines.push(Line { block: i, inlines: l });
+                    lines.push(Line {
+                        block: i,
+                        inlines: l,
+                    });
                 }
             }
             _ => {
-                lines.push(Line { block: i, inlines: Vec::new() });
+                lines.push(Line {
+                    block: i,
+                    inlines: Vec::new(),
+                });
                 texts.push(None);
             }
         }
     }
     // quick way out: no line holds a track character
-    if !texts.iter().flatten().any(|t| t.chars().any(|c| matches!(c, '▬' | '━' | '─' | '=' | '▭' | '■' | '▰' | '═' | '—' | '█' | '▓' | '-'))) {
+    if !texts.iter().flatten().any(|t| {
+        t.chars().any(|c| {
+            matches!(
+                c,
+                '▬' | '━' | '─' | '=' | '▭' | '■' | '▰' | '═' | '—' | '█' | '▓' | '-'
+            )
+        })
+    }) {
         return None;
     }
     let kinds = classify(&texts);
@@ -910,12 +1210,18 @@ fn with_bars(cx: &Ctx, blocks: &[Block]) -> Option<Vec<AnyElement>> {
     let mut out = Vec::new();
     for (i, b) in blocks.iter().enumerate() {
         let path = format!("{}:{i}", cx.key);
-        let mine: Vec<(&Line, &LineKind)> = lines.iter().zip(&kinds).filter(|(l, _)| l.block == i).collect();
+        let mine: Vec<(&Line, &LineKind)> = lines
+            .iter()
+            .zip(&kinds)
+            .filter(|(l, _)| l.block == i)
+            .collect();
         let Block::Paragraph { dir, content } = b else {
             out.push(block(cx, b, path));
             continue;
         };
-        if mine.iter().all(|(_, k)| **k == LineKind::Text) || content.iter().all(|x| matches!(x, Inline::LineBreak)) {
+        if mine.iter().all(|(_, k)| **k == LineKind::Text)
+            || content.iter().all(|x| matches!(x, Inline::LineBreak))
+        {
             out.push(block(cx, b, path));
             continue;
         }
@@ -924,7 +1230,10 @@ fn with_bars(cx: &Ctx, blocks: &[Block]) -> Option<Vec<AnyElement>> {
         let mut part = 0;
         let flush = |run: &mut Vec<Inline>, part: &mut usize, out: &mut Vec<AnyElement>| {
             if !run.is_empty() {
-                out.push(aligned(text_element(cx, format!("{path}.{part}"), run, *dir)).into_any_element());
+                out.push(
+                    aligned(text_element(cx, format!("{path}.{part}"), run, *dir))
+                        .into_any_element(),
+                );
                 *part += 1;
                 run.clear();
             }
@@ -951,30 +1260,59 @@ fn with_bars(cx: &Ctx, blocks: &[Block]) -> Option<Vec<AnyElement>> {
 
 /// Development: `panel-preview markdown [text]` draws every text style a
 /// message can have (or the given text, `\n` for a new line).
-pub fn dev_preview(state: gpui::Entity<crate::state::AppState>, text: String, cx: &mut App) -> gpui::AnyView {
+pub fn dev_preview(
+    state: gpui::Entity<crate::state::AppState>,
+    text: String,
+    cx: &mut App,
+) -> gpui::AnyView {
     struct Preview {
         state: gpui::Entity<crate::state::AppState>,
         text: String,
     }
     impl gpui::Render for Preview {
-        fn render(&mut self, _window: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+        fn render(
+            &mut self,
+            _window: &mut gpui::Window,
+            cx: &mut gpui::Context<Self>,
+        ) -> impl IntoElement {
             let p = crate::ui::colors(cx);
             let s = self.state.read(cx);
-            let ctx = Ctx { store: &s.store, server: None, p: &p, key: "md-preview" };
+            let ctx = Ctx {
+                store: &s.store,
+                server: None,
+                p: &p,
+                key: "md-preview",
+            };
             let doc = zrzur_markdown::parse(&self.text);
-            div().p(px(24.)).size_full().text_color(p.fg_primary).child(render(&ctx, &doc))
+            div()
+                .p(px(24.))
+                .size_full()
+                .text_color(p.fg_primary)
+                .child(render(&ctx, &doc))
         }
     }
     let text = if text.is_empty() {
         [
-            "# Heading 1", "## Heading 2", "### Heading 3",
+            "# Heading 1",
+            "## Heading 2",
+            "### Heading 3",
             "**bold** *italic* __underline__ ~~strike~~ ||spoiler|| `code` ***bold italic***",
             "-# small text under a message",
-            "> a quote", "- one", "- two", "1. first", "2. second",
+            "> a quote",
+            "- one",
+            "- two",
+            "1. first",
+            "2. second",
             "Inline maths $$x^2 + \\frac{a}{b}$$ and a sum:",
-            "$$", "\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}", "$$",
-            "| A | B |", "|---|---|", "| 1 | 2 |",
-            "```rust", "fn main() { println!(\"hi\"); }", "```",
+            "$$",
+            "\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}",
+            "$$",
+            "| A | B |",
+            "|---|---|",
+            "| 1 | 2 |",
+            "```rust",
+            "fn main() { println!(\"hi\"); }",
+            "```",
             "<t:1765000000:F> and <t:1765000000:R>",
             "عربي **غامق** و *مائل* و __تحته خط__",
         ]

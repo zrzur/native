@@ -10,8 +10,9 @@ use std::cell::{Cell, RefCell};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_SHOW, EnumWindows, GA_ROOT, GetAncestor, GetClassNameW, GetWindowRect, GetWindowThreadProcessId, IsWindowVisible,
-    OBJID_WINDOW, SW_HIDE, SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos, ShowWindowAsync, WINEVENT_OUTOFCONTEXT,
+    EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_SHOW, EnumWindows, GA_ROOT, GetAncestor,
+    GetClassNameW, GetWindowRect, GetWindowThreadProcessId, IsWindowVisible, OBJID_WINDOW, SW_HIDE,
+    SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos, ShowWindowAsync, WINEVENT_OUTOFCONTEXT,
 };
 use windows_core::BOOL;
 
@@ -34,16 +35,28 @@ enum Fit {
 
 /// Where a list may be: inside the place, as near as it can to where it was.
 fn fit(list: Edges, place: Option<Edges>) -> Fit {
-    let Some((x0, y0, x1, y1)) = place.filter(|p| p.2 - p.0 >= LEAST && p.3 - p.1 >= LEAST) else { return Fit::Hidden };
-    let (w, h) = ((list.2 - list.0).min(x1 - x0), (list.3 - list.1).min(y1 - y0));
+    let Some((x0, y0, x1, y1)) = place.filter(|p| p.2 - p.0 >= LEAST && p.3 - p.1 >= LEAST) else {
+        return Fit::Hidden;
+    };
+    let (w, h) = (
+        (list.2 - list.0).min(x1 - x0),
+        (list.3 - list.1).min(y1 - y0),
+    );
     let (x, y) = (list.0.clamp(x0, x1 - w), list.1.clamp(y0, y1 - h));
     let to = (x, y, x + w, y + h);
-    if to == list { Fit::Stays } else { Fit::Goes(to) }
+    if to == list {
+        Fit::Stays
+    } else {
+        Fit::Goes(to)
+    }
 }
 
 fn is_list(w: HWND) -> bool {
     unsafe {
-        if OWN.with_borrow(|o| o.contains(&(w.0 as isize))) || !IsWindowVisible(w).as_bool() || GetAncestor(w, GA_ROOT) != w {
+        if OWN.with_borrow(|o| o.contains(&(w.0 as isize)))
+            || !IsWindowVisible(w).as_bool()
+            || GetAncestor(w, GA_ROOT) != w
+        {
             return false;
         }
         let mut name = [0u16; 64];
@@ -56,18 +69,38 @@ fn is_list(w: HWND) -> bool {
 fn tame(w: HWND, place: Option<Edges>) {
     unsafe {
         let mut r = RECT::default();
-        if !is_list(w) || GetWindowRect(w, &mut r).is_err() || r.right <= r.left || r.bottom <= r.top {
+        if !is_list(w)
+            || GetWindowRect(w, &mut r).is_err()
+            || r.right <= r.left
+            || r.bottom <= r.top
+        {
             return;
         }
         match fit((r.left, r.top, r.right, r.bottom), place) {
             Fit::Stays => {}
-            Fit::Goes((x0, y0, x1, y1)) => drop(SetWindowPos(w, None, x0, y0, x1 - x0, y1 - y0, SWP_NOACTIVATE | SWP_NOZORDER)),
+            Fit::Goes((x0, y0, x1, y1)) => drop(SetWindowPos(
+                w,
+                None,
+                x0,
+                y0,
+                x1 - x0,
+                y1 - y0,
+                SWP_NOACTIVATE | SWP_NOZORDER,
+            )),
             Fit::Hidden => drop(ShowWindowAsync(w, SW_HIDE)),
         }
     }
 }
 
-unsafe extern "system" fn event(_: HWINEVENTHOOK, _: u32, w: HWND, object: i32, child: i32, _: u32, _: u32) {
+unsafe extern "system" fn event(
+    _: HWINEVENTHOOK,
+    _: u32,
+    w: HWND,
+    object: i32,
+    child: i32,
+    _: u32,
+    _: u32,
+) {
     if object == OBJID_WINDOW.0 && child == 0 && !w.0.is_null() {
         tame(w, super::host::place_on_screen());
     }
@@ -87,8 +120,15 @@ impl Watch {
         let own = windows_of(pid);
         OWN.with_borrow_mut(|o| o.extend(&own));
         let hook = |e| unsafe { SetWinEventHook(e, e, None, Some(event), pid, 0, WINEVENT_OUTOFCONTEXT) }.0 as isize;
-        let hooks = [hook(EVENT_OBJECT_SHOW), hook(EVENT_OBJECT_LOCATIONCHANGE)].into_iter().filter(|h| *h != 0).collect();
-        Self { pid, own, hooks: Cell::new(hooks) }
+        let hooks = [hook(EVENT_OBJECT_SHOW), hook(EVENT_OBJECT_LOCATIONCHANGE)]
+            .into_iter()
+            .filter(|h| *h != 0)
+            .collect();
+        Self {
+            pid,
+            own,
+            hooks: Cell::new(hooks),
+        }
     }
 
     /// The page is out of sight, and what hangs on it
@@ -133,8 +173,15 @@ mod tests {
     fn a_list_stays_in_the_pages_place() {
         let place = Some((100, 100, 600, 500));
         assert_eq!(fit((120, 200, 240, 400), place), Fit::Stays);
-        assert_eq!(fit((560, 90, 700, 300), place), Fit::Goes((460, 100, 600, 310)));
-        assert_eq!(fit((0, 450, 2000, 1500), place), Fit::Goes((100, 100, 600, 500)), "larger than the place");
+        assert_eq!(
+            fit((560, 90, 700, 300), place),
+            Fit::Goes((460, 100, 600, 310))
+        );
+        assert_eq!(
+            fit((0, 450, 2000, 1500), place),
+            Fit::Goes((100, 100, 600, 500)),
+            "larger than the place"
+        );
         for none in [None, Some((100, 100, 110, 500))] {
             assert_eq!(fit((120, 200, 240, 400), none), Fit::Hidden);
         }

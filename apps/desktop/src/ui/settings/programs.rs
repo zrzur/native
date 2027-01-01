@@ -14,8 +14,8 @@ use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, Render,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     input::{InputEvent, InputState, TextareaState},
@@ -64,8 +64,29 @@ pub fn program_name(id: &str) -> String {
     }
 }
 
-const PLATFORMS: [&str; 8] = ["youtube", "tiktok", "twitch", "instagram", "x", "kick", "facebook", "other"];
-const CATEGORIES: [&str; 11] = ["education", "technology", "gaming", "livestream", "tutorials", "creative", "comedy", "art", "film", "commentary", "other"];
+const PLATFORMS: [&str; 8] = [
+    "youtube",
+    "tiktok",
+    "twitch",
+    "instagram",
+    "x",
+    "kick",
+    "facebook",
+    "other",
+];
+const CATEGORIES: [&str; 11] = [
+    "education",
+    "technology",
+    "gaming",
+    "livestream",
+    "tutorials",
+    "creative",
+    "comedy",
+    "art",
+    "film",
+    "commentary",
+    "other",
+];
 
 /// `words.platform`
 pub fn platform_name(id: &str, name: Option<&str>) -> String {
@@ -214,7 +235,9 @@ fn failure(code: &str) -> Option<String> {
 /// anything else stays the error text.
 fn error_text(e: String) -> String {
     let code = serde_json::from_str::<Value>(&e).ok().and_then(|v| {
-        (v["type"] == "FailedValidation").then(|| v["error"].as_str().map(str::to_owned)).flatten()
+        (v["type"] == "FailedValidation")
+            .then(|| v["error"].as_str().map(str::to_owned))
+            .flatten()
     });
     code.and_then(|c| failure(&c)).unwrap_or(e)
 }
@@ -241,7 +264,10 @@ fn check_line(line: &Value, program: &str) -> String {
     if program == "content_creator" || CREATOR_LINES.contains(&code) {
         match code {
             "channel" => {
-                return tx("Your channel, its kind of content and {0} recent works or a livestream schedule are filled in", &[&num(if needed == 0 { 5 } else { needed })]);
+                return tx(
+                    "Your channel, its kind of content and {0} recent works or a livestream schedule are filled in",
+                    &[&num(if needed == 0 { 5 } else { needed })],
+                );
             }
             "ownership" => {
                 return if met == Some(true) {
@@ -252,19 +278,35 @@ fn check_line(line: &Value, program: &str) -> String {
             }
             "followers" => {
                 return if met.is_none() {
-                    tx("At least {0} real followers on that one platform", &[&count(needed)])
+                    tx(
+                        "At least {0} real followers on that one platform",
+                        &[&count(needed)],
+                    )
                 } else {
-                    tx("Followers the reviewer saw: {0} of {1}", &[&count(value), &count(needed)])
+                    tx(
+                        "Followers the reviewer saw: {0} of {1}",
+                        &[&count(value), &count(needed)],
+                    )
                 };
             }
             "active_days" => {
-                return if met.is_none() { tn("At least {needed} days of active publishing", &vn) } else { tn("Days active: {value} of {needed}", &vn) };
+                return if met.is_none() {
+                    tn("At least {needed} days of active publishing", &vn)
+                } else {
+                    tn("Days active: {value} of {needed}", &vn)
+                };
             }
             "works" => {
                 return if met.is_none() {
-                    tn("At least {needed} substantial original works in the last 90 days, or a regular livestream schedule", &vn)
+                    tn(
+                        "At least {needed} substantial original works in the last 90 days, or a regular livestream schedule",
+                        &vn,
+                    )
                 } else {
-                    tn("Original works in the last 90 days: {value} of {needed}", &vn)
+                    tn(
+                        "Original works in the last 90 days: {value} of {needed}",
+                        &vn,
+                    )
                 };
             }
             "quality" => {
@@ -310,7 +352,8 @@ fn check_line(line: &Value, program: &str) -> String {
 /// (Verified Server's members and age since K36), never a condition; also
 /// when an older API still sends a target and `met: false`
 fn informational(line: &Value, program: &str) -> bool {
-    matches!(kit::s(line, "code"), "members" | "age") && (program == "verified_server" || (line["met"].is_null() && line["needed"].is_null()))
+    matches!(kit::s(line, "code"), "members" | "age")
+        && (program == "verified_server" || (line["met"].is_null() && line["needed"].is_null()))
 }
 
 /// `ProgramChecklist`: each line met, not met, or checked by a person; and
@@ -318,7 +361,11 @@ fn informational(line: &Value, program: &str) -> bool {
 pub fn checklist(p: &Palette, program: &str, eligibility: &Value) -> AnyElement {
     // Status is a small coloured dot before the line, a hairline between
     // rows (Maher 2026-12-15: no check marks for status).
-    let lines: Vec<&Value> = eligibility["checks"].as_array().into_iter().flatten().collect();
+    let lines: Vec<&Value> = eligibility["checks"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .collect();
     // two side by side (Maher 2026-12-15), a hairline between the pairs
     let cell = |line: &Value| {
         let met = line["met"].as_bool();
@@ -345,14 +392,33 @@ pub fn checklist(p: &Palette, program: &str, eligibility: &Value) -> AnyElement 
             .items_start()
             .gap(px(10.))
             // the dot sits on the middle of the first line (20 high)
-            .child(div().flex_none().h(px(20.)).flex().items_center().child(div().size(px(6.)).rounded_full().bg(color)))
+            .child(
+                div()
+                    .flex_none()
+                    .h(px(20.))
+                    .flex()
+                    .items_center()
+                    .child(div().size(px(6.)).rounded_full().bg(color)),
+            )
             .child(
                 v_flex()
                     .flex_1()
                     .min_w_0()
                     .gap(px(2.))
-                    .child(div().text_size(px(14.)).line_height(px(20.)).text_color(p.fg_primary).child(crate::ui::dir_text::says(text)))
-                    .children(note.map(|n| div().text_size(px(12.)).line_height(px(16.)).text_color(p.fg_muted).child(crate::ui::dir_text::says(n)))),
+                    .child(
+                        div()
+                            .text_size(px(14.))
+                            .line_height(px(20.))
+                            .text_color(p.fg_primary)
+                            .child(crate::ui::dir_text::says(text)),
+                    )
+                    .children(note.map(|n| {
+                        div()
+                            .text_size(px(12.))
+                            .line_height(px(16.))
+                            .text_color(p.fg_muted)
+                            .child(crate::ui::dir_text::says(n))
+                    })),
             )
     };
     let pairs: Vec<&[&Value]> = lines.chunks(2).collect();
@@ -363,7 +429,9 @@ pub fn checklist(p: &Palette, program: &str, eligibility: &Value) -> AnyElement 
             .w_full()
             .items_start()
             .gap(px(24.))
-            .when(i > 0, |d| d.pt(px(12.)).border_t_1().border_color(frame::box_border()))
+            .when(i > 0, |d| {
+                d.pt(px(12.)).border_t_1().border_color(frame::box_border())
+            })
             .when(i + 1 < count, |d| d.pb(px(12.)))
             .child(cell(pair[0]));
         r = match pair.get(1) {
@@ -375,22 +443,48 @@ pub fn checklist(p: &Palette, program: &str, eligibility: &Value) -> AnyElement 
     if let Some(blocked) = eligibility["blocked"].as_str() {
         let mut line = failure(blocked).unwrap_or_else(|| blocked.to_owned());
         if let Some(until) = kit::ms(&eligibility["blocked_until"]) {
-            line = format!("{line} {}", tx("You can apply again from {0}.", &[&kit::long_date(until)]));
+            line = format!(
+                "{line} {}",
+                tx("You can apply again from {0}.", &[&kit::long_date(until)])
+            );
         }
-        list = list.child(start(div().w_full().pt(px(10.)).text_size(px(13.)).line_height(px(18.)).text_color(p.danger)).child(line));
+        list = list.child(
+            start(
+                div()
+                    .w_full()
+                    .pt(px(10.))
+                    .text_size(px(13.))
+                    .line_height(px(18.))
+                    .text_color(p.danger),
+            )
+            .child(line),
+        );
     }
     list.into_any_element()
 }
 
 /// The checklist in the box look (like Creator Studio's side boxes): title
 /// inside, 20 padding, box surface, border and radius.
-pub fn checklist_box(p: &Palette, title: String, program: &str, eligibility: &Value, action: Option<AnyElement>) -> AnyElement {
+pub fn checklist_box(
+    p: &Palette,
+    title: String,
+    program: &str,
+    eligibility: &Value,
+    action: Option<AnyElement>,
+) -> AnyElement {
     checklist_box_with(p, title, None, program, eligibility, action)
 }
 
 /// `checklist_box` with an intro paragraph under the title, in the same box
 /// (Verified Server: one box, title, what it takes, the list).
-pub fn checklist_box_with(p: &Palette, title: String, intro: Option<String>, program: &str, eligibility: &Value, action: Option<AnyElement>) -> AnyElement {
+pub fn checklist_box_with(
+    p: &Palette,
+    title: String,
+    intro: Option<String>,
+    program: &str,
+    eligibility: &Value,
+    action: Option<AnyElement>,
+) -> AnyElement {
     v_flex()
         .w_full()
         .min_w_0()
@@ -407,29 +501,72 @@ pub fn checklist_box_with(p: &Palette, title: String, intro: Option<String>, pro
                 .items_center()
                 .justify_between()
                 .gap(px(12.))
-                .child(start(div().flex_1().min_w_0().text_size(px(15.)).line_height(px(24.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary)).child(title))
+                .child(
+                    start(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_size(px(15.))
+                            .line_height(px(24.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(p.fg_primary),
+                    )
+                    .child(title),
+                )
                 .children(action),
         )
         .children(intro.map(|i| {
-            start(div().w_full().mt(px(-4.)).pb(px(4.)).text_size(px(13.)).line_height(px(20.)).text_color(p.fg_secondary)).child(crate::ui::dir_text::says(i))
+            start(
+                div()
+                    .w_full()
+                    .mt(px(-4.))
+                    .pb(px(4.))
+                    .text_size(px(13.))
+                    .line_height(px(20.))
+                    .text_color(p.fg_secondary),
+            )
+            .child(crate::ui::dir_text::says(i))
         }))
         .child(checklist(p, program, eligibility))
         .into_any_element()
 }
 
 fn heading(p: &Palette, s: String) -> AnyElement {
-    start(div().w_full().text_size(px(15.)).font_weight(FontWeight::BOLD).text_color(p.fg_primary)).child(s).into_any_element()
+    start(
+        div()
+            .w_full()
+            .text_size(px(15.))
+            .font_weight(FontWeight::BOLD)
+            .text_color(p.fg_primary),
+    )
+    .child(s)
+    .into_any_element()
 }
 
 fn hint(p: &Palette, s: String) -> AnyElement {
     // `says`: an Arabic hint naming Discord wraps in reading order
-    start(div().w_full().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_secondary)).child(crate::ui::dir_text::says(s)).into_any_element()
+    start(
+        div()
+            .w_full()
+            .text_size(px(13.))
+            .line_height(px(18.))
+            .text_color(p.fg_secondary),
+    )
+    .child(crate::ui::dir_text::says(s))
+    .into_any_element()
 }
 
 /// A web `Checkbox` (box and wrapping label).
 /// (lane icons) ProgramDialog.tsx uses `@revolt/ui` `Checkbox`: the switch
 /// track of kit/checkbox.rs, not a box with a "✓" character.
-fn checkbox(_p: &Palette, id: &'static str, on: bool, disabled: bool, label: String, f: impl Fn(&mut App) + 'static) -> AnyElement {
+fn checkbox(
+    _p: &Palette,
+    id: &'static str,
+    on: bool,
+    disabled: bool,
+    label: String,
+    f: impl Fn(&mut App) + 'static,
+) -> AnyElement {
     crate::ui::kit::checkbox::Checkbox::new(id, on)
         .label(label)
         .disabled(disabled)
@@ -438,7 +575,13 @@ fn checkbox(_p: &Palette, id: &'static str, on: bool, disabled: bool, label: Str
 }
 
 /// A labelled field around any input element.
-fn labelled(p: &Palette, label: String, input: AnyElement, _tall: bool, _disabled: bool) -> AnyElement {
+fn labelled(
+    p: &Palette,
+    label: String,
+    input: AnyElement,
+    _tall: bool,
+    _disabled: bool,
+) -> AnyElement {
     v_flex()
         .w_full()
         .gap(px(6.))
@@ -456,9 +599,26 @@ fn code_box(p: &Palette, lead: String, code: String, until: Option<i64>) -> AnyE
         .rounded(px(8.))
         .border_1()
         .border_color(card_border())
-        .child(start(div().text_size(px(13.)).text_color(p.fg_secondary)).child(crate::ui::dir_text::says(lead)))
-        .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).child(code))
-        .when_some(until, |d, u| d.child(hint(p, tx("It is shown only now and works until {0}.", &[&kit::long_date(u)]))))
+        .child(
+            start(div().text_size(px(13.)).text_color(p.fg_secondary))
+                .child(crate::ui::dir_text::says(lead)),
+        )
+        .child(
+            div()
+                .text_size(px(14.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(p.fg_primary)
+                .child(code),
+        )
+        .when_some(until, |d, u| {
+            d.child(hint(
+                p,
+                tx(
+                    "It is shown only now and works until {0}.",
+                    &[&kit::long_date(u)],
+                ),
+            ))
+        })
         .into_any_element()
 }
 
@@ -510,7 +670,8 @@ pub fn open_program_dialog(
 ) {
     let state = state.clone();
     let program = program_key(program);
-    let view = cx.new(|cx| ProgramDialog::new(state, program, application, target, changed, window, cx));
+    let view =
+        cx.new(|cx| ProgramDialog::new(state, program, application, target, changed, window, cx));
     frame::open(window, cx, Size::Lg, true, view);
 }
 
@@ -528,26 +689,44 @@ impl ProgramDialog {
         let creator = &a["creator"];
         let area = |text: String, window: &mut Window, cx: &mut Context<Self>| {
             let s = cx.new(|cx| {
-                let mut s = TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).auto_grow(3, 8);
+                let mut s = TextareaState::new(window, cx)
+                    .spell_checker(crate::ui::spellcheck::checker())
+                    .auto_grow(3, 8);
                 s.set_value(text, window, cx);
                 s
             });
-            cx.subscribe(&s, |_, _, _: &InputEvent, cx| cx.notify()).detach();
+            cx.subscribe(&s, |_, _, _: &InputEvent, cx| cx.notify())
+                .detach();
             s
         };
-        let line = |text: String, placeholder: &str, window: &mut Window, cx: &mut Context<Self>| {
-            let placeholder = placeholder.to_owned();
-            let s = cx.new(|cx| {
-                let mut s = InputState::new(window, cx).placeholder(placeholder);
-                s.set_value(text, window, cx);
+        let line =
+            |text: String, placeholder: &str, window: &mut Window, cx: &mut Context<Self>| {
+                let placeholder = placeholder.to_owned();
+                let s = cx.new(|cx| {
+                    let mut s = InputState::new(window, cx).placeholder(placeholder);
+                    s.set_value(text, window, cx);
+                    s
+                });
+                cx.subscribe(&s, |_, _, _: &InputEvent, cx| cx.notify())
+                    .detach();
                 s
-            });
-            cx.subscribe(&s, |_, _, _: &InputEvent, cx| cx.notify()).detach();
-            s
+            };
+        let join = |v: &Value| {
+            v.as_array()
+                .map(|l| {
+                    l.iter()
+                        .filter_map(Value::as_str)
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                })
+                .unwrap_or_default()
         };
-        let join = |v: &Value| v.as_array().map(|l| l.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("\n")).unwrap_or_default();
         let fixed_target = target.is_some();
-        let mut target = a["target_id"].as_str().map(str::to_owned).or(target).unwrap_or_default();
+        let mut target = a["target_id"]
+            .as_str()
+            .map(str::to_owned)
+            .or(target)
+            .unwrap_or_default();
         if program == "content_creator" && target.is_empty() {
             target = "@me".into();
         }
@@ -580,7 +759,11 @@ impl ProgramDialog {
             works: area(join(&creator["works"]), window, cx),
             schedule: area(kit::s(creator, "schedule").to_owned(), window, cx),
             domain: line(
-                a["ownership"]["url"].as_str().or(a["ownership"]["domain"].as_str()).unwrap_or_default().to_owned(),
+                a["ownership"]["url"]
+                    .as_str()
+                    .or(a["ownership"]["domain"].as_str())
+                    .unwrap_or_default()
+                    .to_owned(),
                 "example.com",
                 window,
                 cx,
@@ -590,22 +773,37 @@ impl ProgramDialog {
             changed,
         };
         if program != "content_creator" && !fixed_target {
-            let kind = if program == "verified_bot" { "bot" } else { "server" };
-            crate::ui::api_call(&this.state, cx, |api| async move { api.badge_program_targets().await }, move |this: &mut Self, r, cx| {
-                this.targets = match r {
-                    Ok(v) => {
-                        let list: Vec<Value> = v.as_array().into_iter().flatten().filter(|e| e["kind"] == kind).cloned().collect();
-                        // one server or bot: chosen for you
-                        if this.target.is_empty() && list.len() == 1 {
-                            this.target = kit::s(&list[0], "id").to_owned();
-                            this.measure(cx);
+            let kind = if program == "verified_bot" {
+                "bot"
+            } else {
+                "server"
+            };
+            crate::ui::api_call(
+                &this.state,
+                cx,
+                |api| async move { api.badge_program_targets().await },
+                move |this: &mut Self, r, cx| {
+                    this.targets = match r {
+                        Ok(v) => {
+                            let list: Vec<Value> = v
+                                .as_array()
+                                .into_iter()
+                                .flatten()
+                                .filter(|e| e["kind"] == kind)
+                                .cloned()
+                                .collect();
+                            // one server or bot: chosen for you
+                            if this.target.is_empty() && list.len() == 1 {
+                                this.target = kit::s(&list[0], "id").to_owned();
+                                this.measure(cx);
+                            }
+                            Load::Ready(Value::Array(list))
                         }
-                        Load::Ready(Value::Array(list))
-                    }
-                    Err(e) => Load::Failed(e),
-                };
-                cx.notify();
-            });
+                        Err(e) => Load::Failed(e),
+                    };
+                    cx.notify();
+                },
+            );
         }
         this.measure(cx);
         this
@@ -616,22 +814,31 @@ impl ProgramDialog {
     }
 
     fn editable(&self) -> bool {
-        self.application.as_ref().is_none_or(|a| matches!(a["status"].as_str(), Some("Draft" | "MoreInfo")))
+        self.application
+            .as_ref()
+            .is_none_or(|a| matches!(a["status"].as_str(), Some("Draft" | "MoreInfo")))
     }
 
     fn proven(&self) -> bool {
-        self.application.as_ref().is_some_and(|a| !a["ownership"]["verified_at"].is_null())
+        self.application
+            .as_ref()
+            .is_some_and(|a| !a["ownership"]["verified_at"].is_null())
     }
 
     /// `accountWaits`: a verified account elsewhere; a person looks for the
     /// code once the application is sent (K36)
     fn account_waits(&self) -> bool {
-        self.application.as_ref().is_some_and(|a| a["ownership"]["method"] == "account") && !self.proven()
+        self.application
+            .as_ref()
+            .is_some_and(|a| a["ownership"]["method"] == "account")
+            && !self.proven()
     }
 
     /// `issuedHere`: the code was asked for the chosen way of proving it
     fn issued_here(&self) -> bool {
-        self.application.as_ref().is_some_and(|a| a["ownership"]["method"] == self.method)
+        self.application
+            .as_ref()
+            .is_some_and(|a| a["ownership"]["method"] == self.method)
     }
 
     /// The checklist for the chosen target (`checklist` resource).
@@ -641,9 +848,14 @@ impl ProgramDialog {
             return;
         }
         let (program, target, exception) = (self.program, self.target.clone(), self.exception);
-        kit::load(&self.state, cx, move |api| async move { api.badge_eligibility(&program, &target, exception).await }, |this: &mut Self, l| {
-            this.checks = l.value().cloned();
-        });
+        kit::load(
+            &self.state,
+            cx,
+            move |api| async move { api.badge_eligibility(&program, &target, exception).await },
+            |this: &mut Self, l| {
+                this.checks = l.value().cloned();
+            },
+        );
     }
 
     fn val(&self, e: &Entity<InputState>, cx: &App) -> String {
@@ -696,8 +908,12 @@ impl ProgramDialog {
         !self.creator()
             || (self.channel_fields(cx).is_some()
                 && !self.val(&self.channel_url, cx).is_empty()
-                && (Self::lines(&self.area_val(&self.works, cx)).len() >= 5 || !self.area_val(&self.schedule, cx).is_empty())
-                && self.application.as_ref().is_some_and(|a| !a["ownership"].is_null()))
+                && (Self::lines(&self.area_val(&self.works, cx)).len() >= 5
+                    || !self.area_val(&self.schedule, cx).is_empty())
+                && self
+                    .application
+                    .as_ref()
+                    .is_some_and(|a| !a["ownership"].is_null()))
     }
 
     /// `run(draft → then)`: the draft made or brought up to date, then
@@ -708,7 +924,10 @@ impl ProgramDialog {
         }
         self.busy = true;
         self.error = None;
-        let id = self.application.as_ref().map(|a| kit::s(a, "_id").to_owned());
+        let id = self
+            .application
+            .as_ref()
+            .map(|a| kit::s(a, "_id").to_owned());
         let fields = self.fields(cx);
         let create = {
             let mut b = fields.clone();
@@ -727,7 +946,10 @@ impl ProgramDialog {
                 // `verifyOwnership` does not save the form first
                 if let Then::Verify = then {
                     let id = id.unwrap_or_default();
-                    return api.badge_application_step(&id, BadgeStep::VerifyOwnership).await.map(|a| (a, None));
+                    return api
+                        .badge_application_step(&id, BadgeStep::VerifyOwnership)
+                        .await
+                        .map(|a| (a, None));
                 }
                 let draft = match &id {
                     Some(id) => api.edit_badge_application(id, &fields).await?,
@@ -737,12 +959,19 @@ impl ProgramDialog {
                 match then {
                     Then::Save | Then::Verify => Ok((draft, None)),
                     Then::Code { profile } => {
-                        let (method, domain) = if profile { ("profile", String::new()) } else { (method, domain) };
+                        let (method, domain) = if profile {
+                            ("profile", String::new())
+                        } else {
+                            (method, domain)
+                        };
                         let issued = api.badge_ownership_code(&id, method, &domain).await?;
                         let value = issued["value"].as_str().map(str::to_owned);
                         Ok((issued["application"].clone(), value))
                     }
-                    Then::Send => api.badge_application_step(&id, BadgeStep::Submit).await.map(|a| (a, None)),
+                    Then::Send => api
+                        .badge_application_step(&id, BadgeStep::Submit)
+                        .await
+                        .map(|a| (a, None)),
                 }
             },
             move |this: &mut Self, r, cx| {
@@ -769,26 +998,46 @@ impl ProgramDialog {
         cx.notify();
     }
 
-    fn pick_menu<F>(&self, cx: &mut Context<Self>, id: &'static str, value: String, width: f32, options: Vec<(String, String)>, disabled: bool, set: F) -> AnyElement
+    fn pick_menu<F>(
+        &self,
+        cx: &mut Context<Self>,
+        id: &'static str,
+        value: String,
+        width: f32,
+        options: Vec<(String, String)>,
+        disabled: bool,
+        set: F,
+    ) -> AnyElement
     where
         F: Fn(&mut Self, String, &mut Context<Self>) + Clone + 'static,
     {
         let p = colors(cx);
-        let shown = options.iter().find(|(v, _)| *v == value).map(|(_, l)| l.clone()).unwrap_or_else(|| t("Choose…").into_owned());
+        let shown = options
+            .iter()
+            .find(|(v, _)| *v == value)
+            .map(|(_, l)| l.clone())
+            .unwrap_or_else(|| t("Choose…").into_owned());
         if disabled {
-            return div().opacity(0.5).child(parts::select(&p, id, shown, width, |m, _, _| m)).into_any_element();
+            return div()
+                .opacity(0.5)
+                .child(parts::select(&p, id, shown, width, |m, _, _| m))
+                .into_any_element();
         }
         let me = cx.entity();
         parts::select(&p, id, shown, width, move |mut menu, _, _| {
             for (v, l) in options.iter().cloned() {
                 let (me, set, checked) = (me.clone(), set.clone(), v == value);
-                menu = menu.item(SelectItem::new(l).checked(checked).on_click(move |_, _, cx| {
-                    let (v, set) = (v.clone(), set.clone());
-                    me.update(cx, |this, cx| {
-                        set(this, v, cx);
-                        cx.notify();
-                    });
-                }));
+                menu = menu.item(
+                    SelectItem::new(l)
+                        .checked(checked)
+                        .on_click(move |_, _, cx| {
+                            let (v, set) = (v.clone(), set.clone());
+                            me.update(cx, |this, cx| {
+                                set(this, v, cx);
+                                cx.notify();
+                            });
+                        }),
+                );
             }
             menu
         })
@@ -827,9 +1076,15 @@ impl Render for ProgramDialog {
                     .into_owned(),
                 ))),
         );
-        let mut frame = Frame::new("program-dialog").title(tx("Apply for {0}", &[&program_name(self.program)])).disabled(busy).error(self.error.clone());
+        let mut frame = Frame::new("program-dialog")
+            .title(tx("Apply for {0}", &[&program_name(self.program)]))
+            .disabled(busy)
+            .error(self.error.clone());
         if self.sent {
-            let approved = self.application.as_ref().is_some_and(|a| a["status"] == "Approved");
+            let approved = self
+                .application
+                .as_ref()
+                .is_some_and(|a| a["status"] == "Approved");
             body = body.child(hint(
                 &p,
                 if approved {
@@ -839,7 +1094,9 @@ impl Render for ProgramDialog {
                 }
                 .into_owned(),
             ));
-            frame = frame.action(Action::new(t("Done").into_owned()).on_click(|window, cx| frame::close(window, cx)));
+            frame = frame.action(
+                Action::new(t("Done").into_owned()).on_click(|window, cx| frame::close(window, cx)),
+            );
             return frame.child(body);
         }
         // the server or bot
@@ -851,25 +1108,58 @@ impl Render for ProgramDialog {
                 Load::Failed(e) => hint(&p, e.clone()),
                 Load::Ready(v) if v.as_array().is_none_or(Vec::is_empty) => hint(
                     &p,
-                    if bot { t("Only the owner of a bot can apply. You don't own a bot yet.") } else { t("Only the owner of a server can apply. You don't own a server yet.") }.into_owned(),
+                    if bot {
+                        t("Only the owner of a bot can apply. You don't own a bot yet.")
+                    } else {
+                        t("Only the owner of a server can apply. You don't own a server yet.")
+                    }
+                    .into_owned(),
                 ),
                 Load::Ready(v) => {
-                    let options: Vec<(String, String)> = v.as_array().into_iter().flatten().map(|e| (kit::s(e, "id").to_owned(), kit::s(e, "name").to_owned())).collect();
+                    let options: Vec<(String, String)> = v
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .map(|e| (kit::s(e, "id").to_owned(), kit::s(e, "name").to_owned()))
+                        .collect();
                     let target = self.target.clone();
-                    self.pick_menu(cx, "program-target", target, 320., options, self.application.is_some(), |this, v, cx| {
-                        this.target = v;
-                        this.measure(cx);
-                    })
+                    self.pick_menu(
+                        cx,
+                        "program-target",
+                        target,
+                        320.,
+                        options,
+                        self.application.is_some(),
+                        |this, v, cx| {
+                            this.target = v;
+                            this.measure(cx);
+                        },
+                    )
                 }
             };
-            body = body.child(v_flex().w_full().gap(px(6.)).child(crate::ui::modals::frame::field_label(&p, label)).child(el));
+            body = body.child(
+                v_flex()
+                    .w_full()
+                    .gap(px(6.))
+                    .child(crate::ui::modals::frame::field_label(&p, label))
+                    .child(el),
+            );
         }
         // Verified Server's members and age are information since K36: the
         // official-entity exception is no longer asked for
         if let Some(checks) = self.checks.as_ref().filter(|_| !self.target.is_empty()) {
-            body = body.child(checklist_box(&p, t("What the server measured").into_owned(), self.program, checks, None));
+            body = body.child(checklist_box(
+                &p,
+                t("What the server measured").into_owned(),
+                self.program,
+                checks,
+                None,
+            ));
         }
-        let can_apply = self.checks.as_ref().is_some_and(|c| c["can_apply"].as_bool() == Some(true));
+        let can_apply = self
+            .checks
+            .as_ref()
+            .is_some_and(|c| c["can_apply"].as_bool() == Some(true));
         let open = self.application.is_some() || (can_apply && !self.target.is_empty());
         if open {
             if creator {
@@ -878,45 +1168,126 @@ impl Render for ProgramDialog {
                     .gap(px(12.))
                     .child(heading(&p, t("Your channel").into_owned()))
                     .child(hint(&p, t("One channel or profile on one platform: followers on different platforms are not added together. Any kind of legitimate content counts; a genre is never a reason to refuse.").into_owned()));
-                let platforms: Vec<(String, String)> = PLATFORMS.iter().map(|id| ((*id).to_owned(), platform_name(id, None))).collect();
-                let categories: Vec<(String, String)> = CATEGORIES.iter().map(|id| ((*id).to_owned(), category_name(id))).collect();
-                let platform = self.pick_menu(cx, "program-platform", self.platform.clone(), 200., platforms, !editable, |this, v, _| this.platform = v);
-                let category = self.pick_menu(cx, "program-category", self.category.clone(), 240., categories, !editable, |this, v, _| this.category = v);
+                let platforms: Vec<(String, String)> = PLATFORMS
+                    .iter()
+                    .map(|id| ((*id).to_owned(), platform_name(id, None)))
+                    .collect();
+                let categories: Vec<(String, String)> = CATEGORIES
+                    .iter()
+                    .map(|id| ((*id).to_owned(), category_name(id)))
+                    .collect();
+                let platform = self.pick_menu(
+                    cx,
+                    "program-platform",
+                    self.platform.clone(),
+                    200.,
+                    platforms,
+                    !editable,
+                    |this, v, _| this.platform = v,
+                );
+                let category = self.pick_menu(
+                    cx,
+                    "program-category",
+                    self.category.clone(),
+                    240.,
+                    categories,
+                    !editable,
+                    |this, v, _| this.category = v,
+                );
                 let mut grid = hrow().w_full().flex_wrap().gap(px(12.)).child(
-                    v_flex().gap(px(6.)).child(start(div().text_size(px(13.)).font_weight(FontWeight::MEDIUM).text_color(p.fg_secondary)).child(t("Platform").into_owned())).child(platform),
+                    v_flex()
+                        .gap(px(6.))
+                        .child(
+                            start(
+                                div()
+                                    .text_size(px(13.))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(p.fg_secondary),
+                            )
+                            .child(t("Platform").into_owned()),
+                        )
+                        .child(platform),
                 );
                 if self.platform == "other" {
-                    grid = grid.child(div().min_w(px(180.)).flex_1().child(labelled(
-                        &p,
-                        t("Name of the platform").into_owned(),
-                        crate::ui::kit::text_field::input_field(("field", (&self.platform_name).entity_id()), &self.platform_name, crate::ui::kit::text_field::FieldLook::default().height(40.).disabled(!editable), false, window, cx),
-                        false,
-                        !editable,
-                    )));
+                    grid = grid.child(
+                        div().min_w(px(180.)).flex_1().child(labelled(
+                            &p,
+                            t("Name of the platform").into_owned(),
+                            crate::ui::kit::text_field::input_field(
+                                ("field", (&self.platform_name).entity_id()),
+                                &self.platform_name,
+                                crate::ui::kit::text_field::FieldLook::default()
+                                    .height(40.)
+                                    .disabled(!editable),
+                                false,
+                                window,
+                                cx,
+                            ),
+                            false,
+                            !editable,
+                        )),
+                    );
                 }
                 grid = grid.child(
-                    v_flex().gap(px(6.)).child(start(div().text_size(px(13.)).font_weight(FontWeight::MEDIUM).text_color(p.fg_secondary)).child(t("Kind of content").into_owned())).child(category),
+                    v_flex()
+                        .gap(px(6.))
+                        .child(
+                            start(
+                                div()
+                                    .text_size(px(13.))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(p.fg_secondary),
+                            )
+                            .child(t("Kind of content").into_owned()),
+                        )
+                        .child(category),
                 );
                 sec = sec
                     .child(grid)
                     .child(labelled(
                         &p,
                         t("Address of the channel or profile").into_owned(),
-                        crate::ui::kit::text_field::input_field(("field", (&self.channel_url).entity_id()), &self.channel_url, crate::ui::kit::text_field::FieldLook::default().height(40.).disabled(!editable), true, window, cx),
+                        crate::ui::kit::text_field::input_field(
+                            ("field", (&self.channel_url).entity_id()),
+                            &self.channel_url,
+                            crate::ui::kit::text_field::FieldLook::default()
+                                .height(40.)
+                                .disabled(!editable),
+                            true,
+                            window,
+                            cx,
+                        ),
                         false,
                         !editable,
                     ))
                     .child(labelled(
                         &p,
-                        t("Links to at least 5 original works from the last 90 days, one per line").into_owned(),
-                        crate::ui::kit::text_field::textarea_field(("area", (&self.works).entity_id()), &self.works, crate::ui::kit::text_field::FieldLook::default().height(80.).disabled(!editable), window, cx),
+                        t("Links to at least 5 original works from the last 90 days, one per line")
+                            .into_owned(),
+                        crate::ui::kit::text_field::textarea_field(
+                            ("area", (&self.works).entity_id()),
+                            &self.works,
+                            crate::ui::kit::text_field::FieldLook::default()
+                                .height(80.)
+                                .disabled(!editable),
+                            window,
+                            cx,
+                        ),
                         true,
                         !editable,
                     ))
                     .child(labelled(
                         &p,
                         t("Or, if you stream: your regular livestream schedule").into_owned(),
-                        crate::ui::kit::text_field::textarea_field(("area", (&self.schedule).entity_id()), &self.schedule, crate::ui::kit::text_field::FieldLook::default().height(80.).disabled(!editable), window, cx),
+                        crate::ui::kit::text_field::textarea_field(
+                            ("area", (&self.schedule).entity_id()),
+                            &self.schedule,
+                            crate::ui::kit::text_field::FieldLook::default()
+                                .height(80.)
+                                .disabled(!editable),
+                            window,
+                            cx,
+                        ),
                         true,
                         !editable,
                     ));
@@ -924,8 +1295,21 @@ impl Render for ProgramDialog {
             }
             body = body.child(labelled(
                 &p,
-                if creator { t("What do you make, and for whom?") } else { t("What is it, and why does it fit this program?") }.into_owned(),
-                crate::ui::kit::text_field::textarea_field(("area", (&self.statement).entity_id()), &self.statement, crate::ui::kit::text_field::FieldLook::default().height(80.).disabled(!editable), window, cx),
+                if creator {
+                    t("What do you make, and for whom?")
+                } else {
+                    t("What is it, and why does it fit this program?")
+                }
+                .into_owned(),
+                crate::ui::kit::text_field::textarea_field(
+                    ("area", (&self.statement).entity_id()),
+                    &self.statement,
+                    crate::ui::kit::text_field::FieldLook::default()
+                        .height(80.)
+                        .disabled(!editable),
+                    window,
+                    cx,
+                ),
                 true,
                 !editable,
             ));
@@ -933,7 +1317,15 @@ impl Render for ProgramDialog {
                 body = body.child(labelled(
                     &p,
                     t("Public links, one per line (website, rules page)").into_owned(),
-                    crate::ui::kit::text_field::textarea_field(("area", (&self.links).entity_id()), &self.links, crate::ui::kit::text_field::FieldLook::default().height(80.).disabled(!editable), window, cx),
+                    crate::ui::kit::text_field::textarea_field(
+                        ("area", (&self.links).entity_id()),
+                        &self.links,
+                        crate::ui::kit::text_field::FieldLook::default()
+                            .height(80.)
+                            .disabled(!editable),
+                        window,
+                        cx,
+                    ),
                     true,
                     !editable,
                 ));
@@ -944,7 +1336,12 @@ impl Render for ProgramDialog {
                 "program-authorized",
                 self.authorized,
                 !editable,
-                if creator { t("This channel is mine and everything I write is true.") } else { t("I may represent this and everything I write is true.") }.into_owned(),
+                if creator {
+                    t("This channel is mine and everything I write is true.")
+                } else {
+                    t("I may represent this and everything I write is true.")
+                }
+                .into_owned(),
                 move |cx| {
                     let _ = w.update(cx, |this, cx| {
                         this.authorized = !this.authorized;
@@ -953,7 +1350,11 @@ impl Render for ProgramDialog {
                 },
             ));
             body = body.child(hint(&p, t("Never send identity documents. Only you and the reviewers see what you write here; it is never published, and it is deleted 90 days after the final decision.").into_owned()));
-            let ownership = self.application.as_ref().map(|a| a["ownership"].clone()).filter(|o| o.is_object());
+            let ownership = self
+                .application
+                .as_ref()
+                .map(|a| a["ownership"].clone())
+                .filter(|o| o.is_object());
             // Content Creator: the code on the channel
             if creator && editable {
                 let mut sec = v_flex()
@@ -962,34 +1363,61 @@ impl Render for ProgramDialog {
                     .child(heading(&p, t("Show that the channel is yours").into_owned()))
                     .child(hint(&p, t("Put the code in your channel's description or a pinned post and leave it there until the team has decided. A person on the team looks for it; Zrzur never connects to the platform or reads your followers itself.").into_owned()));
                 if let (Some(code), Some(o)) = (self.profile_code.clone(), ownership.as_ref()) {
-                    sec = sec.child(code_box(&p, t("Your code:").into_owned(), code, kit::ms(&o["expires_at"])));
+                    sec = sec.child(code_box(
+                        &p,
+                        t("Your code:").into_owned(),
+                        code,
+                        kit::ms(&o["expires_at"]),
+                    ));
                 } else if ownership.is_some() {
                     sec = sec.child(hint(&p, t("You have a code. If you lost it, ask for a new one and replace it on the channel.").into_owned()));
                 }
-                let ok = !busy && self.channel_fields(cx).is_some() && !self.val(&self.channel_url, cx).is_empty();
+                let ok = !busy
+                    && self.channel_fields(cx).is_some()
+                    && !self.val(&self.channel_url, cx).is_empty();
                 let w = weak.clone();
                 sec = sec.child(
                     hrow().child(
-                        parts::button(&p, "program-profile-code", if ownership.is_some() { t("Get a new code") } else { t("Get a code") }, Variant::Tonal)
-                            .when(!ok, |d| d.opacity(0.5))
-                            .on_click(move |_, _, cx| {
-                                if ok {
-                                    let _ = w.update(cx, |this, cx| this.run(Then::Code { profile: true }, cx));
-                                }
-                            }),
+                        parts::button(
+                            &p,
+                            "program-profile-code",
+                            if ownership.is_some() {
+                                t("Get a new code")
+                            } else {
+                                t("Get a code")
+                            },
+                            Variant::Tonal,
+                        )
+                        .when(!ok, |d| d.opacity(0.5))
+                        .on_click(move |_, _, cx| {
+                            if ok {
+                                let _ = w.update(cx, |this, cx| {
+                                    this.run(Then::Code { profile: true }, cx)
+                                });
+                            }
+                        }),
                     ),
                 );
                 body = body.child(sec);
             }
             // Verified Server: officially yours (the domain, or verified elsewhere, K36)
             if self.program == "verified_server" && editable {
-                let mut sec = v_flex().w_full().gap(px(10.)).child(heading(&p, t("Show that it is officially yours").into_owned()));
+                let mut sec = v_flex().w_full().gap(px(10.)).child(heading(
+                    &p,
+                    t("Show that it is officially yours").into_owned(),
+                ));
                 if self.proven() {
                     let o = ownership.clone().unwrap_or(Value::Null);
                     let guild = kit::s(&o, "guild_name").to_owned();
                     let line = match (kit::s(&o, "method"), kit::s(&o, "elsewhere")) {
-                        ("discord", "partnered") => tx("Discord shows your code on {0}, a Discord partner server.", &[&guild]),
-                        ("discord", _) => tx("Discord shows your code on {0}, a server Discord has verified.", &[&guild]),
+                        ("discord", "partnered") => tx(
+                            "Discord shows your code on {0}, a Discord partner server.",
+                            &[&guild],
+                        ),
+                        ("discord", _) => tx(
+                            "Discord shows your code on {0}, a server Discord has verified.",
+                            &[&guild],
+                        ),
                         _ => tx("Control of {0} is proven.", &[kit::s(&o, "domain")]),
                     };
                     sec = sec.child(hint(&p, line));
@@ -1001,23 +1429,41 @@ impl Render for ProgramDialog {
                             "account" => "https://",
                             _ => "example.com",
                         };
-                        self.domain.update(cx, |s, cx| s.set_placeholder(ph, window, cx));
+                        self.domain
+                            .update(cx, |s, cx| s.set_placeholder(ph, window, cx));
                     }
                     let methods = vec![
                         ("dns".to_owned(), t("A DNS TXT record").into_owned()),
-                        ("website".to_owned(), t("A file on the website").into_owned()),
-                        ("discord".to_owned(), t("Verified elsewhere: a Discord server").into_owned()),
-                        ("account".to_owned(), t("Verified elsewhere: an account on another platform").into_owned()),
+                        (
+                            "website".to_owned(),
+                            t("A file on the website").into_owned(),
+                        ),
+                        (
+                            "discord".to_owned(),
+                            t("Verified elsewhere: a Discord server").into_owned(),
+                        ),
+                        (
+                            "account".to_owned(),
+                            t("Verified elsewhere: an account on another platform").into_owned(),
+                        ),
                     ];
-                    let how = self.pick_menu(cx, "program-method", self.method.to_owned(), 320., methods, false, |this, v, _| {
-                        this.method = match v.as_str() {
-                            "website" => "website",
-                            "discord" => "discord",
-                            "account" => "account",
-                            _ => "dns",
-                        };
-                        this.code = None;
-                    });
+                    let how = self.pick_menu(
+                        cx,
+                        "program-method",
+                        self.method.to_owned(),
+                        320.,
+                        methods,
+                        false,
+                        |this, v, _| {
+                            this.method = match v.as_str() {
+                                "website" => "website",
+                                "discord" => "discord",
+                                "account" => "account",
+                                _ => "dns",
+                            };
+                            this.code = None;
+                        },
+                    );
                     let field = match self.method {
                         "discord" => t("Discord invite link"),
                         "account" => t("Link to the verified account"),
@@ -1030,8 +1476,34 @@ impl Render for ProgramDialog {
                             .flex_wrap()
                             .items_end()
                             .gap(px(12.))
-                            .child(v_flex().gap(px(6.)).child(start(div().text_size(px(13.)).font_weight(FontWeight::MEDIUM).text_color(p.fg_secondary)).child(t("How").into_owned())).child(how))
-                            .child(div().min_w(px(200.)).flex_1().child(labelled(&p, field, crate::ui::kit::text_field::input_field(("field", (&self.domain).entity_id()), &self.domain, crate::ui::kit::text_field::FieldLook::default().height(40.), true, window, cx), false, false))),
+                            .child(
+                                v_flex()
+                                    .gap(px(6.))
+                                    .child(
+                                        start(
+                                            div()
+                                                .text_size(px(13.))
+                                                .font_weight(FontWeight::MEDIUM)
+                                                .text_color(p.fg_secondary),
+                                        )
+                                        .child(t("How").into_owned()),
+                                    )
+                                    .child(how),
+                            )
+                            .child(div().min_w(px(200.)).flex_1().child(labelled(
+                                &p,
+                                field,
+                                crate::ui::kit::text_field::input_field(
+                                    ("field", (&self.domain).entity_id()),
+                                    &self.domain,
+                                    crate::ui::kit::text_field::FieldLook::default().height(40.),
+                                    true,
+                                    window,
+                                    cx,
+                                ),
+                                false,
+                                false,
+                            ))),
                     );
                     match self.method {
                         "discord" => {
@@ -1043,30 +1515,60 @@ impl Render for ProgramDialog {
                         _ => {}
                     }
                     let issued = self.issued_here();
-                    if let (Some(code), Some(o)) = (self.code.clone().filter(|_| issued), ownership.as_ref()) {
+                    if let (Some(code), Some(o)) =
+                        (self.code.clone().filter(|_| issued), ownership.as_ref())
+                    {
                         let lead = match kit::s(o, "method") {
-                            "dns" => tx("Add a TXT record named {0} with this value:", &[kit::s(o, "record_name")]),
-                            "website" => tx("Put this value in a file at {0}:", &[kit::s(o, "file_url")]),
-                            "discord" => t("Put this code in the Discord server's description:").into_owned(),
+                            "dns" => tx(
+                                "Add a TXT record named {0} with this value:",
+                                &[kit::s(o, "record_name")],
+                            ),
+                            "website" => {
+                                tx("Put this value in a file at {0}:", &[kit::s(o, "file_url")])
+                            }
+                            "discord" => {
+                                t("Put this code in the Discord server's description:").into_owned()
+                            }
                             _ => t("Put this code in the account's description:").into_owned(),
                         };
                         sec = sec.child(code_box(&p, lead, code, kit::ms(&o["expires_at"])));
                     }
                     if self.account_waits() && issued {
-                        sec = sec.child(hint(&p, failure("checked_by_reviewer").unwrap_or_default()));
+                        sec =
+                            sec.child(hint(&p, failure("checked_by_reviewer").unwrap_or_default()));
                     }
-                    let ok = !busy && !self.val(&self.domain, cx).is_empty() && !self.target.is_empty();
+                    let ok =
+                        !busy && !self.val(&self.domain, cx).is_empty() && !self.target.is_empty();
                     let (w1, w2) = (weak.clone(), weak.clone());
-                    let get = if issued { t("Get a new code") } else { t("Get a code") };
-                    let mut actions = hrow().gap(px(8.)).child(parts::button(&p, "program-domain-code", get, Variant::Tonal).when(!ok, |d| d.opacity(0.5)).on_click(move |_, _, cx| {
-                        if ok {
-                            let _ = w1.update(cx, |this, cx| this.run(Then::Code { profile: false }, cx));
-                        }
-                    }));
+                    let get = if issued {
+                        t("Get a new code")
+                    } else {
+                        t("Get a code")
+                    };
+                    let mut actions = hrow().gap(px(8.)).child(
+                        parts::button(&p, "program-domain-code", get, Variant::Tonal)
+                            .when(!ok, |d| d.opacity(0.5))
+                            .on_click(move |_, _, cx| {
+                                if ok {
+                                    let _ = w1.update(cx, |this, cx| {
+                                        this.run(Then::Code { profile: false }, cx)
+                                    });
+                                }
+                            }),
+                    );
                     if issued && self.method != "account" {
-                        actions = actions.child(parts::button(&p, "program-domain-check", t("Check now"), Variant::Tonal).when(busy, |d| d.opacity(0.5)).on_click(move |_, _, cx| {
-                            let _ = w2.update(cx, |this, cx| this.run(Then::Verify, cx));
-                        }));
+                        actions = actions.child(
+                            parts::button(
+                                &p,
+                                "program-domain-check",
+                                t("Check now"),
+                                Variant::Tonal,
+                            )
+                            .when(busy, |d| d.opacity(0.5))
+                            .on_click(move |_, _, cx| {
+                                let _ = w2.update(cx, |this, cx| this.run(Then::Verify, cx));
+                            }),
+                        );
                     }
                     sec = sec.child(actions);
                 }
@@ -1082,12 +1584,22 @@ impl Render for ProgramDialog {
                 && self.channel_ready(cx);
             let (w1, w2) = (weak.clone(), weak.clone());
             frame = frame
-                .action(Action::new(t("Save draft").into_owned()).variant(ActionVariant::Secondary).disabled(busy || self.target.is_empty()).on_click(move |_, cx| {
-                    let _ = w1.update(cx, |this, cx| this.run(Then::Save, cx));
-                }))
-                .action(Action::new(t("Send application").into_owned()).disabled(!can_send).loading(busy).on_click(move |_, cx| {
-                    let _ = w2.update(cx, |this, cx| this.run(Then::Send, cx));
-                }));
+                .action(
+                    Action::new(t("Save draft").into_owned())
+                        .variant(ActionVariant::Secondary)
+                        .disabled(busy || self.target.is_empty())
+                        .on_click(move |_, cx| {
+                            let _ = w1.update(cx, |this, cx| this.run(Then::Save, cx));
+                        }),
+                )
+                .action(
+                    Action::new(t("Send application").into_owned())
+                        .disabled(!can_send)
+                        .loading(busy)
+                        .on_click(move |_, cx| {
+                            let _ = w2.update(cx, |this, cx| this.run(Then::Send, cx));
+                        }),
+                );
         } else {
             frame = frame.action(Action::close());
         }
@@ -1120,14 +1632,29 @@ pub fn applications_section<V: 'static>(
             _ => None,
         };
         let mut title = program_name(&program);
-        if let Some(n) = a["target_name"].as_str().filter(|n| !n.is_empty() && program != "content_creator") {
+        if let Some(n) = a["target_name"]
+            .as_str()
+            .filter(|n| !n.is_empty() && program != "content_creator")
+        {
             title = format!("{title} · {n}");
         }
         let mut lines: Vec<String> = vec![];
         if a["creator"].is_object() {
-            lines.push(format!("{} · {}", platform_name(kit::s(&a["creator"], "platform"), a["creator"]["platform_name"].as_str()), kit::s(&a["creator"], "url")));
+            lines.push(format!(
+                "{} · {}",
+                platform_name(
+                    kit::s(&a["creator"], "platform"),
+                    a["creator"]["platform_name"].as_str()
+                ),
+                kit::s(&a["creator"], "url")
+            ));
         }
-        for r in a["reasons"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        for r in a["reasons"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
             lines.push(format!("• {}", reason(r)));
         }
         if let Some(n) = a["note"].as_str().filter(|n| !n.is_empty()) {
@@ -1147,7 +1674,10 @@ pub fn applications_section<V: 'static>(
         }
         let appeal_until = kit::ms(&a["appeal_until"]);
         if status == "Refused" && a["appeal"].is_null() && appeal_until.is_some_and(|u| u > now) {
-            meta.push(tx("You can appeal until {0}", &[&kit::long_date(appeal_until.unwrap_or(0))]));
+            meta.push(tx(
+                "You can appeal until {0}",
+                &[&kit::long_date(appeal_until.unwrap_or(0))],
+            ));
         }
         if status == "Refused"
             && let Some(r) = kit::ms(&a["reapply_after"])
@@ -1170,30 +1700,71 @@ pub fn applications_section<V: 'static>(
         }
         let mut controls = hrow().gap(px(8.));
         if matches!(status.as_str(), "Draft" | "MoreInfo") {
-            let (st, a2, ch, program) = (state.clone(), a.clone(), changed.clone(), program.clone());
+            let (st, a2, ch, program) =
+                (state.clone(), a.clone(), changed.clone(), program.clone());
             let target = a["target_id"].as_str().map(str::to_owned);
-            controls = controls.child(parts::button(p, SharedString::from(format!("app-go-{id}")), t("Continue"), Variant::Tonal).on_click(move |_, window, cx| {
-                open_program_dialog(&st, &program, Some(a2.clone()), target.clone(), ch.clone(), window, cx);
-            }));
+            controls = controls.child(
+                parts::button(
+                    p,
+                    SharedString::from(format!("app-go-{id}")),
+                    t("Continue"),
+                    Variant::Tonal,
+                )
+                .on_click(move |_, window, cx| {
+                    open_program_dialog(
+                        &st,
+                        &program,
+                        Some(a2.clone()),
+                        target.clone(),
+                        ch.clone(),
+                        window,
+                        cx,
+                    );
+                }),
+            );
         }
         // `canAppeal`
         if status == "Refused" && a["appeal"].is_null() && appeal_until.is_some_and(|u| u > now) {
             let (st, ch, id2) = (state.clone(), changed.clone(), id.clone());
-            controls = controls.child(parts::button(p, SharedString::from(format!("app-appeal-{id}")), t("Appeal"), Variant::Tonal).on_click(move |_, window, cx| {
-                open_appeal_dialog(&st, &id2, ch.clone(), window, cx);
-            }));
+            controls = controls.child(
+                parts::button(
+                    p,
+                    SharedString::from(format!("app-appeal-{id}")),
+                    t("Appeal"),
+                    Variant::Tonal,
+                )
+                .on_click(move |_, window, cx| {
+                    open_appeal_dialog(&st, &id2, ch.clone(), window, cx);
+                }),
+            );
         }
-        if matches!(status.as_str(), "Draft" | "Submitted" | "InReview" | "MoreInfo") {
+        if matches!(
+            status.as_str(),
+            "Draft" | "Submitted" | "InReview" | "MoreInfo"
+        ) {
             let (st, ch, id2) = (state.clone(), changed.clone(), id.clone());
-            controls = controls.child(parts::button(p, SharedString::from(format!("app-off-{id}")), t("Withdraw"), Variant::Tonal).on_click(move |_, _, cx| {
-                let Some(api) = st.read(cx).api.clone() else { return };
-                let (ch, id2) = (ch.clone(), id2.clone());
-                cx.spawn(async move |cx| {
-                    let _ = crate::runtime::run(async move { api.badge_application_step(&id2, BadgeStep::Withdraw).await }).await;
-                    cx.update(|cx| ch(cx));
-                })
-                .detach();
-            }));
+            controls = controls.child(
+                parts::button(
+                    p,
+                    SharedString::from(format!("app-off-{id}")),
+                    t("Withdraw"),
+                    Variant::Tonal,
+                )
+                .on_click(move |_, _, cx| {
+                    let Some(api) = st.read(cx).api.clone() else {
+                        return;
+                    };
+                    let (ch, id2) = (ch.clone(), id2.clone());
+                    cx.spawn(async move |cx| {
+                        let _ = crate::runtime::run(async move {
+                            api.badge_application_step(&id2, BadgeStep::Withdraw).await
+                        })
+                        .await;
+                        cx.update(|cx| ch(cx));
+                    })
+                    .detach();
+                }),
+            );
         }
         let _ = cx;
         sec = sec.row(
@@ -1219,12 +1790,30 @@ pub struct AppealDialog {
     changed: Changed,
 }
 
-pub fn open_appeal_dialog(state: &Entity<AppState>, id: &str, changed: Changed, window: &mut Window, cx: &mut App) {
+pub fn open_appeal_dialog(
+    state: &Entity<AppState>,
+    id: &str,
+    changed: Changed,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let (state, id) = (state.clone(), id.to_owned());
     let view = cx.new(|cx| {
-        let text = cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).auto_grow(4, 10));
-        cx.subscribe(&text, |_, _, _: &InputEvent, cx| cx.notify()).detach();
-        AppealDialog { state, id, text, busy: false, error: None, changed }
+        let text = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .spell_checker(crate::ui::spellcheck::checker())
+                .auto_grow(4, 10)
+        });
+        cx.subscribe(&text, |_, _, _: &InputEvent, cx| cx.notify())
+            .detach();
+        AppealDialog {
+            state,
+            id,
+            text,
+            busy: false,
+            error: None,
+            changed,
+        }
     });
     frame::open(window, cx, Size::Md, false, view);
 }
@@ -1280,4 +1869,3 @@ impl Render for AppealDialog {
             )
     }
 }
-

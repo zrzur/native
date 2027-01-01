@@ -27,7 +27,9 @@ mod tests {
     ];
 
     fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
-        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
         for e in entries.flatten() {
             let p = e.path();
             if p.is_dir() {
@@ -44,7 +46,9 @@ mod tests {
             .map(str::trim_start)
             .filter(|l| !l.starts_with("//"))
             .filter(|l| {
-                ["fn hex(", "fn hex<", "fn mix(", "fn mix<"].iter().any(|d| l.contains(d))
+                ["fn hex(", "fn hex<", "fn mix(", "fn mix<"]
+                    .iter()
+                    .any(|d| l.contains(d))
             })
             .count()
     }
@@ -67,7 +71,11 @@ mod tests {
         }
         let mut bad = Vec::new();
         for f in files {
-            let rel = f.strip_prefix(&root).unwrap_or(&f).to_string_lossy().replace('\\', "/");
+            let rel = f
+                .strip_prefix(&root)
+                .unwrap_or(&f)
+                .to_string_lossy()
+                .replace('\\', "/");
             if rel.ends_with("ui/no_copies.rs") {
                 continue;
             }

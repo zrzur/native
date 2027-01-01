@@ -14,12 +14,14 @@
 //! person's browser, after the link warning (`interactions::open_link`).
 
 use gpui::{
-    AnyElement, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    AnyElement, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, Render, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
+    px,
 };
 use gpui_component::{
-    Icon, v_flex,
+    Icon,
     input::{InputEvent, InputState},
+    v_flex,
 };
 use gpui_kit_assets::IconName as L;
 use url::Url;
@@ -64,7 +66,18 @@ pub fn q(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
         match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')' => out.push(b as char),
+            b'A'..=b'Z'
+            | b'a'..=b'z'
+            | b'0'..=b'9'
+            | b'-'
+            | b'_'
+            | b'.'
+            | b'!'
+            | b'~'
+            | b'*'
+            | b'\''
+            | b'('
+            | b')' => out.push(b as char),
             _ => out.push_str(&format!("%{b:02X}")),
         }
     }
@@ -94,7 +107,12 @@ fn alnum(s: &str, min: usize, max: usize) -> bool {
 }
 
 fn lower_hex(s: &str, min: usize, max: usize) -> bool {
-    all(s, |c| c.is_ascii_digit() || ('a'..='f').contains(&c), min, max)
+    all(
+        s,
+        |c| c.is_ascii_digit() || ('a'..='f').contains(&c),
+        min,
+        max,
+    )
 }
 
 fn after(s: &str, n: usize) -> &str {
@@ -102,12 +120,54 @@ fn after(s: &str, n: usize) -> &str {
 }
 
 pub const SITES: &[Site] = &[
-    Site { key: "youtube", name: "YouTube", shape: Shape::Wide, group: Group::Video, id: |s| all(s, word, 11, 11), page: |id| format!("https://www.youtube.com/watch?v={}", q(id)) },
-    Site { key: "youtube-short", name: "YouTube Shorts", shape: Shape::Tall, group: Group::Short, id: |s| all(s, word, 11, 11), page: |id| format!("https://www.youtube.com/shorts/{}", q(id)) },
-    Site { key: "twitch", name: "Twitch", shape: Shape::Wide, group: Group::Live, id: |s| all(s, |c| c.is_ascii_alphanumeric() || c == '_', 3, 25), page: |id| format!("https://www.twitch.tv/{}", q(id)) },
-    Site { key: "twitch-video", name: "Twitch", shape: Shape::Wide, group: Group::Live, id: |s| digits(s, 5, 12), page: |id| format!("https://www.twitch.tv/videos/{}", q(id)) },
-    Site { key: "twitch-clip", name: "Twitch", shape: Shape::Wide, group: Group::Live, id: |s| all(s, word, 6, 100), page: |id| format!("https://clips.twitch.tv/{}", q(id)) },
-    Site { key: "kick", name: "Kick", shape: Shape::Wide, group: Group::Live, id: |s| all(s, word, 3, 25), page: |id| format!("https://kick.com/{}", q(id)) },
+    Site {
+        key: "youtube",
+        name: "YouTube",
+        shape: Shape::Wide,
+        group: Group::Video,
+        id: |s| all(s, word, 11, 11),
+        page: |id| format!("https://www.youtube.com/watch?v={}", q(id)),
+    },
+    Site {
+        key: "youtube-short",
+        name: "YouTube Shorts",
+        shape: Shape::Tall,
+        group: Group::Short,
+        id: |s| all(s, word, 11, 11),
+        page: |id| format!("https://www.youtube.com/shorts/{}", q(id)),
+    },
+    Site {
+        key: "twitch",
+        name: "Twitch",
+        shape: Shape::Wide,
+        group: Group::Live,
+        id: |s| all(s, |c| c.is_ascii_alphanumeric() || c == '_', 3, 25),
+        page: |id| format!("https://www.twitch.tv/{}", q(id)),
+    },
+    Site {
+        key: "twitch-video",
+        name: "Twitch",
+        shape: Shape::Wide,
+        group: Group::Live,
+        id: |s| digits(s, 5, 12),
+        page: |id| format!("https://www.twitch.tv/videos/{}", q(id)),
+    },
+    Site {
+        key: "twitch-clip",
+        name: "Twitch",
+        shape: Shape::Wide,
+        group: Group::Live,
+        id: |s| all(s, word, 6, 100),
+        page: |id| format!("https://clips.twitch.tv/{}", q(id)),
+    },
+    Site {
+        key: "kick",
+        name: "Kick",
+        shape: Shape::Wide,
+        group: Group::Live,
+        id: |s| all(s, word, 3, 25),
+        page: |id| format!("https://kick.com/{}", q(id)),
+    },
     Site {
         key: "vimeo",
         name: "Vimeo",
@@ -117,7 +177,12 @@ pub const SITES: &[Site] = &[
             Some((v, k)) => digits(v, 4, 12) && lower_hex(k, 6, 20),
             None => digits(s, 4, 12),
         },
-        page: |id| format!("https://vimeo.com/{}", id.split(':').map(q).collect::<Vec<_>>().join("/")),
+        page: |id| {
+            format!(
+                "https://vimeo.com/{}",
+                id.split(':').map(q).collect::<Vec<_>>().join("/")
+            )
+        },
     },
     Site {
         key: "dailymotion",
@@ -127,20 +192,79 @@ pub const SITES: &[Site] = &[
         id: |s| (s.starts_with('x') || s.starts_with('X')) && alnum(after(s, 1), 4, 12),
         page: |id| format!("https://www.dailymotion.com/video/{}", q(id)),
     },
-    Site { key: "facebook", name: "Facebook", shape: Shape::Wide, group: Group::Video, id: |s| digits(s, 6, 20), page: |id| format!("https://www.facebook.com/watch/?v={}", q(id)) },
-    Site { key: "facebook-reel", name: "Facebook Reels", shape: Shape::Tall, group: Group::Short, id: |s| digits(s, 6, 20), page: |id| format!("https://www.facebook.com/reel/{}", q(id)) },
-    Site { key: "instagram", name: "Instagram", shape: Shape::Tall, group: Group::Short, id: |s| all(s, word, 5, 40), page: |id| format!("https://www.instagram.com/p/{}/", q(id)) },
-    Site { key: "tiktok", name: "TikTok", shape: Shape::Tall, group: Group::Short, id: |s| digits(s, 15, 22), page: |id| format!("https://www.tiktok.com/video/{}", q(id)) },
-    Site { key: "snapchat", name: "Snapchat", shape: Shape::Tall, group: Group::Short, id: |s| all(s, word, 20, 200), page: |id| format!("https://www.snapchat.com/spotlight/{}", q(id)) },
-    Site { key: "douyin", name: "Douyin", shape: Shape::Tall, group: Group::Short, id: |s| digits(s, 15, 22), page: |id| format!("https://www.douyin.com/video/{}", q(id)) },
-    Site { key: "x", name: "X", shape: Shape::Post, group: Group::Video, id: |s| digits(s, 1, 25), page: |id| format!("https://x.com/i/status/{}", q(id)) },
-    Site { key: "streamable", name: "Streamable", shape: Shape::Wide, group: Group::Video, id: |s| alnum(s, 3, 12), page: |id| format!("https://streamable.com/{}", q(id)) },
+    Site {
+        key: "facebook",
+        name: "Facebook",
+        shape: Shape::Wide,
+        group: Group::Video,
+        id: |s| digits(s, 6, 20),
+        page: |id| format!("https://www.facebook.com/watch/?v={}", q(id)),
+    },
+    Site {
+        key: "facebook-reel",
+        name: "Facebook Reels",
+        shape: Shape::Tall,
+        group: Group::Short,
+        id: |s| digits(s, 6, 20),
+        page: |id| format!("https://www.facebook.com/reel/{}", q(id)),
+    },
+    Site {
+        key: "instagram",
+        name: "Instagram",
+        shape: Shape::Tall,
+        group: Group::Short,
+        id: |s| all(s, word, 5, 40),
+        page: |id| format!("https://www.instagram.com/p/{}/", q(id)),
+    },
+    Site {
+        key: "tiktok",
+        name: "TikTok",
+        shape: Shape::Tall,
+        group: Group::Short,
+        id: |s| digits(s, 15, 22),
+        page: |id| format!("https://www.tiktok.com/video/{}", q(id)),
+    },
+    Site {
+        key: "snapchat",
+        name: "Snapchat",
+        shape: Shape::Tall,
+        group: Group::Short,
+        id: |s| all(s, word, 20, 200),
+        page: |id| format!("https://www.snapchat.com/spotlight/{}", q(id)),
+    },
+    Site {
+        key: "douyin",
+        name: "Douyin",
+        shape: Shape::Tall,
+        group: Group::Short,
+        id: |s| digits(s, 15, 22),
+        page: |id| format!("https://www.douyin.com/video/{}", q(id)),
+    },
+    Site {
+        key: "x",
+        name: "X",
+        shape: Shape::Post,
+        group: Group::Video,
+        id: |s| digits(s, 1, 25),
+        page: |id| format!("https://x.com/i/status/{}", q(id)),
+    },
+    Site {
+        key: "streamable",
+        name: "Streamable",
+        shape: Shape::Wide,
+        group: Group::Video,
+        id: |s| alnum(s, 3, 12),
+        page: |id| format!("https://streamable.com/{}", q(id)),
+    },
     Site {
         key: "bilibili",
         name: "Bilibili",
         shape: Shape::Wide,
         group: Group::Video,
-        id: |s| (s.starts_with("BV") && alnum(after(s, 2), 10, 10)) || (s.starts_with("av") && digits(after(s, 2), 1, 12)),
+        id: |s| {
+            (s.starts_with("BV") && alnum(after(s, 2), 10, 10))
+                || (s.starts_with("av") && digits(after(s, 2), 1, 12))
+        },
         page: |id| format!("https://www.bilibili.com/video/{}", q(id)),
     },
     Site {
@@ -148,7 +272,15 @@ pub const SITES: &[Site] = &[
         name: "Youku",
         shape: Shape::Wide,
         group: Group::Video,
-        id: |s| s.starts_with('X') && all(after(s, 1), |c| c.is_ascii_alphanumeric() || c == '=', 8, 24),
+        id: |s| {
+            s.starts_with('X')
+                && all(
+                    after(s, 1),
+                    |c| c.is_ascii_alphanumeric() || c == '=',
+                    8,
+                    24,
+                )
+        },
         page: |id| format!("https://v.youku.com/v_show/id_{}.html", q(id)),
     },
     Site {
@@ -164,21 +296,60 @@ pub const SITES: &[Site] = &[
         name: "Niconico",
         shape: Shape::Wide,
         group: Group::Video,
-        id: |s| ["sm", "so", "nm"].iter().any(|p| s.starts_with(p) && digits(after(s, 2), 1, 10)),
+        id: |s| {
+            ["sm", "so", "nm"]
+                .iter()
+                .any(|p| s.starts_with(p) && digits(after(s, 2), 1, 10))
+        },
         page: |id| format!("https://www.nicovideo.jp/watch/{}", q(id)),
     },
-    Site { key: "naver-tv", name: "Naver TV", shape: Shape::Wide, group: Group::Video, id: |s| digits(s, 5, 12), page: |id| format!("https://tv.naver.com/v/{}", q(id)) },
-    Site { key: "chzzk-clip", name: "CHZZK", shape: Shape::Wide, group: Group::Live, id: |s| alnum(s, 6, 20), page: |id| format!("https://chzzk.naver.com/clips/{}", q(id)) },
-    Site { key: "soop", name: "SOOP", shape: Shape::Wide, group: Group::Live, id: |s| digits(s, 5, 12), page: |id| format!("https://vod.sooplive.co.kr/player/{}", q(id)) },
+    Site {
+        key: "naver-tv",
+        name: "Naver TV",
+        shape: Shape::Wide,
+        group: Group::Video,
+        id: |s| digits(s, 5, 12),
+        page: |id| format!("https://tv.naver.com/v/{}", q(id)),
+    },
+    Site {
+        key: "chzzk-clip",
+        name: "CHZZK",
+        shape: Shape::Wide,
+        group: Group::Live,
+        id: |s| alnum(s, 6, 20),
+        page: |id| format!("https://chzzk.naver.com/clips/{}", q(id)),
+    },
+    Site {
+        key: "soop",
+        name: "SOOP",
+        shape: Shape::Wide,
+        group: Group::Live,
+        id: |s| digits(s, 5, 12),
+        page: |id| format!("https://vod.sooplive.co.kr/player/{}", q(id)),
+    },
     Site {
         key: "ted",
         name: "TED",
         shape: Shape::Wide,
         group: Group::Video,
-        id: |s| all(s, |c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_', 3, 150),
+        id: |s| {
+            all(
+                s,
+                |c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_',
+                3,
+                150,
+            )
+        },
         page: |id| format!("https://www.ted.com/talks/{}", q(id)),
     },
-    Site { key: "loom", name: "Loom", shape: Shape::Wide, group: Group::Video, id: |s| lower_hex(s, 32, 32), page: |id| format!("https://www.loom.com/share/{}", q(id)) },
+    Site {
+        key: "loom",
+        name: "Loom",
+        shape: Shape::Wide,
+        group: Group::Video,
+        id: |s| lower_hex(s, 32, 32),
+        page: |id| format!("https://www.loom.com/share/{}", q(id)),
+    },
     Site {
         key: "spotify",
         name: "Spotify",
@@ -186,7 +357,8 @@ pub const SITES: &[Site] = &[
         group: Group::Audio,
         id: |s| {
             let (k, i) = two(s);
-            ["track", "album", "playlist", "episode", "show", "artist"].contains(&k) && alnum(i, 22, 22)
+            ["track", "album", "playlist", "episode", "show", "artist"].contains(&k)
+                && alnum(i, 22, 22)
         },
         page: |id| {
             let (k, i) = two(id);
@@ -206,7 +378,12 @@ pub const SITES: &[Site] = &[
                 _ => false,
             }
         },
-        page: |id| format!("https://soundcloud.com/{}", id.split(':').map(q).collect::<Vec<_>>().join("/")),
+        page: |id| {
+            format!(
+                "https://soundcloud.com/{}",
+                id.split(':').map(q).collect::<Vec<_>>().join("/")
+            )
+        },
     },
     Site {
         key: "deezer",
@@ -233,7 +410,10 @@ pub struct Video {
 
 impl Video {
     fn site(&self) -> &'static Site {
-        SITES.iter().find(|s| s.key == self.site).unwrap_or(&SITES[0])
+        SITES
+            .iter()
+            .find(|s| s.key == self.site)
+            .unwrap_or(&SITES[0])
     }
     /// `videoSiteName`
     pub fn name(&self) -> &'static str {
@@ -252,8 +432,14 @@ impl Video {
     /// it) over it.
     pub fn pictures(&self) -> Vec<String> {
         match self.site {
-            "youtube" | "youtube-short" => ["hqdefault", "maxresdefault"].iter().map(|n| format!("https://i.ytimg.com/vi/{}/{n}.jpg", q(&self.id))).collect(),
-            "dailymotion" => vec![format!("https://www.dailymotion.com/thumbnail/video/{}", q(&self.id))],
+            "youtube" | "youtube-short" => ["hqdefault", "maxresdefault"]
+                .iter()
+                .map(|n| format!("https://i.ytimg.com/vi/{}/{n}.jpg", q(&self.id)))
+                .collect(),
+            "dailymotion" => vec![format!(
+                "https://www.dailymotion.com/thumbnail/video/{}",
+                q(&self.id)
+            )],
             _ => vec![],
         }
     }
@@ -263,7 +449,10 @@ impl Video {
     }
     /// `videoPath` as a route
     pub fn route(&self) -> Route {
-        Route::Video { site: Some(self.site.to_owned()), id: Some(self.id.clone()) }
+        Route::Video {
+            site: Some(self.site.to_owned()),
+            id: Some(self.id.clone()),
+        }
     }
     /// `videoPath`
     pub fn path(&self) -> String {
@@ -276,20 +465,54 @@ impl Video {
         let id = self.id.as_str();
         let yes = if play { "true" } else { "false" };
         let one = if play { "1" } else { "0" };
-        let parent = if parent.is_empty() { "localhost" } else { parent };
+        let parent = if parent.is_empty() {
+            "localhost"
+        } else {
+            parent
+        };
         match self.site {
-            "youtube" => format!("https://www.youtube-nocookie.com/embed/{}?modestbranding=1&autoplay={one}&rel=0&hl={}", q(id), crate::ui::web_player::player_language()),
-            "youtube-short" => format!("https://www.youtube-nocookie.com/embed/{0}?modestbranding=1&autoplay={one}&rel=0&loop=1&playlist={0}&hl={1}", q(id), crate::ui::web_player::player_language()),
-            "twitch" => format!("https://player.twitch.tv/?channel={}&parent={}&autoplay={yes}", q(id), q(parent)),
-            "twitch-video" => format!("https://player.twitch.tv/?video={}&parent={}&autoplay={yes}", q(id), q(parent)),
-            "twitch-clip" => format!("https://clips.twitch.tv/embed?clip={}&parent={}&autoplay={yes}", q(id), q(parent)),
+            "youtube" => format!(
+                "https://www.youtube-nocookie.com/embed/{}?modestbranding=1&autoplay={one}&rel=0&hl={}",
+                q(id),
+                crate::ui::web_player::player_language()
+            ),
+            "youtube-short" => format!(
+                "https://www.youtube-nocookie.com/embed/{0}?modestbranding=1&autoplay={one}&rel=0&loop=1&playlist={0}&hl={1}",
+                q(id),
+                crate::ui::web_player::player_language()
+            ),
+            "twitch" => format!(
+                "https://player.twitch.tv/?channel={}&parent={}&autoplay={yes}",
+                q(id),
+                q(parent)
+            ),
+            "twitch-video" => format!(
+                "https://player.twitch.tv/?video={}&parent={}&autoplay={yes}",
+                q(id),
+                q(parent)
+            ),
+            "twitch-clip" => format!(
+                "https://clips.twitch.tv/embed?clip={}&parent={}&autoplay={yes}",
+                q(id),
+                q(parent)
+            ),
             "kick" => format!("https://player.kick.com/{}?autoplay={yes}", q(id)),
             "vimeo" => {
                 let (video, key) = two(id);
-                let key = if key.is_empty() { String::new() } else { format!("&h={}", q(key)) };
-                format!("https://player.vimeo.com/video/{}?dnt=1&autoplay={one}{key}", q(video))
+                let key = if key.is_empty() {
+                    String::new()
+                } else {
+                    format!("&h={}", q(key))
+                };
+                format!(
+                    "https://player.vimeo.com/video/{}?dnt=1&autoplay={one}{key}",
+                    q(video)
+                )
             }
-            "dailymotion" => format!("https://www.dailymotion.com/embed/video/{}?autoplay={one}&queue-enable=false", q(id)),
+            "dailymotion" => format!(
+                "https://www.dailymotion.com/embed/video/{}?autoplay={one}&queue-enable=false",
+                q(id)
+            ),
             "facebook" => format!(
                 "https://www.facebook.com/plugins/video.php?href={}&show_text=false&autoplay={yes}",
                 q(&format!("https://www.facebook.com/watch/?v={id}"))
@@ -299,24 +522,41 @@ impl Video {
                 q(&format!("https://www.facebook.com/reel/{id}"))
             ),
             "instagram" => format!("https://www.instagram.com/p/{}/embed/", q(id)),
-            "tiktok" => format!("https://www.tiktok.com/player/v1/{}?autoplay={one}&rel=0&description=1", q(id)),
+            "tiktok" => format!(
+                "https://www.tiktok.com/player/v1/{}?autoplay={one}&rel=0&description=1",
+                q(id)
+            ),
             "snapchat" => format!("https://www.snapchat.com/spotlight/{}/embed", q(id)),
-            "douyin" => format!("https://open.douyin.com/player/video?vid={}&autoplay={one}", q(id)),
-            "x" => format!("https://platform.twitter.com/embed/Tweet.html?id={}&dnt=true&theme=dark", q(id)),
+            "douyin" => format!(
+                "https://open.douyin.com/player/video?vid={}&autoplay={one}",
+                q(id)
+            ),
+            "x" => format!(
+                "https://platform.twitter.com/embed/Tweet.html?id={}&dnt=true&theme=dark",
+                q(id)
+            ),
             "streamable" => format!("https://streamable.com/e/{}?autoplay={one}", q(id)),
             "bilibili" => {
                 let which = match id.strip_prefix("av") {
                     Some(n) => format!("aid={}", q(n)),
                     None => format!("bvid={}", q(id)),
                 };
-                format!("https://player.bilibili.com/player.html?{which}&autoplay={one}&high_quality=1&danmaku=0")
+                format!(
+                    "https://player.bilibili.com/player.html?{which}&autoplay={one}&high_quality=1&danmaku=0"
+                )
             }
             "youku" => format!("https://player.youku.com/embed/{}", q(id)),
-            "tencent" => format!("https://v.qq.com/txp/iframe/player.html?vid={}&autoplay={yes}", q(id)),
+            "tencent" => format!(
+                "https://v.qq.com/txp/iframe/player.html?vid={}&autoplay={yes}",
+                q(id)
+            ),
             "niconico" => format!("https://embed.nicovideo.jp/watch/{}?autoplay={one}", q(id)),
             "naver-tv" => format!("https://tv.naver.com/embed/{}?autoPlay={yes}", q(id)),
             "chzzk-clip" => format!("https://chzzk.naver.com/embed/clip/{}", q(id)),
-            "soop" => format!("https://vod.sooplive.co.kr/player/{}/embed?autoPlay={yes}&showChat=false", q(id)),
+            "soop" => format!(
+                "https://vod.sooplive.co.kr/player/{}/embed?autoPlay={yes}&showChat=false",
+                q(id)
+            ),
             "ted" => format!("https://embed.ted.com/talks/{}", q(id)),
             "loom" => format!("https://www.loom.com/embed/{}?autoplay={one}", q(id)),
             "spotify" => {
@@ -325,7 +565,10 @@ impl Video {
             }
             "soundcloud" => format!(
                 "https://w.soundcloud.com/player/?url={}&visual=true&auto_play={yes}",
-                q(&format!("https://soundcloud.com/{}", id.split(':').collect::<Vec<_>>().join("/")))
+                q(&format!(
+                    "https://soundcloud.com/{}",
+                    id.split(':').collect::<Vec<_>>().join("/")
+                ))
             ),
             "deezer" => {
                 let (kind, item) = two(id);
@@ -338,10 +581,15 @@ impl Video {
 
 /// `videoFromEmbed`: a message's player as a video (the link service read
 /// the link: YouTube, Twitch), or the message's own link is one of [`SITES`].
-pub fn video_from_embed(special: &zrzur_core::models::Special, link: Option<&str>) -> Option<Video> {
+pub fn video_from_embed(
+    special: &zrzur_core::models::Special,
+    link: Option<&str>,
+) -> Option<Video> {
     use zrzur_core::models::{Special, TwitchType};
     match special {
-        Special::YouTube { id, .. } => link.and_then(video_from_link).or_else(|| clean_video("youtube", id)),
+        Special::YouTube { id, .. } => link
+            .and_then(video_from_link)
+            .or_else(|| clean_video("youtube", id)),
         Special::Twitch { content_type, id } => clean_video(
             match content_type {
                 TwitchType::Channel => "twitch",
@@ -373,7 +621,10 @@ pub fn video_started(path: &str) -> bool {
 /// `cleanVideo`: a site and an id, only when both are known and well formed.
 pub fn clean_video(name: &str, id: &str) -> Option<Video> {
     let site = SITES.iter().find(|s| s.key == name)?;
-    (site.id)(id).then(|| Video { site: site.key, id: id.to_owned() })
+    (site.id)(id).then(|| Video {
+        site: site.key,
+        id: id.to_owned(),
+    })
 }
 
 /// `videoSitesByGroup`: the names of the sites, each once, by group.
@@ -392,9 +643,30 @@ pub fn sites_by_group(group: Group) -> Vec<&'static str> {
     out
 }
 
-const TWITCH_PAGES: &[&str] =
-    &["directory", "downloads", "settings", "search", "videos", "p", "jobs", "turbo", "subscriptions", "wallet", "inventory", "drops"];
-const KICK_PAGES: &[&str] = &["browse", "categories", "following", "search", "settings", "dashboard", "terms-of-service", "privacy-policy"];
+const TWITCH_PAGES: &[&str] = &[
+    "directory",
+    "downloads",
+    "settings",
+    "search",
+    "videos",
+    "p",
+    "jobs",
+    "turbo",
+    "subscriptions",
+    "wallet",
+    "inventory",
+    "drops",
+];
+const KICK_PAGES: &[&str] = &[
+    "browse",
+    "categories",
+    "following",
+    "search",
+    "settings",
+    "dashboard",
+    "terms-of-service",
+    "privacy-policy",
+];
 const NO_PLAYER: &[(&str, &str)] = &[
     ("netflix.com", "Netflix"),
     ("shahid.mbc.net", "Shahid"),
@@ -426,8 +698,18 @@ const NO_PLAYER: &[(&str, &str)] = &[
     ("play.sooplive.co.kr", "SOOP"),
     ("music.apple.com", "Apple Music"),
 ];
-const SHORT_LINKS: &[&str] =
-    &["vm.tiktok.com", "vt.tiktok.com", "v.douyin.com", "b23.tv", "fb.watch", "on.soundcloud.com", "spotify.link", "dai.ly", "t.co", "naver.me"];
+const SHORT_LINKS: &[&str] = &[
+    "vm.tiktok.com",
+    "vt.tiktok.com",
+    "v.douyin.com",
+    "b23.tv",
+    "fb.watch",
+    "on.soundcloud.com",
+    "spotify.link",
+    "dai.ly",
+    "t.co",
+    "naver.me",
+];
 
 /// `LinkVerdict`
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -452,7 +734,9 @@ pub fn read_video_link(link: &str) -> Verdict {
     if let Some(v) = video_from_link(link) {
         return Verdict::Video(v);
     }
-    let Ok(url) = Url::parse(link.trim()) else { return Verdict::Unknown };
+    let Ok(url) = Url::parse(link.trim()) else {
+        return Verdict::Unknown;
+    };
     if url.scheme() != "https" && url.scheme() != "http" {
         return Verdict::Unknown;
     }
@@ -477,9 +761,16 @@ pub fn video_from_link(link: &str) -> Option<Video> {
     }
     let host_full = url.host_str()?.to_ascii_lowercase();
     let host = strip_prefixes(&host_full, &["www.", "m.", "music.", "mobile."]);
-    let parts: Vec<String> =
-        url.path_segments().map(|s| s.filter(|p| !p.is_empty()).map(percent_decode).collect()).unwrap_or_default();
-    let param = |name: &str| url.query_pairs().find(|(k, _)| k == name).map(|(_, v)| v.into_owned()).unwrap_or_default();
+    let parts: Vec<String> = url
+        .path_segments()
+        .map(|s| s.filter(|p| !p.is_empty()).map(percent_decode).collect())
+        .unwrap_or_default();
+    let param = |name: &str| {
+        url.query_pairs()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.into_owned())
+            .unwrap_or_default()
+    };
     let at = |n: usize| parts.get(n).map(String::as_str).unwrap_or("");
     let find = |f: &dyn Fn(&str) -> bool| parts.iter().position(|p| f(p));
     match host {
@@ -502,7 +793,9 @@ pub fn video_from_link(link: &str) -> Option<Video> {
                 clean_video("twitch-video", at(1))
             } else if at(1) == "clip" {
                 clean_video("twitch-clip", at(2))
-            } else if parts.len() == 1 && !TWITCH_PAGES.contains(&at(0).to_ascii_lowercase().as_str()) {
+            } else if parts.len() == 1
+                && !TWITCH_PAGES.contains(&at(0).to_ascii_lowercase().as_str())
+            {
                 clean_video("twitch", at(0))
             } else {
                 None
@@ -529,7 +822,11 @@ pub fn video_from_link(link: &str) -> Option<Video> {
         "player.kick.com" => clean_video("kick", at(0)),
         "vimeo.com" => {
             let n = find(&|p| digits(p, 4, 12))?;
-            let key = if lower_hex(at(n + 1), 6, 20) { format!(":{}", at(n + 1)) } else { String::new() };
+            let key = if lower_hex(at(n + 1), 6, 20) {
+                format!(":{}", at(n + 1))
+            } else {
+                String::new()
+            };
             clean_video("vimeo", &format!("{}{key}", at(n)))
         }
         "player.vimeo.com" => {
@@ -537,7 +834,11 @@ pub fn video_from_link(link: &str) -> Option<Video> {
                 return None;
             }
             let key = param("h");
-            if key.is_empty() { clean_video("vimeo", at(1)) } else { clean_video("vimeo", &format!("{}:{key}", at(1))) }
+            if key.is_empty() {
+                clean_video("vimeo", at(1))
+            } else {
+                clean_video("vimeo", &format!("{}:{key}", at(1)))
+            }
         }
         "dailymotion.com" => {
             if at(0) == "video" {
@@ -558,7 +859,11 @@ pub fn video_from_link(link: &str) -> Option<Video> {
             }
             if at(0) == "plugins" {
                 let inner = param("href");
-                return if !inner.is_empty() && !inner.contains("/plugins/") { video_from_link(&inner) } else { None };
+                return if !inner.is_empty() && !inner.contains("/plugins/") {
+                    video_from_link(&inner)
+                } else {
+                    None
+                };
             }
             let n = find(&|p| p == "videos")?;
             let id = parts[n + 1..].iter().find(|p| digits(p, 6, 20))?;
@@ -586,15 +891,28 @@ pub fn video_from_link(link: &str) -> Option<Video> {
             clean_video("x", at(n + 1))
         }
         "platform.twitter.com" => clean_video("x", &param("id")),
-        "streamable.com" => clean_video("streamable", if at(0) == "e" || at(0) == "o" { at(1) } else { at(0) }),
-        "bilibili.com" => (at(0) == "video").then(|| clean_video("bilibili", at(1))).flatten(),
+        "streamable.com" => clean_video(
+            "streamable",
+            if at(0) == "e" || at(0) == "o" {
+                at(1)
+            } else {
+                at(0)
+            },
+        ),
+        "bilibili.com" => (at(0) == "video")
+            .then(|| clean_video("bilibili", at(1)))
+            .flatten(),
         "player.bilibili.com" => {
             let b = param("bvid");
             if !b.is_empty() {
                 return clean_video("bilibili", &b);
             }
             let a = param("aid");
-            if a.is_empty() { None } else { clean_video("bilibili", &format!("av{a}")) }
+            if a.is_empty() {
+                None
+            } else {
+                clean_video("bilibili", &format!("av{a}"))
+            }
         }
         "v.youku.com" => {
             if at(0) != "v_show" {
@@ -602,9 +920,15 @@ pub fn video_from_link(link: &str) -> Option<Video> {
             }
             let id = at(1).strip_prefix("id_")?;
             let id = id.strip_suffix(".html").unwrap_or(id);
-            if id.is_empty() { None } else { clean_video("youku", id) }
+            if id.is_empty() {
+                None
+            } else {
+                clean_video("youku", id)
+            }
         }
-        "player.youku.com" => (at(0) == "embed").then(|| clean_video("youku", at(1))).flatten(),
+        "player.youku.com" => (at(0) == "embed")
+            .then(|| clean_video("youku", at(1)))
+            .flatten(),
         "v.qq.com" => {
             let vid = param("vid");
             if !vid.is_empty() {
@@ -612,19 +936,32 @@ pub fn video_from_link(link: &str) -> Option<Video> {
             }
             let last = at(parts.len().saturating_sub(1));
             let last = last.strip_suffix(".html").unwrap_or(last);
-            if at(0) == "x" && (at(1) == "page" || parts.len() == 4) { clean_video("tencent", last) } else { None }
+            if at(0) == "x" && (at(1) == "page" || parts.len() == 4) {
+                clean_video("tencent", last)
+            } else {
+                None
+            }
         }
         "douyin.com" | "iesdouyin.com" => {
             if let Some(n) = find(&|p| p == "video") {
                 return clean_video("douyin", at(n + 1));
             }
             let m = param("modal_id");
-            if m.is_empty() { None } else { clean_video("douyin", &m) }
+            if m.is_empty() {
+                None
+            } else {
+                clean_video("douyin", &m)
+            }
         }
         "open.douyin.com" => clean_video("douyin", &param("vid")),
-        "nicovideo.jp" | "sp.nicovideo.jp" | "embed.nicovideo.jp" => (at(0) == "watch").then(|| clean_video("niconico", at(1))).flatten(),
+        "nicovideo.jp" | "sp.nicovideo.jp" | "embed.nicovideo.jp" => (at(0) == "watch")
+            .then(|| clean_video("niconico", at(1)))
+            .flatten(),
         "nico.ms" => clean_video("niconico", at(0)),
-        "tv.naver.com" => ["v", "h", "embed"].contains(&at(0)).then(|| clean_video("naver-tv", at(1))).flatten(),
+        "tv.naver.com" => ["v", "h", "embed"]
+            .contains(&at(0))
+            .then(|| clean_video("naver-tv", at(1)))
+            .flatten(),
         "chzzk.naver.com" => {
             if at(0) == "clips" {
                 clean_video("chzzk-clip", at(1))
@@ -634,11 +971,20 @@ pub fn video_from_link(link: &str) -> Option<Video> {
                 None
             }
         }
-        "vod.sooplive.co.kr" | "vod.afreecatv.com" => (at(0) == "player").then(|| clean_video("soop", at(1))).flatten(),
-        "ted.com" | "embed.ted.com" => (at(0) == "talks").then(|| clean_video("ted", at(1))).flatten(),
-        "loom.com" => (at(0) == "share" || at(0) == "embed").then(|| clean_video("loom", at(1))).flatten(),
+        "vod.sooplive.co.kr" | "vod.afreecatv.com" => (at(0) == "player")
+            .then(|| clean_video("soop", at(1)))
+            .flatten(),
+        "ted.com" | "embed.ted.com" => (at(0) == "talks")
+            .then(|| clean_video("ted", at(1)))
+            .flatten(),
+        "loom.com" => (at(0) == "share" || at(0) == "embed")
+            .then(|| clean_video("loom", at(1)))
+            .flatten(),
         "open.spotify.com" => {
-            let rest: Vec<&String> = parts.iter().filter(|p| *p != "embed" && !p.starts_with("intl-")).collect();
+            let rest: Vec<&String> = parts
+                .iter()
+                .filter(|p| *p != "embed" && !p.starts_with("intl-"))
+                .collect();
             let a = rest.first().map(|s| s.as_str()).unwrap_or("");
             let b = rest.get(1).map(|s| s.as_str()).unwrap_or("");
             clean_video("spotify", &format!("{a}:{b}"))
@@ -654,7 +1000,11 @@ pub fn video_from_link(link: &str) -> Option<Video> {
         }
         "w.soundcloud.com" => {
             let inner = param("url");
-            if !inner.is_empty() && !inner.contains("w.soundcloud.com") { video_from_link(&inner) } else { None }
+            if !inner.is_empty() && !inner.contains("w.soundcloud.com") {
+                video_from_link(&inner)
+            } else {
+                None
+            }
         }
         "deezer.com" => {
             let skip = at(0).len() == 2 && at(0).chars().all(|c| c.is_ascii_lowercase());
@@ -675,7 +1025,9 @@ pub fn percent_decode(s: &str) -> String {
     while i < b.len() {
         if b[i] == b'%'
             && i + 2 < b.len()
-            && let Some(v) = s.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok())
+            && let Some(v) = s
+                .get(i + 1..i + 3)
+                .and_then(|h| u8::from_str_radix(h, 16).ok())
         {
             out.push(v);
             i += 3;
@@ -699,27 +1051,35 @@ pub struct Page {
 impl Page {
     pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let link = cx.new(|cx| InputState::new(window, cx).placeholder("https://…"));
-        cx.subscribe_in(&link, window, |this: &mut Self, input, ev: &InputEvent, _, cx| match ev {
-            InputEvent::Change => {
-                this.verdict = None;
-                // a pasted link plays at once, no second click
-                let text = input.read(cx).value().to_string();
-                if matches!(read_video_link(&text), Verdict::Video(_)) {
-                    this.watch(&text, cx);
+        cx.subscribe_in(
+            &link,
+            window,
+            |this: &mut Self, input, ev: &InputEvent, _, cx| match ev {
+                InputEvent::Change => {
+                    this.verdict = None;
+                    // a pasted link plays at once, no second click
+                    let text = input.read(cx).value().to_string();
+                    if matches!(read_video_link(&text), Verdict::Video(_)) {
+                        this.watch(&text, cx);
+                    }
+                    cx.notify();
                 }
-                cx.notify();
-            }
-            InputEvent::PressEnter { .. } => {
-                let text = input.read(cx).value().to_string();
-                if !text.trim().is_empty() {
-                    this.watch(&text, cx);
+                InputEvent::PressEnter { .. } => {
+                    let text = input.read(cx).value().to_string();
+                    if !text.trim().is_empty() {
+                        this.watch(&text, cx);
+                    }
                 }
-            }
-            _ => {}
-        })
+                _ => {}
+            },
+        )
         .detach();
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
-        Self { state, link, verdict: None }
+        Self {
+            state,
+            link,
+            verdict: None,
+        }
     }
 
     /// `watch`: play it, or say why not.
@@ -748,10 +1108,16 @@ impl Page {
                 Verdict::Video(v) => v.route(),
                 other => {
                     self.verdict = Some(other);
-                    Route::Video { site: None, id: None }
+                    Route::Video {
+                        site: None,
+                        id: None,
+                    }
                 }
             },
-            (a, b) => Route::Video { site: a.map(str::to_owned), id: b.map(str::to_owned) },
+            (a, b) => Route::Video {
+                site: a.map(str::to_owned),
+                id: b.map(str::to_owned),
+            },
         };
         self.state.update(cx, |s, cx| s.navigate(route, cx));
         true
@@ -767,10 +1133,25 @@ impl Page {
             .pictures()
             .iter()
             .filter_map(|u| super::super::avatar::proxy_file(state, u))
-            .map(|u| gpui::img(gpui::SharedString::from(crate::image_cache::fit_shown(&u, 1280., 720.))).absolute().inset_0().size_full().object_fit(gpui::ObjectFit::Cover))
+            .map(|u| {
+                gpui::img(gpui::SharedString::from(crate::image_cache::fit_shown(
+                    &u, 1280., 720.,
+                )))
+                .absolute()
+                .inset_0()
+                .size_full()
+                .object_fit(gpui::ObjectFit::Cover)
+            })
             .collect();
         (!layers.is_empty()).then(|| {
-            div().absolute().inset_0().overflow_hidden().bg(gpui::black()).children(layers).child(div().absolute().inset_0().bg(gpui::black().opacity(0.62))).into_any_element()
+            div()
+                .absolute()
+                .inset_0()
+                .overflow_hidden()
+                .bg(gpui::black())
+                .children(layers)
+                .child(div().absolute().inset_0().bg(gpui::black().opacity(0.62)))
+                .into_any_element()
         })
     }
 
@@ -787,28 +1168,59 @@ impl Page {
         // (0058) this video was asked for here ("Play here"), or players are on
         let key = video.player_key();
         let supported = crate::ui::web_player::supported();
-        let plays = supported && crate::ui::web_player::loads(&key, false) && !crate::ui::web_player::failed(&key);
+        let plays = supported
+            && crate::ui::web_player::loads(&key, false)
+            && !crate::ui::web_player::failed(&key);
         // while it plays the way to the site stays at hand, in the header
         let open = if plays {
-            parts::button(&p, "video-open", t("Open in your browser").into_owned(), Variant::Text)
+            parts::button(
+                &p,
+                "video-open",
+                t("Open in your browser").into_owned(),
+                Variant::Text,
+            )
         } else {
-            parts::icon_button(&p, "video-open", L::SquareArrowOutUpRight, t("Open in your browser").into_owned(), if supported { Variant::Outlined } else { Variant::Filled })
+            parts::icon_button(
+                &p,
+                "video-open",
+                L::SquareArrowOutUpRight,
+                t("Open in your browser").into_owned(),
+                if supported {
+                    Variant::Outlined
+                } else {
+                    Variant::Filled
+                },
+            )
         }
         .on_click(move |_, window, cx| crate::ui::interactions::open_link(&page, window, cx));
         // the site's own player plays here (Windows: a web view, as the
         // web's frame); elsewhere the stage opens the site in the browser
         if plays {
             let origin = crate::ui::modals::app_origin();
-            let parent = Url::parse(&origin).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or_else(|| "zrzur.com".into());
-            let address = video.player(&parent, crate::ui::web_player::pressed(&key) || video_started(&video.path()));
+            let parent = Url::parse(&origin)
+                .ok()
+                .and_then(|u| u.host_str().map(str::to_owned))
+                .unwrap_or_else(|| "zrzur.com".into());
+            let address = video.player(
+                &parent,
+                crate::ui::web_player::pressed(&key) || video_started(&video.path()),
+            );
             // the picture stays until the player has drawn itself
-            let cover = (!crate::ui::web_player::painted(&key)).then(|| self.cover(&video, cx)).flatten();
+            let cover = (!crate::ui::web_player::painted(&key))
+                .then(|| self.cover(&video, cx))
+                .flatten();
             return v_flex()
                 .size_full()
                 .child(
-                    header(Icon::new(sign.clone()).size(px(22.)).text_color(tok::icon_muted()).into_any_element(), name.to_owned())
-                        .child(div().flex_1())
-                        .child(open),
+                    header(
+                        Icon::new(sign.clone())
+                            .size(px(22.))
+                            .text_color(tok::icon_muted())
+                            .into_any_element(),
+                        name.to_owned(),
+                    )
+                    .child(div().flex_1())
+                    .child(open),
                 )
                 .child(
                     // the player has the whole page: a wide one letterboxes
@@ -839,7 +1251,9 @@ impl Page {
                                     // some of its shorts are wide
                                     Shape::Tall if video.site == "youtube-short" => d.w_full(),
                                     // one song is a row of at most 352
-                                    Shape::Audio if one_song => d.w_full().max_w(px(960.)).max_h(px(352.)),
+                                    Shape::Audio if one_song => {
+                                        d.w_full().max_w(px(960.)).max_h(px(352.))
+                                    }
                                     Shape::Tall => d.aspect_ratio(9. / 16.).max_w_full(),
                                     Shape::Audio => d.w_full().max_w(px(960.)),
                                     Shape::Post => d.w_full().max_w(px(560.)),
@@ -852,7 +1266,13 @@ impl Page {
         // players are off by default (memory): a press here loads this one and
         // no other; away from the page it closes again
         let here = (supported && !crate::ui::web_player::failed(&key)).then(|| {
-            parts::button(&p, "video-here", t("Play here").into_owned(), Variant::Filled).on_click(cx.listener(move |_, _, _, cx| {
+            parts::button(
+                &p,
+                "video-here",
+                t("Play here").into_owned(),
+                Variant::Filled,
+            )
+            .on_click(cx.listener(move |_, _, _, cx| {
                 crate::ui::web_player::press_here(&key);
                 cx.notify();
             }))
@@ -934,10 +1354,13 @@ impl Page {
                 let _ = this.update(cx, |v, cx| v.watch(&text, cx));
             });
         let verdict = self.verdict.as_ref().map(|v| match v {
-            Verdict::NoPlayer(name) => {
-                crate::ui::tf("{0} does not let other apps play its videos. Watch it on the site itself.", &[(*name).into()])
+            Verdict::NoPlayer(name) => crate::ui::tf(
+                "{0} does not let other apps play its videos. Watch it on the site itself.",
+                &[(*name).into()],
+            ),
+            Verdict::Short => {
+                t("This is a short link. Open it once, then paste the full address.").into_owned()
             }
-            Verdict::Short => t("This is a short link. Open it once, then paste the full address.").into_owned(),
             _ => t("This link is not from a site that can play here.").into_owned(),
         });
         let ask = v_flex()
@@ -967,24 +1390,55 @@ impl Page {
             .gap(px(32.))
             .child(
                 column(v_flex())
-                    .child(site_group(t("Videos").into_owned(), sites_by_group(Group::Video), L::Play))
-                    .child(site_group(t("Music and podcasts").into_owned(), sites_by_group(Group::Audio), L::Music)),
+                    .child(site_group(
+                        t("Videos").into_owned(),
+                        sites_by_group(Group::Video),
+                        L::Play,
+                    ))
+                    .child(site_group(
+                        t("Music and podcasts").into_owned(),
+                        sites_by_group(Group::Audio),
+                        L::Music,
+                    )),
             )
             .child(
                 column(v_flex())
-                    .child(site_group(t("Live and clips").into_owned(), sites_by_group(Group::Live), L::Tv))
-                    .child(site_group(t("Short videos").into_owned(), sites_by_group(Group::Short), L::Smartphone)),
+                    .child(site_group(
+                        t("Live and clips").into_owned(),
+                        sites_by_group(Group::Live),
+                        L::Tv,
+                    ))
+                    .child(site_group(
+                        t("Short videos").into_owned(),
+                        sites_by_group(Group::Short),
+                        L::Smartphone,
+                    )),
             );
         v_flex()
             .size_full()
-            .child(header(Icon::new(L::Play).size(px(22.)).text_color(tok::icon_muted()).into_any_element(), t("Video").into_owned()))
+            .child(header(
+                Icon::new(L::Play)
+                    .size(px(22.))
+                    .text_color(tok::icon_muted())
+                    .into_any_element(),
+                t("Video").into_owned(),
+            ))
             .child(
                 div()
                     .id("video-scroll")
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
-                    .child(v_flex().w_full().items_center().gap(px(24.)).py(px(32.)).px(px(24.)).child(ask).child(sites)),
+                    .child(
+                        v_flex()
+                            .w_full()
+                            .items_center()
+                            .gap(px(24.))
+                            .py(px(32.))
+                            .px(px(24.))
+                            .child(ask)
+                            .child(sites),
+                    ),
             )
             .into_any_element()
     }
@@ -995,7 +1449,14 @@ fn site_group(title: String, names: Vec<&'static str>, icon: L) -> impl IntoElem
     let mut list = hrow().flex_wrap().gap(px(6.));
     for n in names {
         list = list.child(
-            div().px(px(10.)).py(px(4.)).rounded(px(999.)).bg(tok::rgba(240, 241, 248, 0.06)).text_size(px(13.)).text_color(tok::fg_primary()).child(n),
+            div()
+                .px(px(10.))
+                .py(px(4.))
+                .rounded(px(999.))
+                .bg(tok::rgba(240, 241, 248, 0.06))
+                .text_size(px(13.))
+                .text_color(tok::fg_primary())
+                .child(n),
         );
     }
     v_flex()
@@ -1041,7 +1502,10 @@ impl Render for Page {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let route = crate::ui::tabs::route_for(cx.entity_id(), self.state.read(cx));
         let video = match route {
-            Route::Video { site: Some(s), id: Some(i) } => clean_video(&s, &percent_decode(&i)),
+            Route::Video {
+                site: Some(s),
+                id: Some(i),
+            } => clean_video(&s, &percent_decode(&i)),
             _ => None,
         };
         let body = match video {
@@ -1058,15 +1522,29 @@ mod tests {
 
     #[test]
     fn links() {
-        assert_eq!(video_from_link("https://youtu.be/dQw4w9WgXcQ").map(|v| v.site), Some("youtube"));
+        assert_eq!(
+            video_from_link("https://youtu.be/dQw4w9WgXcQ").map(|v| v.site),
+            Some("youtube")
+        );
         assert_eq!(video_from_link("https://www.twitch.tv/directory"), None);
-        assert_eq!(video_from_link("https://open.spotify.com/intl-de/track/4cOdK2wGLETKBW3PvgPWqT").map(|v| v.id), Some("track:4cOdK2wGLETKBW3PvgPWqT".into()));
-        assert_eq!(read_video_link("https://www.netflix.com/title/1"), Verdict::NoPlayer("Netflix"));
+        assert_eq!(
+            video_from_link("https://open.spotify.com/intl-de/track/4cOdK2wGLETKBW3PvgPWqT")
+                .map(|v| v.id),
+            Some("track:4cOdK2wGLETKBW3PvgPWqT".into())
+        );
+        assert_eq!(
+            read_video_link("https://www.netflix.com/title/1"),
+            Verdict::NoPlayer("Netflix")
+        );
         assert_eq!(read_video_link("https://vm.tiktok.com/x"), Verdict::Short);
         // a picture only where its address is known, over https
         let of = |l: &str| video_from_link(l).unwrap().pictures();
         assert_eq!(of("https://youtu.be/dQw4w9WgXcQ").len(), 2);
-        assert!(of("https://youtu.be/dQw4w9WgXcQ").iter().all(|u| u.starts_with("https://i.ytimg.com/vi/dQw4w9WgXcQ/")));
+        assert!(
+            of("https://youtu.be/dQw4w9WgXcQ")
+                .iter()
+                .all(|u| u.starts_with("https://i.ytimg.com/vi/dQw4w9WgXcQ/"))
+        );
         assert!(of("https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT").is_empty());
     }
 }

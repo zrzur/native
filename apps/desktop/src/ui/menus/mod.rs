@@ -24,14 +24,14 @@
 //! | the synced stores the menus change (notifications, folders, pins, ignored) | [`prefs`] |
 //! | the dialogs the menus open | [`hooks`] |
 
+pub mod account;
 pub mod category;
+pub mod channel;
 #[cfg(debug_assertions)]
 pub mod dev;
-pub mod channel;
 pub mod draft_message;
 pub mod hooks;
 pub mod icons;
-pub mod account;
 pub mod message;
 pub mod prefs;
 pub mod server;
@@ -46,9 +46,10 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AppContext, BoxShadow, ClickEvent, Context, Entity, FocusHandle, Focusable, FontWeight, Hsla,
-    InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Point, Render, SharedString,
-    StatefulInteractiveElement, Styled, Window, anchored, canvas, deferred, div, point, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, BoxShadow, ClickEvent, Context, Entity, FocusHandle, Focusable,
+    FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Point,
+    Render, SharedString, StatefulInteractiveElement, Styled, Window, anchored, canvas, deferred,
+    div, point, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 
@@ -72,28 +73,66 @@ pub use voice_participant::open_voice_participant_menu;
 pub mod look {
     use super::*;
     /// `--z-popover-bg` (= `--z-bg-popover`, `bgFloating`)
-    pub fn popover_bg() -> Hsla { tint().map_or_else(|| crate::ui::frame::tok::current().popover_bg.flat(), |t| t.bg) }
+    pub fn popover_bg() -> Hsla {
+        tint().map_or_else(
+            || crate::ui::frame::tok::current().popover_bg.flat(),
+            |t| t.bg,
+        )
+    }
     /// `--z-popover-border` (`floatBorder`)
-    pub fn popover_border() -> Hsla { tint().map_or_else(|| crate::ui::frame::tok::current().popover_border, |t| t.border) }
+    pub fn popover_border() -> Hsla {
+        tint().map_or_else(
+            || crate::ui::frame::tok::current().popover_border,
+            |t| t.border,
+        )
+    }
     /// `--z-float-divider`
-    pub fn float_divider() -> Hsla { tint().map_or_else(|| crate::ui::frame::tok::current().float_divider, |t| t.line) }
+    pub fn float_divider() -> Hsla {
+        tint().map_or_else(
+            || crate::ui::frame::tok::current().float_divider,
+            |t| t.line,
+        )
+    }
     /// `--z-float-hover`: the row under the pointer
-    pub fn float_hover() -> Hsla { tint().map_or_else(|| crate::ui::frame::tok::current().float_hover, |t| t.hover) }
+    pub fn float_hover() -> Hsla {
+        tint().map_or_else(|| crate::ui::frame::tok::current().float_hover, |t| t.hover)
+    }
     /// `--z-float-button-hover`: the row pressed
-    pub fn float_button_hover() -> Hsla { tint().map_or_else(|| crate::ui::frame::tok::current().float_button_hover, |t| t.press) }
+    pub fn float_button_hover() -> Hsla {
+        tint().map_or_else(
+            || crate::ui::frame::tok::current().float_button_hover,
+            |t| t.press,
+        )
+    }
     /// `--z-nav-selected`
-    pub fn nav_selected() -> Hsla { crate::ui::frame::tok::current().nav_selected }
+    pub fn nav_selected() -> Hsla {
+        crate::ui::frame::tok::current().nav_selected
+    }
     /// `--z-danger` (text) and `--z-icon-danger`
-    pub fn danger() -> Hsla { crate::ui::frame::tok::current().danger }
+    pub fn danger() -> Hsla {
+        crate::ui::frame::tok::current().danger
+    }
     /// `--z-focus`
-    pub fn focus() -> Hsla { crate::ui::frame::tok::current().focus }
+    pub fn focus() -> Hsla {
+        crate::ui::frame::tok::current().focus
+    }
     /// The row's words: `color-mix(fg-primary 86%, fg-secondary)`
-    pub fn row_text() -> Hsla { mix(fg_primary(), fg_secondary(), 0.86) }
+    pub fn row_text() -> Hsla {
+        mix(fg_primary(), fg_secondary(), 0.86)
+    }
     /// `--z-icon-muted`
-    pub fn icon_muted() -> Hsla { tint().map_or_else(tok::icon_muted, |t| t.ink3) }
-    pub fn fg_primary() -> Hsla { tint().map_or_else(tok::fg_primary, |t| t.ink) }
-    pub fn fg_secondary() -> Hsla { tint().map_or_else(tok::fg_secondary, |t| t.ink2) }
-    pub fn fg_muted() -> Hsla { tint().map_or_else(tok::fg_muted, |t| t.ink3) }
+    pub fn icon_muted() -> Hsla {
+        tint().map_or_else(tok::icon_muted, |t| t.ink3)
+    }
+    pub fn fg_primary() -> Hsla {
+        tint().map_or_else(tok::fg_primary, |t| t.ink)
+    }
+    pub fn fg_secondary() -> Hsla {
+        tint().map_or_else(tok::fg_secondary, |t| t.ink2)
+    }
+    pub fn fg_muted() -> Hsla {
+        tint().map_or_else(tok::fg_muted, |t| t.ink3)
+    }
 
     /// (lane profile) A menu opened from a profile wears the profile's
     /// glass: its tinted fill, edge, row hover and inks.
@@ -113,9 +152,13 @@ pub mod look {
         pub(super) static NOW: std::cell::Cell<Option<Tint>> = const { std::cell::Cell::new(None) };
     }
     /// The tint of the menu being drawn now
-    pub fn tint() -> Option<Tint> { NOW.with(|c| c.get()) }
+    pub fn tint() -> Option<Tint> {
+        NOW.with(|c| c.get())
+    }
     /// The next menu opened (by `open_at`) wears `tint`
-    pub fn tint_next(tint: Option<Tint>) { NEXT.with(|c| c.set(tint)) }
+    pub fn tint_next(tint: Option<Tint>) {
+        NEXT.with(|c| c.set(tint))
+    }
     /// The fill of a menu: the popover colour, flat
     pub fn sheen() -> gpui::Background {
         popover_bg().into()
@@ -128,8 +171,20 @@ pub mod look {
             return crate::ui::frame::tok::current().popover_lift();
         }
         vec![
-            BoxShadow { color: gpui::black().opacity(0.6), offset: point(px(0.), px(18.)), blur_radius: px(40.), spread_radius: px(-12.), inset: false },
-            BoxShadow { color: gpui::black().opacity(0.25), offset: point(px(0.), px(2.)), blur_radius: px(6.), spread_radius: px(0.), inset: false },
+            BoxShadow {
+                color: gpui::black().opacity(0.6),
+                offset: point(px(0.), px(18.)),
+                blur_radius: px(40.),
+                spread_radius: px(-12.),
+                inset: false,
+            },
+            BoxShadow {
+                color: gpui::black().opacity(0.25),
+                offset: point(px(0.), px(2.)),
+                blur_radius: px(6.),
+                spread_radius: px(0.),
+                inset: false,
+            },
         ]
     }
 }
@@ -189,7 +244,11 @@ impl Item {
         self
     }
     pub fn filled_icon(mut self, name: &'static str, filled: bool) -> Self {
-        self.icon = Some(if filled { Glyph::Filled(name) } else { Glyph::Icon(name) });
+        self.icon = Some(if filled {
+            Glyph::Filled(name)
+        } else {
+            Glyph::Icon(name)
+        });
         self
     }
     pub fn glyph(mut self, glyph: Glyph) -> Self {
@@ -269,7 +328,13 @@ pub struct Menu {
 
 impl Menu {
     pub fn new(entries: Vec<Entry>) -> Self {
-        Self { entries, min_w: 220., max_w: Some(280.), max_h: None, anchor: gpui::Anchor::TopLeft }
+        Self {
+            entries,
+            min_w: 220.,
+            max_w: Some(280.),
+            max_h: None,
+            anchor: gpui::Anchor::TopLeft,
+        }
     }
 }
 
@@ -310,7 +375,12 @@ fn host(cx: &mut App) -> Entity<MenuHost> {
     if let Some(h) = cx.try_global::<HostGlobal>() {
         return h.0.clone();
     }
-    let h = cx.new(|cx| MenuHost { open: None, focus: cx.focus_handle(), serial: 0, tint: None });
+    let h = cx.new(|cx| MenuHost {
+        open: None,
+        focus: cx.focus_handle(),
+        serial: 0,
+        tint: None,
+    });
     cx.set_global(HostGlobal(h.clone()));
     h
 }
@@ -323,7 +393,13 @@ pub fn overlay(cx: &mut App) -> Entity<MenuHost> {
 
 /// Opens a menu at `at` (window coordinates, usually the pointer). The menu
 /// redraws when `state` changes.
-pub fn open_at(at: Point<Pixels>, state: Option<&Entity<AppState>>, build: Build, window: &mut Window, cx: &mut App) {
+pub fn open_at(
+    at: Point<Pixels>,
+    state: Option<&Entity<AppState>>,
+    build: Build,
+    window: &mut Window,
+    cx: &mut App,
+) {
     // (lane profile) the tint asked for is this menu's, even if it is not opened
     let tint = look::NEXT.with(|c| c.take());
     // a menu with nothing in it is not opened
@@ -389,13 +465,15 @@ pub fn pin_sub(index: usize, cx: &mut App) {
 }
 
 pub fn is_open(cx: &App) -> bool {
-    cx.try_global::<HostGlobal>().is_some_and(|h| h.0.read(cx).open.is_some())
+    cx.try_global::<HostGlobal>()
+        .is_some_and(|h| h.0.read(cx).open.is_some())
 }
 
 /// (lane fixJ) The open menu's number (each opening gets a new one), so a
 /// button can tell whether the open menu is the one it opened.
 pub fn open_serial(cx: &App) -> Option<u64> {
-    cx.try_global::<HostGlobal>().and_then(|h| h.0.read(cx).open.as_ref().map(|o| o.serial))
+    cx.try_global::<HostGlobal>()
+        .and_then(|h| h.0.read(cx).open.as_ref().map(|o| o.serial))
 }
 
 thread_local! {
@@ -422,8 +500,17 @@ impl MenuHost {
         }
     }
 
-    fn hover(&mut self, serial: u64, at: (Option<usize>, usize), is_sub_row: bool, hovered: bool, cx: &mut Context<Self>) {
-        let Some(open) = self.open.as_mut().filter(|o| o.serial == serial) else { return };
+    fn hover(
+        &mut self,
+        serial: u64,
+        at: (Option<usize>, usize),
+        is_sub_row: bool,
+        hovered: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(open) = self.open.as_mut().filter(|o| o.serial == serial) else {
+            return;
+        };
         if hovered {
             open.hovered = Some(at);
             match at {
@@ -431,7 +518,8 @@ impl MenuHost {
                 // (unless pinned by a click)
                 (None, row) => {
                     if is_sub_row {
-                        open.sub = Some((row, open.sub.is_some_and(|(r, pinned)| r == row && pinned)));
+                        open.sub =
+                            Some((row, open.sub.is_some_and(|(r, pinned)| r == row && pinned)));
                     } else if open.sub.is_some_and(|(_, pinned)| !pinned) {
                         open.sub = None;
                     }
@@ -462,7 +550,10 @@ impl Render for MenuHost {
         let _wearing = Wearing;
         // FloatingManager's MotionPresence, area "contextMenus": the menu
         // fades in, and out with its last content (ignoring the pointer)
-        let shown = self.open.as_ref().map(|o| (o.serial, o.at, o.build.clone()));
+        let shown = self
+            .open
+            .as_ref()
+            .map(|o| (o.serial, o.at, o.build.clone()));
         let key = shown.as_ref().map(|s| s.0).unwrap_or(self.serial);
         let Some(((serial, at, build), frame)) = crate::ui::kit::presence::presence(
             ("context-menu-motion", key as usize),
@@ -476,8 +567,18 @@ impl Render for MenuHost {
         };
         let leaving = self.open.is_none();
         let (hovered, sub, sub_bounds, sub_rows) = match self.open.as_ref() {
-            Some(open) => (open.hovered, open.sub, open.sub_bounds.clone(), open.sub_rows.clone()),
-            None => (None, None, Rc::new(Cell::new(None)), Rc::new(RefCell::new(HashMap::new()))),
+            Some(open) => (
+                open.hovered,
+                open.sub,
+                open.sub_bounds.clone(),
+                open.sub_rows.clone(),
+            ),
+            None => (
+                None,
+                None,
+                Rc::new(Cell::new(None)),
+                Rc::new(RefCell::new(HashMap::new())),
+            ),
         };
         let menu = build(window, cx);
         if menu.entries.is_empty() {
@@ -493,7 +594,10 @@ impl Render for MenuHost {
             match entry {
                 Entry::Item(item) => {
                     let is_hovered = hovered == Some((None, ix));
-                    rows.push(self.row(serial, (None, ix), item, is_hovered, false, window, cx).into_any_element());
+                    rows.push(
+                        self.row(serial, (None, ix), item, is_hovered, false, window, cx)
+                            .into_any_element(),
+                    );
                 }
                 Entry::Sub(item, children) => {
                     let is_hovered = hovered == Some((None, ix));
@@ -502,18 +606,34 @@ impl Render for MenuHost {
                     let row = div()
                         .relative()
                         .child(
-                            canvas(move |b, _, _| { measured.borrow_mut().insert(ix, b); }, |_, _, _, _| {})
-                                .absolute()
-                                .size_full(),
+                            canvas(
+                                move |b, _, _| {
+                                    measured.borrow_mut().insert(ix, b);
+                                },
+                                |_, _, _, _| {},
+                            )
+                            .absolute()
+                            .size_full(),
                         )
-                        .child(self.row(serial, (None, ix), item, is_hovered || showing, true, window, cx));
+                        .child(self.row(
+                            serial,
+                            (None, ix),
+                            item,
+                            is_hovered || showing,
+                            true,
+                            window,
+                            cx,
+                        ));
                     if showing {
                         let mut sub_rows: Vec<AnyElement> = Vec::new();
                         for (j, child) in children.into_iter().enumerate() {
                             match child {
                                 Entry::Item(item) => {
                                     let h = hovered == Some((Some(ix), j));
-                                    sub_rows.push(self.row(serial, (Some(ix), j), item, h, false, window, cx).into_any_element())
+                                    sub_rows.push(
+                                        self.row(serial, (Some(ix), j), item, h, false, window, cx)
+                                            .into_any_element(),
+                                    )
                                 }
                                 other => sub_rows.push(static_entry(other, window, cx)),
                             }
@@ -522,13 +642,18 @@ impl Render for MenuHost {
                         let panel = surface(&menu.min_w, Some(280.))
                             .id(SharedString::from(format!("menu-sub-{ix}")))
                             .occlude()
-                            .child(canvas(move |b, _, _| cell.set(Some(b)), |_, _, _, _| {}).absolute().size_full())
+                            .child(
+                                canvas(move |b, _, _| cell.set(Some(b)), |_, _, _, _| {})
+                                    .absolute()
+                                    .size_full(),
+                            )
                             .children(sub_rows);
                         // the web's Motion wrapper: leaving the submenu closes it
                         // (unless a click pinned it)
                         let panel = panel.on_hover(cx.listener(move |this, h: &bool, _, cx| {
                             if !*h
-                                && let Some(open) = this.open.as_mut().filter(|o| o.serial == serial)
+                                && let Some(open) =
+                                    this.open.as_mut().filter(|o| o.serial == serial)
                                 && open.sub.is_some_and(|(r, pinned)| r == ix && !pinned)
                                 && open.hovered != Some((None, ix))
                             {
@@ -623,9 +748,20 @@ impl Render for MenuHost {
                         .anchor(menu_anchor)
                         .position(at)
                         .snap_to_window_with_margin(px(8.))
-                        .child(frame.apply(div().relative()).occlude().child(body).when(leaving, |d| {
-                            d.child(div().id("context-menu-leaving").absolute().top_0().left_0().size_full().occlude())
-                        })),
+                        .child(frame.apply(div().relative()).occlude().child(body).when(
+                            leaving,
+                            |d| {
+                                d.child(
+                                    div()
+                                        .id("context-menu-leaving")
+                                        .absolute()
+                                        .top_0()
+                                        .left_0()
+                                        .size_full()
+                                        .occlude(),
+                                )
+                            },
+                        )),
                 )
                 .with_priority(200),
             )
@@ -653,7 +789,15 @@ fn surface(min_w: &f32, max_w: Option<f32>) -> gpui::Div {
         .shadow(look::shadow())
         .text_color(look::fg_primary())
         // the inset light edge: `inset 0 1px 0 rgb(255 255 255 / .05)`
-        .child(div().absolute().top_0().left(px(10.)).right(px(10.)).h(px(1.)).bg(gpui::white().opacity(0.05)))
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .left(px(10.))
+                .right(px(10.))
+                .h(px(1.))
+                .bg(gpui::white().opacity(0.05)),
+        )
 }
 
 fn static_entry(entry: Entry, window: &mut Window, cx: &mut App) -> AnyElement {
@@ -665,7 +809,11 @@ fn static_entry(entry: Entry, window: &mut Window, cx: &mut App) -> AnyElement {
             .py(px(8.))
             .text_size(px(12.))
             .line_height(px(18.))
-            .text_color(if alert { look::danger() } else { look::fg_secondary() })
+            .text_color(if alert {
+                look::danger()
+            } else {
+                look::fg_secondary()
+            })
             .child(crate::ui::dir_text::says(text))
             .into_any_element(),
         Entry::Custom(f) => f(window, cx),
@@ -675,7 +823,11 @@ fn static_entry(entry: Entry, window: &mut Window, cx: &mut App) -> AnyElement {
 
 /// `ContextMenuDivider`: 1 px, 5 px above and below, 10 px in from the sides.
 pub fn divider() -> gpui::Div {
-    div().h(px(1.)).mx(px(10.)).my(px(5.)).bg(look::float_divider())
+    div()
+        .h(px(1.))
+        .mx(px(10.))
+        .my(px(5.))
+        .bg(look::float_divider())
 }
 
 /// `.z-voice-menu-heading`; (0058) it starts on the language's side, as
@@ -716,24 +868,46 @@ impl MenuHost {
     ) -> gpui::Stateful<gpui::Div> {
         let rtl = crate::ui::is_rtl();
         let (text, icon_color, hover_bg) = match (item.destructive, hovered && !item.disabled) {
-            (true, true) => (look::danger(), look::danger(), Some(look::danger().opacity(0.11))),
+            (true, true) => (
+                look::danger(),
+                look::danger(),
+                Some(look::danger().opacity(0.11)),
+            ),
             (true, false) => (look::danger(), look::danger(), None),
-            (false, true) => (look::fg_primary(), look::fg_primary(), Some(look::float_hover())),
+            (false, true) => (
+                look::fg_primary(),
+                look::fg_primary(),
+                Some(look::float_hover()),
+            ),
             (false, false) if item.selected => (look::fg_primary(), look::icon_muted(), None),
             (false, false) => (look::row_text(), look::icon_muted(), None),
         };
-        let id = SharedString::from(format!("menu-row-{}-{}-{}", at.0.map(|s| s as i64).unwrap_or(-1), at.1, item.id));
+        let id = SharedString::from(format!(
+            "menu-row-{}-{}-{}",
+            at.0.map(|s| s as i64).unwrap_or(-1),
+            at.1,
+            item.id
+        ));
         let on_click = item.on_click.clone();
         let keep_open = item.keep_open;
         let disabled = item.disabled;
         // (lane fixQ) the settings gear turns on hover, as every gear does
-        let gear = matches!(&item.icon, Some(Glyph::Icon(n)) if crate::ui::kit::alive::is_gear(n)) && !item.disabled;
+        let gear = matches!(&item.icon, Some(Glyph::Icon(n)) if crate::ui::kit::alive::is_gear(n))
+            && !item.disabled;
         let icon = if gear {
-            Some(crate::ui::kit::alive::gear(id.clone(), 18., icon_color, icon_color).into_any_element())
+            Some(
+                crate::ui::kit::alive::gear(id.clone(), 18., icon_color, icon_color)
+                    .into_any_element(),
+            )
         } else {
-            item.icon.as_ref().map(|g| glyph(g, 18., icon_color, window, cx))
+            item.icon
+                .as_ref()
+                .map(|g| glyph(g, 18., icon_color, window, cx))
         };
-        let action = item.action.as_ref().map(|g| glyph(g, 16., icon_color, window, cx));
+        let action = item
+            .action
+            .as_ref()
+            .map(|g| glyph(g, 16., icon_color, window, cx));
         let label = item.label.clone();
         let sub = item.sub.clone();
         crate::ui::kit::hrow()
@@ -751,9 +925,15 @@ impl MenuHost {
             .cursor_pointer()
             .when(item.selected, |d| d.bg(look::nav_selected()))
             .when_some(hover_bg, |d, bg| d.bg(bg))
-            .when(!disabled, |d| d.active(|s| s.bg(look::float_button_hover())))
+            .when(!disabled, |d| {
+                d.active(|s| s.bg(look::float_button_hover()))
+            })
             .when(disabled, |d| d.opacity(0.5).cursor_default())
-            .on_hover(cx.listener(move |this, h: &bool, _, cx| this.hover(serial, at, is_sub_row, *h, cx)))
+            .on_hover(
+                cx.listener(move |this, h: &bool, _, cx| {
+                    this.hover(serial, at, is_sub_row, *h, cx)
+                }),
+            )
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |this, ev: &ClickEvent, window, cx| {
                 if disabled {
@@ -789,7 +969,15 @@ impl MenuHost {
                 }
             }))
             .when_some(icon, |d, g| {
-                d.child(div().flex_none().size(px(20.)).flex().items_center().justify_center().child(g))
+                d.child(
+                    div()
+                        .flex_none()
+                        .size(px(20.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(g),
+                )
             })
             .child(
                 v_flex()
@@ -798,13 +986,29 @@ impl MenuHost {
                     .mt(px(1.))
                     .when(rtl, |d| d.items_end())
                     // a long device name breaks over two rows: they start on this side too
-                    .child(div().when(rtl, |d| d.text_right()).child(crate::ui::dir_text::says_line(&label)))
+                    .child(
+                        div()
+                            .when(rtl, |d| d.text_right())
+                            .child(crate::ui::dir_text::says_line(&label)),
+                    )
                     .when_some(sub, |d, s| {
-                        d.child(div().text_size(px(11.)).line_height(px(14.)).font_weight(FontWeight::MEDIUM).child(crate::ui::dir_text::auto_line(&s)))
+                        d.child(
+                            div()
+                                .text_size(px(11.))
+                                .line_height(px(14.))
+                                .font_weight(FontWeight::MEDIUM)
+                                .child(crate::ui::dir_text::auto_line(&s)),
+                        )
                     }),
             )
             // a row that opens a second menu says so (`ContextMenuSubMenu`'s caret)
-            .when(is_sub_row && action.is_none(), |d| d.child(icons::icon(if rtl { "caret-left" } else { "caret-right" }, 14., look::icon_muted())))
+            .when(is_sub_row && action.is_none(), |d| {
+                d.child(icons::icon(
+                    if rtl { "caret-left" } else { "caret-right" },
+                    14.,
+                    look::icon_muted(),
+                ))
+            })
             .when_some(action, |d, g| d.child(g))
             .when(gear, |d| d.child(crate::ui::kit::alive::sensor(id)))
     }
@@ -815,7 +1019,7 @@ impl MenuHost {
 /// The SDK's permission questions (`havePermission`, `owner.self`,
 /// `inferiorTo`, `canOpenServerSettings`), answered from the store.
 pub mod perm {
-    use zrzur_core::permissions::{Perms, Permission as P};
+    use zrzur_core::permissions::{Permission as P, Perms};
 
     use crate::state::AppState;
 
@@ -831,7 +1035,10 @@ pub mod perm {
 
     /// `server.owner?.self`
     pub fn is_owner(s: &AppState, server: &str) -> bool {
-        s.store.servers.get(server).is_some_and(|sv| Some(&sv.owner) == s.store.me.as_ref())
+        s.store
+            .servers
+            .get(server)
+            .is_some_and(|sv| Some(&sv.owner) == s.store.me.as_ref())
     }
 
     /// `canOpenServerSettings` (`settings/server/access.ts`)
@@ -857,13 +1064,21 @@ pub mod perm {
     /// `ServerMember.ranking`: the owner first, else the best (lowest) role
     /// rank, else last.
     pub fn ranking(s: &AppState, server: &str, user: &str) -> f64 {
-        let Some(sv) = s.store.servers.get(server) else { return f64::INFINITY };
+        let Some(sv) = s.store.servers.get(server) else {
+            return f64::INFINITY;
+        };
         if sv.owner == user {
             return f64::NEG_INFINITY;
         }
         s.store
             .member(server, user)
-            .and_then(|m| m.roles.iter().filter_map(|r| sv.roles.get(r)).map(|r| r.rank).min())
+            .and_then(|m| {
+                m.roles
+                    .iter()
+                    .filter_map(|r| sv.roles.get(r))
+                    .map(|r| r.rank)
+                    .min()
+            })
             .map(|r| r as f64)
             .unwrap_or(f64::INFINITY)
     }
@@ -884,12 +1099,16 @@ pub mod unread {
 
     /// `channelUnread(...) || mentions`: something to mark read.
     pub fn channel_has_news(s: &AppState, channel: &str, cx: &App) -> bool {
-        (s.store.is_unread(channel) && !prefs::is_muted(cx, &s.store, channel)) || s.store.mentions_in(channel) > 0
+        (s.store.is_unread(channel) && !prefs::is_muted(cx, &s.store, channel))
+            || s.store.mentions_in(channel) > 0
     }
 
     /// `serverHasNews`
     pub fn server_has_news(s: &AppState, server: &str, cx: &App) -> bool {
-        s.store.servers.get(server).is_some_and(|sv| sv.channels.iter().any(|c| channel_has_news(s, c, cx)))
+        s.store
+            .servers
+            .get(server)
+            .is_some_and(|sv| sv.channels.iter().any(|c| channel_has_news(s, c, cx)))
     }
 }
 

@@ -154,12 +154,20 @@ impl Token {
     /// when `ZRZUR_BOT` is `1`/`true`. `ZRZUR_BOT_TOKEN` alone also gives a
     /// bot's.
     pub fn from_env() -> Result<Self> {
-        let flag = |name: &str| std::env::var(name).map(|v| v == "1" || v.eq_ignore_ascii_case("true")).unwrap_or(false);
+        let flag = |name: &str| {
+            std::env::var(name)
+                .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+                .unwrap_or(false)
+        };
         if let Ok(t) = std::env::var("ZRZUR_TOKEN")
             && !t.trim().is_empty()
         {
             let t = t.trim().to_owned();
-            return Ok(if flag("ZRZUR_BOT") { Token::Bot(t) } else { Token::User(t) });
+            return Ok(if flag("ZRZUR_BOT") {
+                Token::Bot(t)
+            } else {
+                Token::User(t)
+            });
         }
         if let Ok(t) = std::env::var("ZRZUR_BOT_TOKEN")
             && !t.trim().is_empty()
@@ -184,7 +192,11 @@ impl Token {
 
 impl std::fmt::Debug for Token {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(if self.is_bot() { "Token::Bot(***)" } else { "Token::User(***)" })
+        f.write_str(if self.is_bot() {
+            "Token::Bot(***)"
+        } else {
+            "Token::User(***)"
+        })
     }
 }
 
@@ -290,9 +302,13 @@ impl ClientBuilder {
     /// [`crate::accounts::DEFAULT_API`], Zrzur's own server), the token of [`Token::from_env`], and `ZRZUR_INTENTS`
     /// (a number) when set. Add more and [`Self::build`].
     pub fn from_env() -> Result<Self> {
-        let api = std::env::var("ZRZUR_API").unwrap_or_else(|_| crate::accounts::DEFAULT_API.to_owned());
+        let api =
+            std::env::var("ZRZUR_API").unwrap_or_else(|_| crate::accounts::DEFAULT_API.to_owned());
         let mut b = ClientBuilder::default().api(api).token(Token::from_env()?);
-        if let Some(i) = std::env::var("ZRZUR_INTENTS").ok().and_then(|v| v.trim().parse().ok()) {
+        if let Some(i) = std::env::var("ZRZUR_INTENTS")
+            .ok()
+            .and_then(|v| v.trim().parse().ok())
+        {
             b = b.intents(i);
         }
         Ok(b)
@@ -301,14 +317,23 @@ impl ClientBuilder {
     /// Makes the client. Nothing goes over the network yet; call
     /// [`Client::connect`] for the socket, or use [`Client::api`] at once.
     pub fn build(self) -> Result<Client> {
-        let api_base = self.api.unwrap_or_else(|| crate::accounts::DEFAULT_API.to_owned());
+        let api_base = self
+            .api
+            .unwrap_or_else(|| crate::accounts::DEFAULT_API.to_owned());
         let platform = self.platform.unwrap_or_else(|| {
-            Platform::plain(self.data_dir.unwrap_or_else(|| std::env::temp_dir().join("zrzur-core")))
+            Platform::plain(
+                self.data_dir
+                    .unwrap_or_else(|| std::env::temp_dir().join("zrzur-core")),
+            )
         });
         // the TLS provider reqwest and the socket use (once per process; a
         // second call is a no-op, also when the app installed it already)
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-        let (core, events) = if self.no_state { AppCore::new(platform) } else { AppCore::new_with_store(platform) };
+        let (core, events) = if self.no_state {
+            AppCore::new(platform)
+        } else {
+            AppCore::new_with_store(platform)
+        };
         if self.ready.is_some() || self.intents.is_some() {
             let mut ready = self.ready.unwrap_or_else(ReadyFields::app);
             if let Some(i) = self.intents {
@@ -318,7 +343,11 @@ impl ClientBuilder {
         }
         let is_bot = self.token.as_ref().is_some_and(Token::is_bot);
         let agent = self.user_agent.unwrap_or_else(|| {
-            format!("ZrzurCore/{} ({})", env!("CARGO_PKG_VERSION"), if is_bot { "bot" } else { "client" })
+            format!(
+                "ZrzurCore/{} ({})",
+                env!("CARGO_PKG_VERSION"),
+                if is_bot { "bot" } else { "client" }
+            )
         });
         match &self.token {
             Some(token) => {
@@ -334,7 +363,11 @@ impl ClientBuilder {
             }
             None => core.set_base(&api_base),
         }
-        Ok(Client { core, events: Arc::new(Mutex::new(Some(events))), api_base })
+        Ok(Client {
+            core,
+            events: Arc::new(Mutex::new(Some(events))),
+            api_base,
+        })
     }
 }
 
@@ -351,7 +384,10 @@ pub struct Client {
 
 impl std::fmt::Debug for Client {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Client").field("api", &self.api_base).field("signed_in", &self.core.api().is_some()).finish()
+        f.debug_struct("Client")
+            .field("api", &self.api_base)
+            .field("signed_in", &self.core.api().is_some())
+            .finish()
     }
 }
 
@@ -430,7 +466,11 @@ impl Client {
         let wait = async {
             while let Some(event) = events.next().await {
                 match event {
-                    CoreEvent::Gateway(GatewayEvent::Event(e)) if matches!(*e, EventV1::Ready { .. }) => return Ok(()),
+                    CoreEvent::Gateway(GatewayEvent::Event(e))
+                        if matches!(*e, EventV1::Ready { .. }) =>
+                    {
+                        return Ok(());
+                    }
                     CoreEvent::Gateway(GatewayEvent::LoggedOut) => return Err(Error::LoggedOut),
                     CoreEvent::StartFailed(f) => return Err(Error::StartFailed(f)),
                     _ => {}
@@ -460,8 +500,13 @@ impl Client {
     /// The channels of a server, in the server's order (from the state).
     pub fn channels_of(&self, server: &str) -> Vec<v0::Channel> {
         self.with_store(|s| {
-            let Some(srv) = s.servers.get(server) else { return vec![] };
-            srv.channels.iter().filter_map(|id| s.channels.get(id).cloned()).collect()
+            let Some(srv) = s.servers.get(server) else {
+                return vec![];
+            };
+            srv.channels
+                .iter()
+                .filter_map(|id| s.channels.get(id).cloned())
+                .collect()
         })
     }
 
@@ -485,12 +530,15 @@ impl Client {
     /// The newest `limit` messages of a channel (at most 100), oldest first.
     /// Their authors are added to the state.
     pub async fn messages(&self, channel: &str, limit: u32) -> Result<Vec<v0::Message>> {
-        let opts: v0::OptionsQueryMessages =
-            serde_json::from_value(serde_json::json!({ "limit": limit.clamp(1, 100), "include_users": true }))
-                .map_err(|e| Error::Task(e.to_string()))?;
+        let opts: v0::OptionsQueryMessages = serde_json::from_value(
+            serde_json::json!({ "limit": limit.clamp(1, 100), "include_users": true }),
+        )
+        .map_err(|e| Error::Task(e.to_string()))?;
         let mut list = match self.api()?.messages(channel, &opts).await? {
             v0::BulkMessageResponse::JustMessages(m) => m,
-            v0::BulkMessageResponse::MessagesAndUsers { messages, users, .. } => {
+            v0::BulkMessageResponse::MessagesAndUsers {
+                messages, users, ..
+            } => {
                 // the authors join the state, so display_name knows them
                 if let Some(store) = self.core.store() {
                     let mut store = store.lock();
@@ -512,14 +560,23 @@ impl Client {
     }
 
     /// Replies to a message (mentioning its author when `mention`).
-    pub async fn reply(&self, to: &v0::Message, content: &str, mention: bool) -> Result<v0::Message> {
+    pub async fn reply(
+        &self,
+        to: &v0::Message,
+        content: &str,
+        mention: bool,
+    ) -> Result<v0::Message> {
         if content.trim().is_empty() {
             return Err(Error::Empty);
         }
         let data = v0::DataMessageSend {
             nonce: Some(crate::outbox::new_nonce()),
             content: Some(content.to_owned()),
-            replies: Some(vec![v0::ReplyIntent { id: to.id.clone(), mention, fail_if_not_exists: None }]),
+            replies: Some(vec![v0::ReplyIntent {
+                id: to.id.clone(),
+                mention,
+                fail_if_not_exists: None,
+            }]),
             ..Default::default()
         };
         Ok(self.api()?.send_message(&to.channel, &data, None).await?)
@@ -527,16 +584,40 @@ impl Client {
 
     /// Uploads a file to the file server and returns its id (for
     /// `attachments`, or as an avatar, icon … with another `tag`).
-    pub async fn upload(&self, tag: &str, name: &str, bytes: &[u8], content_type: &str) -> Result<String> {
-        let files = self.config().await?.files_url().ok_or(Error::NoFileServer)?;
-        Ok(self.api()?.upload(&files, tag, name, bytes, content_type).await?)
+    pub async fn upload(
+        &self,
+        tag: &str,
+        name: &str,
+        bytes: &[u8],
+        content_type: &str,
+    ) -> Result<String> {
+        let files = self
+            .config()
+            .await?
+            .files_url()
+            .ok_or(Error::NoFileServer)?;
+        Ok(self
+            .api()?
+            .upload(&files, tag, name, bytes, content_type)
+            .await?)
     }
 
     /// Sends a file from disk (with optional text) and returns the message.
-    pub async fn send_file(&self, channel: &str, path: &Path, content: &str) -> Result<v0::Message> {
+    pub async fn send_file(
+        &self,
+        channel: &str,
+        path: &Path,
+        content: &str,
+    ) -> Result<v0::Message> {
         let bytes = self.core.platform().files.read(path)?;
-        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file").to_owned();
-        let id = self.upload("attachments", &name, &bytes, content_type_of(&name)).await?;
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("file")
+            .to_owned();
+        let id = self
+            .upload("attachments", &name, &bytes, content_type_of(&name))
+            .await?;
         let data = v0::DataMessageSend {
             nonce: Some(crate::outbox::new_nonce()),
             content: (!content.is_empty()).then(|| content.to_owned()),
@@ -566,7 +647,10 @@ impl Client {
 /// A content type from a file name (the common ones; else
 /// `application/octet-stream`).
 pub fn content_type_of(name: &str) -> &'static str {
-    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    let ext = name
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_ascii_lowercase())
+        .unwrap_or_default();
     match ext.as_str() {
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
@@ -632,7 +716,10 @@ impl Events {
 impl futures_util::Stream for Events {
     type Item = Event;
 
-    fn poll_next(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<Option<Event>> {
+    fn poll_next(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Event>> {
         self.rx.poll_recv(cx)
     }
 }
@@ -678,7 +765,11 @@ mod tests {
     #[test]
     fn builder_without_token_is_not_signed_in() {
         let dir = std::env::temp_dir().join("zrzur-core-client-test");
-        let client = Client::builder().api(LOCAL_API).data_dir(&dir).build().unwrap();
+        let client = Client::builder()
+            .api(LOCAL_API)
+            .data_dir(&dir)
+            .build()
+            .unwrap();
         assert!(matches!(client.api(), Err(Error::NotSignedIn)));
         assert!(matches!(client.events(), Err(Error::NotSignedIn)));
         assert!(client.servers().is_empty());
@@ -688,20 +779,41 @@ mod tests {
     #[test]
     fn bot_token_goes_to_a_bot_api() {
         let dir = std::env::temp_dir().join("zrzur-core-client-test");
-        let client = Client::builder().api(LOCAL_API).data_dir(&dir).bot_token("x").build().unwrap();
+        let client = Client::builder()
+            .api(LOCAL_API)
+            .data_dir(&dir)
+            .bot_token("x")
+            .build()
+            .unwrap();
         let api = client.api().unwrap();
         assert!(api.is_bot());
         assert_eq!(api.token(), Some("x"));
-        let agent = Client::builder().api(LOCAL_API).data_dir(&dir).bot_token("x").user_agent("my-bot/1").build().unwrap();
+        let agent = Client::builder()
+            .api(LOCAL_API)
+            .data_dir(&dir)
+            .bot_token("x")
+            .user_agent("my-bot/1")
+            .build()
+            .unwrap();
         assert!(agent.api().unwrap().is_bot());
-        let user = Client::builder().api(LOCAL_API).data_dir(&dir).user_token("y").build().unwrap();
+        let user = Client::builder()
+            .api(LOCAL_API)
+            .data_dir(&dir)
+            .user_token("y")
+            .build()
+            .unwrap();
         assert!(!user.api().unwrap().is_bot());
     }
 
     #[test]
     fn events_have_one_reader() {
         let dir = std::env::temp_dir().join("zrzur-core-client-test");
-        let client = Client::builder().api("http://127.0.0.1:9").data_dir(&dir).user_token("t").build().unwrap();
+        let client = Client::builder()
+            .api("http://127.0.0.1:9")
+            .data_dir(&dir)
+            .user_token("t")
+            .build()
+            .unwrap();
         let _first = client.events().unwrap();
         assert!(matches!(client.events(), Err(Error::EventsTaken)));
         client.stop();
@@ -715,7 +827,13 @@ mod tests {
 
     #[test]
     fn failure_maps_to_typed_errors() {
-        assert!(matches!(Error::from(Failure::Task("x".into())), Error::Task(_)));
-        assert!(matches!(Error::from(Failure::Api(ApiError::Network("x".into()))), Error::Api(_)));
+        assert!(matches!(
+            Error::from(Failure::Task("x".into())),
+            Error::Task(_)
+        ));
+        assert!(matches!(
+            Error::from(Failure::Api(ApiError::Network("x".into()))),
+            Error::Api(_)
+        ));
     }
 }

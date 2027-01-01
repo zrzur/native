@@ -10,8 +10,8 @@
 use std::time::Duration;
 
 use gpui::{
-    Bounds, Context, Div, FontWeight, IntoElement, ParentElement, Styled, TextAlign, Window, canvas, div, point, prelude::*, px,
-    size,
+    Bounds, Context, Div, FontWeight, IntoElement, ParentElement, Styled, TextAlign, Window,
+    canvas, div, point, prelude::*, px, size,
 };
 use gpui_component::v_flex;
 use serde_json::Value;
@@ -73,8 +73,13 @@ pub(crate) fn qr_matrix(text: &str) -> Option<(usize, Vec<bool>)> {
 pub(crate) fn read_started(value: &Value) -> Option<(String, String, u8)> {
     let code = value.get("code")?.as_str()?.to_owned();
     let secret = value.get("secret")?.as_str()?.to_owned();
-    let number = u8::try_from(value.get("number")?.as_u64()?).ok().filter(|n| (10..=99).contains(n))?;
-    let valid = code.len() == 24 && code.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+    let number = u8::try_from(value.get("number")?.as_u64()?)
+        .ok()
+        .filter(|n| (10..=99).contains(n))?;
+    let valid = code.len() == 24
+        && code
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
     valid.then_some((code, secret, number))
 }
 
@@ -97,7 +102,9 @@ pub(crate) fn unused_session_token(value: Value) -> Option<String> {
 pub(crate) fn read_claim(value: Value) -> Option<Claimed> {
     match value.get("result")?.as_str()? {
         "Waiting" => Some(Claimed::Waiting),
-        "Success" => serde_json::from_value::<v0::Session>(value).ok().map(|s| Claimed::Session(Box::new(s))),
+        "Success" => serde_json::from_value::<v0::Session>(value)
+            .ok()
+            .map(|s| Claimed::Session(Box::new(s))),
         _ => None,
     }
 }
@@ -156,7 +163,9 @@ impl LoginView {
             })
             .await
             {
-                Ok(Ok(value)) => read_started(&value).ok_or_else(|| t("Something went wrong.").into_owned()),
+                Ok(Ok(value)) => {
+                    read_started(&value).ok_or_else(|| t("Something went wrong.").into_owned())
+                }
                 Ok(Err(e)) => Err(crate::errors::error_text(&e)),
                 Err(e) => Err(e.to_string()),
             };
@@ -167,11 +176,18 @@ impl LoginView {
                 let shown = match started {
                     Ok((code, secret, number)) => match qr_matrix(&qr_link(&code)) {
                         Some((side, modules)) => {
-                            this.qr = Some(QrPanel::Showing(QrCode { code: code.clone(), secret: secret.clone(), number, modules, side }));
+                            this.qr = Some(QrPanel::Showing(QrCode {
+                                code: code.clone(),
+                                secret: secret.clone(),
+                                number,
+                                modules,
+                                side,
+                            }));
                             Some((code, secret))
                         }
                         None => {
-                            this.qr = Some(QrPanel::Failed(t("Something went wrong.").into_owned()));
+                            this.qr =
+                                Some(QrPanel::Failed(t("Something went wrong.").into_owned()));
                             None
                         }
                     },
@@ -183,11 +199,15 @@ impl LoginView {
                 cx.notify();
                 shown
             });
-            let Ok(Some((code, secret))) = shown else { return };
+            let Ok(Some((code, secret))) = shown else {
+                return;
+            };
             // claim until signed in, the code runs out, or the panel closes
             loop {
                 cx.background_executor().timer(CLAIM_EVERY).await;
-                let alive = this.update_in(cx, |this, _, _| this.qr_generation == generation).unwrap_or(false);
+                let alive = this
+                    .update_in(cx, |this, _, _| this.qr_generation == generation)
+                    .unwrap_or(false);
                 if !alive {
                     return;
                 }
@@ -201,7 +221,9 @@ impl LoginView {
                     if this.qr_generation != generation {
                         return false;
                     }
-                    let Some(claim) = claim.take() else { return false };
+                    let Some(claim) = claim.take() else {
+                        return false;
+                    };
                     match claim {
                         Ok(Ok(value)) => match read_claim(value) {
                             Some(Claimed::Waiting) => true,
@@ -215,11 +237,16 @@ impl LoginView {
                             None => true,
                         },
                         // ran out, used, or ended by a wrong number on the phone: a new code
-                        Ok(Err(e)) if super::auth::error_kind(&e).as_deref() == Some("NotFound") => {
+                        Ok(Err(e))
+                            if super::auth::error_kind(&e).as_deref() == Some("NotFound") =>
+                        {
                             this.qr_start(window, cx);
                             false
                         }
-                        Ok(Err(e)) if super::auth::error_kind(&e).as_deref() == Some("InvalidCredentials") => {
+                        Ok(Err(e))
+                            if super::auth::error_kind(&e).as_deref()
+                                == Some("InvalidCredentials") =>
+                        {
                             // the phone's session ended before the claim
                             this.qr = Some(QrPanel::Failed(crate::errors::error_text(&e)));
                             cx.notify();
@@ -248,7 +275,11 @@ impl LoginView {
 
     /// "Sign in with your phone" under Log in: an outline button, the
     /// same height and corners as the main one
-    pub(super) fn qr_button(&mut self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    pub(super) fn qr_button(
+        &mut self,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         div()
             .id("auth-qr")
             .flex()
@@ -270,9 +301,19 @@ impl LoginView {
     }
 
     /// The panel in the card's place: the code, the number, the steps
-    pub(super) fn qr_card(&mut self, p: &Palette, rtl: bool, window: &Window, cx: &mut Context<Self>) -> Div {
+    pub(super) fn qr_card(
+        &mut self,
+        p: &Palette,
+        rtl: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let ar = rtl;
-        let align = if ar { TextAlign::Right } else { TextAlign::Left };
+        let align = if ar {
+            TextAlign::Right
+        } else {
+            TextAlign::Left
+        };
         let mut card = v_flex().w_full().max_w(px(400.)).gap(px(24.)).child(self.heading(
             p,
             ar,
@@ -298,7 +339,10 @@ impl LoginView {
                                         bounds.origin.y + px((y as f32 + 4.) * unit),
                                     );
                                     // a hair wider than a module, so no seams show between neighbours
-                                    window.paint_quad(gpui::fill(Bounds::new(at, size(px(unit + 0.5), px(unit + 0.5))), dark));
+                                    window.paint_quad(gpui::fill(
+                                        Bounds::new(at, size(px(unit + 0.5), px(unit + 0.5))),
+                                        dark,
+                                    ));
                                 }
                             }
                         }
@@ -348,24 +392,43 @@ impl LoginView {
             Some(QrPanel::Failed(e)) => {
                 let e = e.clone();
                 card = card
-                    .child(paragraph(&e, 15., if ar { 26. } else { 24. }, FontWeight::NORMAL, p.error, 400., align, window))
+                    .child(paragraph(
+                        &e,
+                        15.,
+                        if ar { 26. } else { 24. },
+                        FontWeight::NORMAL,
+                        p.error,
+                        400.,
+                        align,
+                        window,
+                    ))
                     .child(
-                        row(rtl).w_full().child(Self::help_link("auth-qr-retry", p, t("Try again").into_owned()).on_click(
-                            cx.listener(|this, _, window, cx| this.qr_start(window, cx)),
-                        )),
+                        row(rtl).w_full().child(
+                            Self::help_link("auth-qr-retry", p, t("Try again").into_owned())
+                                .on_click(
+                                    cx.listener(|this, _, window, cx| this.qr_start(window, cx)),
+                                ),
+                        ),
                     );
             }
             _ => {
                 // the code's place, kept so the page does not jump when it arrives
                 card = card.child(
-                    row(rtl).w_full().justify_center().child(div().size(px(QR_SIDE)).rounded(px(16.)).bg(p.field)),
+                    row(rtl)
+                        .w_full()
+                        .justify_center()
+                        .child(div().size(px(QR_SIDE)).rounded(px(16.)).bg(p.field)),
                 );
             }
         }
         card.child(
             row(rtl).w_full().child(
-                Self::help_link("auth-qr-back", p, t("Sign in with email instead").into_owned())
-                    .on_click(cx.listener(|this, _, _, cx| this.qr_close(cx))),
+                Self::help_link(
+                    "auth-qr-back",
+                    p,
+                    t("Sign in with email instead").into_owned(),
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.qr_close(cx))),
             ),
         )
     }
@@ -378,7 +441,10 @@ mod tests {
 
     #[test]
     fn the_link_is_the_one_the_phone_takes() {
-        assert_eq!(qr_link("AbCdEfGhIjKlMnOpQr_-1234"), "zrzur://qr-sign-in?code=AbCdEfGhIjKlMnOpQr_-1234");
+        assert_eq!(
+            qr_link("AbCdEfGhIjKlMnOpQr_-1234"),
+            "zrzur://qr-sign-in?code=AbCdEfGhIjKlMnOpQr_-1234"
+        );
         let (side, modules) = qr_matrix(&qr_link("AbCdEfGhIjKlMnOpQr_-1234")).unwrap();
         assert!(side >= 21);
         assert_eq!(modules.len(), side * side);
@@ -389,16 +455,33 @@ mod tests {
     #[test]
     fn a_started_handoff_is_read_safely() {
         let ok = json!({ "code": "AbCdEfGhIjKlMnOpQr_-1234", "secret": "s", "expires_in": 300, "number": 42 });
-        assert_eq!(read_started(&ok), Some(("AbCdEfGhIjKlMnOpQr_-1234".into(), "s".into(), 42)));
+        assert_eq!(
+            read_started(&ok),
+            Some(("AbCdEfGhIjKlMnOpQr_-1234".into(), "s".into(), 42))
+        );
         // a server without QR handoffs answers no number
-        assert_eq!(read_started(&json!({ "code": "AbCdEfGhIjKlMnOpQr_-1234", "secret": "s" })), None);
-        assert_eq!(read_started(&json!({ "code": "short", "secret": "s", "number": 42 })), None);
-        assert_eq!(read_started(&json!({ "code": "AbCdEfGhIjKlMnOpQr_-1234", "secret": "s", "number": 7 })), None);
+        assert_eq!(
+            read_started(&json!({ "code": "AbCdEfGhIjKlMnOpQr_-1234", "secret": "s" })),
+            None
+        );
+        assert_eq!(
+            read_started(&json!({ "code": "short", "secret": "s", "number": 42 })),
+            None
+        );
+        assert_eq!(
+            read_started(
+                &json!({ "code": "AbCdEfGhIjKlMnOpQr_-1234", "secret": "s", "number": 7 })
+            ),
+            None
+        );
     }
 
     #[test]
     fn a_claim_is_read() {
-        assert_eq!(read_claim(json!({ "result": "Waiting" })), Some(Claimed::Waiting));
+        assert_eq!(
+            read_claim(json!({ "result": "Waiting" })),
+            Some(Claimed::Waiting)
+        );
         assert_eq!(read_claim(json!({ "result": "Other" })), None);
         let session = json!({ "result": "Success", "_id": "S", "user_id": "U", "token": "T", "name": "Zrzur", "last_seen": "2026-12-22T00:00:00.000Z" });
         assert!(matches!(read_claim(session), Some(Claimed::Session(_))));

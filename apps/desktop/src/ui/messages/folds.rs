@@ -9,8 +9,8 @@ use std::ops::Bound;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, Entity, InteractiveElement, IntoElement, ListState, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, px,
+    AnyElement, App, Entity, InteractiveElement, IntoElement, ListState, ParentElement,
+    SharedString, StatefulInteractiveElement, Styled, div, px,
 };
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
@@ -49,7 +49,11 @@ fn kind_of(s: &AppState, m: &v0::Message, cx: &App) -> Kind {
     if m.system.is_some() || m.webhook.is_some() {
         return Kind::Plain;
     }
-    if s.store.users.get(&m.author).is_some_and(|u| u.relationship == v0::RelationshipStatus::Blocked) {
+    if s.store
+        .users
+        .get(&m.author)
+        .is_some_and(|u| u.relationship == v0::RelationshipStatus::Blocked)
+    {
         Kind::Blocked
     } else if crate::ui::menus::prefs::is_ignored(cx, &m.author) {
         Kind::Ignored
@@ -60,16 +64,31 @@ fn kind_of(s: &AppState, m: &v0::Message, cx: &App) -> Kind {
 
 /// How the message `id` of `channel` shows. `list` is measured again when
 /// an ignored run opens or closes.
-pub fn fold(state: &Entity<AppState>, channel: &str, id: &str, list: &ListState, p: &Palette, cx: &App) -> Fold {
+pub fn fold(
+    state: &Entity<AppState>,
+    channel: &str,
+    id: &str,
+    list: &ListState,
+    p: &Palette,
+    cx: &App,
+) -> Fold {
     let s = state.read(cx);
-    let Some(msgs) = s.store.messages.get(channel) else { return Fold::Message };
-    let Some(m) = msgs.by_id.get(id) else { return Fold::Message };
+    let Some(msgs) = s.store.messages.get(channel) else {
+        return Fold::Message;
+    };
+    let Some(m) = msgs.by_id.get(id) else {
+        return Fold::Message;
+    };
     let kind = kind_of(s, m, cx);
     if kind == Kind::Plain {
         return Fold::Message;
     }
     // the run: same kind of message right before and after
-    let before = msgs.by_id.range::<str, _>((Bound::Unbounded, Bound::Excluded(id))).next_back().map(|(_, m)| kind_of(s, m, cx));
+    let before = msgs
+        .by_id
+        .range::<str, _>((Bound::Unbounded, Bound::Excluded(id)))
+        .next_back()
+        .map(|(_, m)| kind_of(s, m, cx));
     let first = before != Some(kind);
     let run_id = if first {
         id.to_owned()
@@ -82,7 +101,10 @@ pub fn fold(state: &Entity<AppState>, channel: &str, id: &str, list: &ListState,
             .map(|(k, _)| k.clone())
             .unwrap_or_else(|| id.to_owned())
     };
-    let shown = kind == Kind::Ignored && cx.try_global::<Shown>().is_some_and(|g| g.0.contains(&run_id));
+    let shown = kind == Kind::Ignored
+        && cx
+            .try_global::<Shown>()
+            .is_some_and(|g| g.0.contains(&run_id));
     if !first {
         return if shown { Fold::Message } else { Fold::Hide };
     }
@@ -95,7 +117,11 @@ pub fn fold(state: &Entity<AppState>, channel: &str, id: &str, list: &ListState,
         Kind::Blocked => Fold::Row(blocked_message(count, p)),
         _ => {
             let row = ignored_message(&run_id, count, shown, list, p);
-            if shown { Fold::Above(row) } else { Fold::Row(row) }
+            if shown {
+                Fold::Above(row)
+            } else {
+                Fold::Row(row)
+            }
         }
     }
 }
@@ -114,13 +140,22 @@ pub fn blocked_message(count: u64, p: &Palette) -> AnyElement {
         .text_color(p.fg_muted)
         .hover(|d| d.bg(tokens::message_hover()))
         .child(icons::icon("x", 16., p.fg_muted))
-        .child(crate::ui::dir_text::says(tf("{0, plural, one {# blocked message} other {# blocked messages}}", &[count.into()])))
+        .child(crate::ui::dir_text::says(tf(
+            "{0, plural, one {# blocked message} other {# blocked messages}}",
+            &[count.into()],
+        )))
         .into_any_element()
 }
 
 /// `IgnoredMessage.tsx`: the blocked row's look as a button, the count and
 /// "Show" / "Hide" in the accent colour.
-pub fn ignored_message(run: &str, count: u64, shown: bool, list: &ListState, p: &Palette) -> AnyElement {
+pub fn ignored_message(
+    run: &str,
+    count: u64,
+    shown: bool,
+    list: &ListState,
+    p: &Palette,
+) -> AnyElement {
     let _rtl = is_rtl();
     let (run, list) = (run.to_owned(), list.clone());
     crate::ui::kit::hrow()
@@ -136,12 +171,19 @@ pub fn ignored_message(run: &str, count: u64, shown: bool, list: &ListState, p: 
         .text_color(p.fg_muted)
         .hover(|d| d.bg(tokens::message_hover()))
         .child(icons::icon("eye-slash", 16., p.fg_muted))
-        .child(crate::ui::dir_text::says(tf("{0, plural, one {# ignored message} other {# ignored messages}}", &[count.into()])))
+        .child(crate::ui::dir_text::says(tf(
+            "{0, plural, one {# ignored message} other {# ignored messages}}",
+            &[count.into()],
+        )))
         .child(
             div()
                 .font_weight(gpui::FontWeight::SEMIBOLD)
                 .text_color(p.accent_text)
-                .child(if shown { t("Hide").into_owned() } else { t("Show").into_owned() }),
+                .child(if shown {
+                    t("Hide").into_owned()
+                } else {
+                    t("Show").into_owned()
+                }),
         )
         .on_click(move |_, _, cx| {
             if !cx.has_global::<Shown>() {

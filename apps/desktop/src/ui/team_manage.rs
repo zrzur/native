@@ -11,8 +11,9 @@ use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app
 use std::collections::HashSet;
 
 use gpui::{
-    AppContext, Context, Entity, IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
-    WeakEntity, Window, div, prelude::FluentBuilder, px,
+    AppContext, Context, Entity, IntoElement, ParentElement, Render, SharedString,
+    StatefulInteractiveElement, Styled, Subscription, Task, WeakEntity, Window, div,
+    prelude::FluentBuilder, px,
 };
 use gpui_component::{
     input::{InputEvent, InputState},
@@ -26,8 +27,9 @@ use super::home_kit::{self as kit, hrow};
 use super::modals::kit as fields;
 use super::settings::parts::{self, Variant};
 use super::team_page::{
-    self as page, TeamPageView, box_title, boxed, can_recruit, chip, confirm_button, crest::Limits, empty_line, level_lock, member_of,
-    name_of, note, number, person_picture, person_row_of, problem, sort_members, sub_line,
+    self as page, TeamPageView, box_title, boxed, can_recruit, chip, confirm_button, crest::Limits,
+    empty_line, level_lock, member_of, name_of, note, number, person_picture, person_row_of,
+    problem, sort_members, sub_line,
 };
 use super::teams::{TeamsPage, list_of, open_team, request_status, role_label};
 use crate::state::AppState;
@@ -78,15 +80,26 @@ impl TeamManage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let query = cx.new(|cx| InputState::new(window, cx).placeholder(t("Search your friends and people you know").into_owned()));
+        let query = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(t("Search your friends and people you know").into_owned())
+        });
         let disband = cx.new(|cx| InputState::new(window, cx));
         let subs = vec![
-            cx.subscribe_in(&query, window, |this: &mut Self, _, ev: &InputEvent, _, cx| {
-                if matches!(ev, InputEvent::Change) {
-                    this.start_search(cx);
-                }
-            }),
-            cx.subscribe_in(&disband, window, |_: &mut Self, _, _: &InputEvent, _, cx| cx.notify()),
+            cx.subscribe_in(
+                &query,
+                window,
+                |this: &mut Self, _, ev: &InputEvent, _, cx| {
+                    if matches!(ev, InputEvent::Change) {
+                        this.start_search(cx);
+                    }
+                },
+            ),
+            cx.subscribe_in(
+                &disband,
+                window,
+                |_: &mut Self, _, _: &InputEvent, _, cx| cx.notify(),
+            ),
         ];
         let mut this = Self {
             state,
@@ -114,7 +127,15 @@ impl TeamManage {
     }
 
     /// The page loaded the team again.
-    pub fn update_team(&mut self, team: Value, members: Vec<Value>, role: String, limits: Limits, lock_wings: i64, cx: &mut Context<Self>) {
+    pub fn update_team(
+        &mut self,
+        team: Value,
+        members: Vec<Value>,
+        role: String,
+        limits: Limits,
+        lock_wings: i64,
+        cx: &mut Context<Self>,
+    ) {
         self.team = team;
         self.members = members;
         self.role = role;
@@ -185,15 +206,19 @@ impl TeamManage {
         }
         self.armed = Some(key.to_owned());
         let k = key.to_owned();
-        self.disarm = Some(cx.spawn(async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            cx.background_executor().timer(std::time::Duration::from_secs(5)).await;
-            let _ = this.update(cx, |this, cx| {
-                if this.armed.as_deref() == Some(k.as_str()) {
-                    this.armed = None;
-                    cx.notify();
-                }
-            });
-        }));
+        self.disarm = Some(cx.spawn(
+            async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_secs(5))
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    if this.armed.as_deref() == Some(k.as_str()) {
+                        this.armed = None;
+                        cx.notify();
+                    }
+                });
+            },
+        ));
         cx.notify();
         false
     }
@@ -209,27 +234,41 @@ impl TeamManage {
             return;
         }
         self.searching = true;
-        let servers: Vec<String> = self.state.read(cx).store.servers.keys().take(MAX_SERVERS).cloned().collect();
-        let Some(api) = self.state.read(cx).api.clone() else { return };
-        self.search = Some(cx.spawn(async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            cx.background_executor().timer(std::time::Duration::from_millis(250)).await;
-            let asks = servers.iter().map(|s| api.query_members(s, &text));
-            let answers = futures::future::join_all(asks).await;
-            let mut users: Vec<User> = vec![];
-            let mut seen = HashSet::new();
-            for a in answers.into_iter().flatten() {
-                for u in a.users {
-                    if seen.insert(u.id.clone()) {
-                        users.push(u);
+        let servers: Vec<String> = self
+            .state
+            .read(cx)
+            .store
+            .servers
+            .keys()
+            .take(MAX_SERVERS)
+            .cloned()
+            .collect();
+        let Some(api) = self.state.read(cx).api.clone() else {
+            return;
+        };
+        self.search = Some(cx.spawn(
+            async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(250))
+                    .await;
+                let asks = servers.iter().map(|s| api.query_members(s, &text));
+                let answers = futures::future::join_all(asks).await;
+                let mut users: Vec<User> = vec![];
+                let mut seen = HashSet::new();
+                for a in answers.into_iter().flatten() {
+                    for u in a.users {
+                        if seen.insert(u.id.clone()) {
+                            users.push(u);
+                        }
                     }
                 }
-            }
-            let _ = this.update(cx, |this, cx| {
-                this.searching = false;
-                this.found = users;
-                cx.notify();
-            });
-        }));
+                let _ = this.update(cx, |this, cx| {
+                    this.searching = false;
+                    this.found = users;
+                    cx.notify();
+                });
+            },
+        ));
         cx.notify();
     }
 
@@ -254,7 +293,10 @@ impl TeamManage {
                 && u.id != me
                 && !members.contains(&u.id)
                 && !invited.contains(&u.id)
-                && !matches!(u.relationship, RelationshipStatus::Blocked | RelationshipStatus::BlockedOther)
+                && !matches!(
+                    u.relationship,
+                    RelationshipStatus::Blocked | RelationshipStatus::BlockedOther
+                )
         };
         let mut out: Vec<User> = s
             .store
@@ -262,7 +304,8 @@ impl TeamManage {
             .values()
             .filter(|u| fits(u))
             .filter(|u| {
-                super::friends::fold(&s.store.display_name(&u.id, None)).contains(&q) || super::friends::fold(&u.username).contains(&q)
+                super::friends::fold(&s.store.display_name(&u.id, None)).contains(&q)
+                    || super::friends::fold(&u.username).contains(&q)
             })
             .cloned()
             .collect();
@@ -310,7 +353,11 @@ impl Render for TeamManage {
         let busy = self.busy.is_some();
         let full = self.members.len() as i64 >= self.limits.members;
         let hint = self.limits.members < page::crest::top_limits().members;
-        let candidates = if recruiter && !full { self.candidates(cx) } else { vec![] };
+        let candidates = if recruiter && !full {
+            self.candidates(cx)
+        } else {
+            vec![]
+        };
         let s = self.state.read(cx);
         let me = s.store.me.clone().unwrap_or_default();
         // canLead: a team without a home, or one whose home you own
@@ -318,7 +365,11 @@ impl Render for TeamManage {
             Some(home) => home.owner == me,
             None => true,
         };
-        let co_captains = self.members.iter().filter(|m| member_of(m).1 == "CoCaptain").count() as i64;
+        let co_captains = self
+            .members
+            .iter()
+            .filter(|m| member_of(m).1 == "CoCaptain")
+            .count() as i64;
 
         let mut out = v_flex().gap(px(20.));
         if let Some(e) = &self.error {
@@ -336,7 +387,10 @@ impl Render for TeamManage {
                     None,
                     super::tf(
                         "{0} of {1}",
-                        &[kit::s(number(self.members.len() as i64)), kit::s(number(self.limits.members))],
+                        &[
+                            kit::s(number(self.members.len() as i64)),
+                            kit::s(number(self.limits.members)),
+                        ],
                     ),
                     None,
                 )),
@@ -361,7 +415,9 @@ impl Render for TeamManage {
             let (user, role, _) = member_of(&m);
             let name = name_of(s, &user);
             let self_row = user == me;
-            let can_remove = role != "Captain" && !self_row && (captain || (self.role == "CoCaptain" && role == "Member"));
+            let can_remove = role != "Captain"
+                && !self_row
+                && (captain || (self.role == "CoCaptain" && role == "Member"));
             let mut actions = hrow().gap(px(8.)).items_center().flex_wrap();
             if captain && !self_row {
                 let v = view.clone();
@@ -379,16 +435,20 @@ impl Render for TeamManage {
                     move |mut menu, _, _| {
                         for r in ["CoCaptain", "Member"] {
                             let (v, tid, uid) = (v.clone(), tid.clone(), uid.clone());
-                            menu = menu.item(SelectItem::new(role_label(r)).on_click(move |_, _, cx| {
-                                let (tid, uid) = (tid.clone(), uid.clone());
-                                v.update(cx, |this, cx| {
-                                    this.run(
-                                        format!("role-{uid}"),
-                                        move |api| async move { api.team_set_role(&tid, &uid, r).await },
-                                        cx,
-                                    )
-                                })
-                            }));
+                            menu = menu.item(SelectItem::new(role_label(r)).on_click(
+                                move |_, _, cx| {
+                                    let (tid, uid) = (tid.clone(), uid.clone());
+                                    v.update(cx, |this, cx| {
+                                        this.run(
+                                            format!("role-{uid}"),
+                                            move |api| async move {
+                                                api.team_set_role(&tid, &uid, r).await
+                                            },
+                                            cx,
+                                        )
+                                    })
+                                },
+                            ));
                         }
                         menu
                     },
@@ -398,25 +458,35 @@ impl Render for TeamManage {
                     let armed = self.armed.as_deref() == Some(key.as_str());
                     let v = view.clone();
                     let (tid, uid) = (team_id.clone(), user.clone());
-                    actions = actions.child(
-                        confirm_button(
-                            &p,
-                            SharedString::from(format!("team-lead-{user}")),
-                            t("Make captain").into_owned(),
-                            Some(super::tf("Press again: {0} becomes captain", &[kit::s(name.clone())])),
-                            armed,
-                            false,
-                            busy,
-                        )
-                        .on_click(move |_, _, cx| {
-                            let (tid, uid, key) = (tid.clone(), uid.clone(), key.clone());
-                            v.update(cx, |this, cx| {
-                                if this.busy.is_none() && this.press(&key, cx) {
-                                    this.run(key, move |api| async move { api.team_hand_over(&tid, &uid).await }, cx)
-                                }
-                            })
-                        }),
-                    );
+                    actions =
+                        actions.child(
+                            confirm_button(
+                                &p,
+                                SharedString::from(format!("team-lead-{user}")),
+                                t("Make captain").into_owned(),
+                                Some(super::tf(
+                                    "Press again: {0} becomes captain",
+                                    &[kit::s(name.clone())],
+                                )),
+                                armed,
+                                false,
+                                busy,
+                            )
+                            .on_click(move |_, _, cx| {
+                                let (tid, uid, key) = (tid.clone(), uid.clone(), key.clone());
+                                v.update(cx, |this, cx| {
+                                    if this.busy.is_none() && this.press(&key, cx) {
+                                        this.run(
+                                            key,
+                                            move |api| async move {
+                                                api.team_hand_over(&tid, &uid).await
+                                            },
+                                            cx,
+                                        )
+                                    }
+                                })
+                            }),
+                        );
                 }
             }
             if can_remove {
@@ -424,25 +494,32 @@ impl Render for TeamManage {
                 let armed = self.armed.as_deref() == Some(key.as_str());
                 let v = view.clone();
                 let (tid, uid) = (team_id.clone(), user.clone());
-                actions = actions.child(
-                    confirm_button(
-                        &p,
-                        SharedString::from(format!("team-remove-{user}")),
-                        t("Remove").into_owned(),
-                        None,
-                        armed,
-                        true,
-                        busy,
-                    )
-                    .on_click(move |_, _, cx| {
-                        let (tid, uid, key) = (tid.clone(), uid.clone(), key.clone());
-                        v.update(cx, |this, cx| {
-                            if this.busy.is_none() && this.press(&key, cx) {
-                                this.run(key, move |api| async move { api.team_remove_member(&tid, &uid).await }, cx)
-                            }
-                        })
-                    }),
-                );
+                actions =
+                    actions.child(
+                        confirm_button(
+                            &p,
+                            SharedString::from(format!("team-remove-{user}")),
+                            t("Remove").into_owned(),
+                            None,
+                            armed,
+                            true,
+                            busy,
+                        )
+                        .on_click(move |_, _, cx| {
+                            let (tid, uid, key) = (tid.clone(), uid.clone(), key.clone());
+                            v.update(cx, |this, cx| {
+                                if this.busy.is_none() && this.press(&key, cx) {
+                                    this.run(
+                                        key,
+                                        move |api| async move {
+                                            api.team_remove_member(&tid, &uid).await
+                                        },
+                                        cx,
+                                    )
+                                }
+                            })
+                        }),
+                    );
             }
             // the role under the name on every row, as the web shows it
             let subs = vec![sub_line(&role_label(&role))];
@@ -466,7 +543,9 @@ impl Render for TeamManage {
                     v_flex()
                         .gap(px(4.))
                         .child(note(t("The team is full.").into_owned()))
-                        .when(hint, |d| d.child(level_lock(&self.state, Some(&self.team), self.lock_wings))),
+                        .when(hint, |d| {
+                            d.child(level_lock(&self.state, Some(&self.team), self.lock_wings))
+                        }),
                 );
             } else {
                 invite = invite.child(
@@ -507,7 +586,9 @@ impl Render for TeamManage {
                                     v.update(cx, |this, cx| {
                                         this.run(
                                             format!("invite-{uid}"),
-                                            move |api| async move { api.team_invite(&tid, &uid, None).await.map(|_| ()) },
+                                            move |api| async move {
+                                                api.team_invite(&tid, &uid, None).await.map(|_| ())
+                                            },
                                             cx,
                                         )
                                     })
@@ -522,7 +603,11 @@ impl Render for TeamManage {
             out = out.child(invite);
 
             // applications
-            let applications: Vec<&Value> = self.requests.iter().filter(|r| kit::js(r, "kind") == Some("Application")).collect();
+            let applications: Vec<&Value> = self
+                .requests
+                .iter()
+                .filter(|r| kit::js(r, "kind") == Some("Application"))
+                .collect();
             let questions: Vec<String> = self
                 .team
                 .get("recruiting")
@@ -545,11 +630,24 @@ impl Render for TeamManage {
                     if let Some(m) = kit::js(r, "message").filter(|m| !m.is_empty()) {
                         subs.push(sub_line(m));
                     }
-                    for (i, a) in r.get("answers").and_then(|a| a.as_array()).into_iter().flatten().enumerate() {
-                        let q = questions.get(i).cloned().unwrap_or_else(|| t("Answer").into_owned());
+                    for (i, a) in r
+                        .get("answers")
+                        .and_then(|a| a.as_array())
+                        .into_iter()
+                        .flatten()
+                        .enumerate()
+                    {
+                        let q = questions
+                            .get(i)
+                            .cloned()
+                            .unwrap_or_else(|| t("Answer").into_owned());
                         subs.push(sub_line(&answer_line(&q, a.as_str().unwrap_or_default())));
                     }
-                    let refusing = self.refusing.as_ref().filter(|(id, _)| *id == rid).map(|(_, i)| i.clone());
+                    let refusing = self
+                        .refusing
+                        .as_ref()
+                        .filter(|(id, _)| *id == rid)
+                        .map(|(_, i)| i.clone());
                     let actions = if refusing.is_some() {
                         None
                     } else {
@@ -566,19 +664,24 @@ impl Render for TeamManage {
                                         Variant::Filled,
                                     )
                                     .when(busy || full, |d| d.opacity(0.5))
-                                    .on_click(move |_, _, cx| {
-                                        let (tid, rid) = (tid.clone(), rid1.clone());
-                                        v1.update(cx, |this, cx| {
-                                            if this.members.len() as i64 >= this.limits.members {
-                                                return;
-                                            }
-                                            this.run(
-                                                format!("accept-{rid}"),
-                                                move |api| async move { api.team_accept_request(&tid, &rid).await },
-                                                cx,
-                                            )
-                                        })
-                                    }),
+                                    .on_click(
+                                        move |_, _, cx| {
+                                            let (tid, rid) = (tid.clone(), rid1.clone());
+                                            v1.update(cx, |this, cx| {
+                                                if this.members.len() as i64 >= this.limits.members
+                                                {
+                                                    return;
+                                                }
+                                                this.run(
+                                                    format!("accept-{rid}"),
+                                                    move |api| async move {
+                                                        api.team_accept_request(&tid, &rid).await
+                                                    },
+                                                    cx,
+                                                )
+                                            })
+                                        },
+                                    ),
                                 )
                                 .child(
                                     parts::button(
@@ -588,76 +691,104 @@ impl Render for TeamManage {
                                         Variant::Tonal,
                                     )
                                     .when(busy, |d| d.opacity(0.5))
-                                    .on_click(move |_, window, cx| {
-                                        let rid = rid2.clone();
-                                        v2.update(cx, |this, cx| this.start_refuse(rid, window, cx))
-                                    }),
+                                    .on_click(
+                                        move |_, window, cx| {
+                                            let rid = rid2.clone();
+                                            v2.update(cx, |this, cx| {
+                                                this.start_refuse(rid, window, cx)
+                                            })
+                                        },
+                                    ),
                                 )
                                 .into_any_element(),
                         )
                     };
-                    rows = rows.child(person_row_of(&self.state,&user,person_picture(&p, s, &user, 32.), &name, subs, actions).items_start());
+                    rows = rows.child(
+                        person_row_of(
+                            &self.state,
+                            &user,
+                            person_picture(&p, s, &user, 32.),
+                            &name,
+                            subs,
+                            actions,
+                        )
+                        .items_start(),
+                    );
                     if let Some(input) = refusing {
                         let (v1, v2) = (view.clone(), view.clone());
                         let (tid, rid1) = (team_id.clone(), rid.clone());
                         let reason_input = input.clone();
-                        rows = rows.child(
-                            v_flex()
-                                .gap(px(8.))
-                                .pb(px(8.))
-                                .child(
-                                    fields::field(SharedString::from(format!("team-refuse-reason-{rid}")), &input)
+                        rows =
+                            rows.child(
+                                v_flex()
+                                    .gap(px(8.))
+                                    .pb(px(8.))
+                                    .child(
+                                        fields::field(
+                                            SharedString::from(format!("team-refuse-reason-{rid}")),
+                                            &input,
+                                        )
                                         .label(t("Reason (optional)").into_owned())
                                         .counter(page::limits::REASON)
                                         .render(window, cx),
-                                )
-                                .child(
-                                    hrow()
-                                        .gap(px(8.))
-                                        .child(
-                                            parts::button(
-                                                &p,
-                                                SharedString::from(format!("team-refuse-send-{rid}")),
-                                                t("Refuse").into_owned(),
-                                                Variant::Danger,
+                                    )
+                                    .child(
+                                        hrow()
+                                            .gap(px(8.))
+                                            .child(
+                                                parts::button(
+                                                    &p,
+                                                    SharedString::from(format!(
+                                                        "team-refuse-send-{rid}"
+                                                    )),
+                                                    t("Refuse").into_owned(),
+                                                    Variant::Danger,
+                                                )
+                                                .when(busy, |d| d.opacity(0.5))
+                                                .on_click(move |_, _, cx| {
+                                                    let reason: String = reason_input
+                                                        .read(cx)
+                                                        .value()
+                                                        .trim()
+                                                        .chars()
+                                                        .take(page::limits::REASON)
+                                                        .collect();
+                                                    let (tid, rid) = (tid.clone(), rid1.clone());
+                                                    v1.update(cx, |this, cx| {
+                                                        this.run(
+                                                            format!("refuse-{rid}"),
+                                                            move |api| async move {
+                                                                api.team_refuse_request(
+                                                                    &tid,
+                                                                    &rid,
+                                                                    (!reason.is_empty())
+                                                                        .then_some(reason.as_str()),
+                                                                )
+                                                                .await
+                                                            },
+                                                            cx,
+                                                        )
+                                                    })
+                                                }),
                                             )
-                                            .when(busy, |d| d.opacity(0.5))
-                                            .on_click(move |_, _, cx| {
-                                                let reason: String =
-                                                    reason_input.read(cx).value().trim().chars().take(page::limits::REASON).collect();
-                                                let (tid, rid) = (tid.clone(), rid1.clone());
-                                                v1.update(cx, |this, cx| {
-                                                    this.run(
-                                                        format!("refuse-{rid}"),
-                                                        move |api| async move {
-                                                            api.team_refuse_request(
-                                                                &tid,
-                                                                &rid,
-                                                                (!reason.is_empty()).then_some(reason.as_str()),
-                                                            )
-                                                            .await
-                                                        },
-                                                        cx,
-                                                    )
-                                                })
-                                            }),
-                                        )
-                                        .child(
-                                            parts::button(
-                                                &p,
-                                                SharedString::from(format!("team-refuse-cancel-{rid}")),
-                                                t("Cancel").into_owned(),
-                                                Variant::Text,
-                                            )
-                                            .on_click(move |_, _, cx| {
-                                                v2.update(cx, |this, cx| {
-                                                    this.refusing = None;
-                                                    cx.notify();
-                                                })
-                                            }),
-                                        ),
-                                ),
-                        );
+                                            .child(
+                                                parts::button(
+                                                    &p,
+                                                    SharedString::from(format!(
+                                                        "team-refuse-cancel-{rid}"
+                                                    )),
+                                                    t("Cancel").into_owned(),
+                                                    Variant::Text,
+                                                )
+                                                .on_click(move |_, _, cx| {
+                                                    v2.update(cx, |this, cx| {
+                                                        this.refusing = None;
+                                                        cx.notify();
+                                                    })
+                                                }),
+                                            ),
+                                    ),
+                            );
                     }
                 }
                 apps = apps.child(rows);
@@ -665,7 +796,11 @@ impl Render for TeamManage {
             out = out.child(apps);
 
             // invites sent
-            let invites: Vec<&Value> = self.requests.iter().filter(|r| kit::js(r, "kind") == Some("Invite")).collect();
+            let invites: Vec<&Value> = self
+                .requests
+                .iter()
+                .filter(|r| kit::js(r, "kind") == Some("Invite"))
+                .collect();
             if !invites.is_empty() {
                 let mut rows = v_flex();
                 for r in invites {
@@ -680,7 +815,11 @@ impl Render for TeamManage {
                         None,
                     ));
                 }
-                out = out.child(boxed().child(box_title(t("Invites sent").into_owned())).child(rows));
+                out = out.child(
+                    boxed()
+                        .child(box_title(t("Invites sent").into_owned()))
+                        .child(rows),
+                );
             }
         }
 

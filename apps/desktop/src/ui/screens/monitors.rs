@@ -36,7 +36,10 @@ pub fn bring_back(win: (i32, i32, i32, i32), work: (i32, i32, i32, i32)) -> (i32
 /// bottom (composer, account bar) is under the taskbar or off the screen
 /// and can never be scrolled to. It is made to fit, kept where it is as far
 /// as it can. `None`: it fits.
-pub fn fit_in(win: (i32, i32, i32, i32), work: (i32, i32, i32, i32)) -> Option<(i32, i32, i32, i32)> {
+pub fn fit_in(
+    win: (i32, i32, i32, i32),
+    work: (i32, i32, i32, i32),
+) -> Option<(i32, i32, i32, i32)> {
     let (ww, wh) = (work.2 - work.0, work.3 - work.1);
     let (w, h) = (win.2 - win.0, win.3 - win.1);
     if (w <= ww && h <= wh) || ww <= 0 || wh <= 0 {
@@ -85,7 +88,15 @@ mod ffi {
         pub fn IsIconic(h: *mut c_void) -> i32;
         pub fn IsZoomed(h: *mut c_void) -> i32;
         pub fn IsWindowVisible(h: *mut c_void) -> i32;
-        pub fn SetWindowPos(h: *mut c_void, after: *mut c_void, x: i32, y: i32, cx: i32, cy: i32, flags: u32) -> i32;
+        pub fn SetWindowPos(
+            h: *mut c_void,
+            after: *mut c_void,
+            x: i32,
+            y: i32,
+            cx: i32,
+            cy: i32,
+            flags: u32,
+        ) -> i32;
     }
 
     pub const MONITOR_DEFAULTTONULL: u32 = 0;
@@ -105,7 +116,15 @@ fn set_pos(hwnd: isize, after: isize, x: i32, y: i32, w: i32, h: i32, flags: u32
     }
     // one worker, so that quick changes land in their order
     crate::overlay::win::later(move || unsafe {
-        ffi::SetWindowPos(hwnd as *mut _, after as *mut _, x, y, w, h, flags | ffi::SWP_ASYNCWINDOWPOS | ffi::SWP_NOACTIVATE);
+        ffi::SetWindowPos(
+            hwnd as *mut _,
+            after as *mut _,
+            x,
+            y,
+            w,
+            h,
+            flags | ffi::SWP_ASYNCWINDOWPOS | ffi::SWP_NOACTIVATE,
+        );
     });
 }
 
@@ -121,7 +140,15 @@ pub fn move_to(hwnd: isize, x: i32, y: i32) {
 /// game), or lets it go back among them.
 pub fn set_on_top(hwnd: isize, on: bool) {
     #[cfg(windows)]
-    set_pos(hwnd, if on { -1 } else { -2 }, 0, 0, 0, 0, ffi::SWP_NOSIZE | ffi::SWP_NOMOVE);
+    set_pos(
+        hwnd,
+        if on { -1 } else { -2 },
+        0,
+        0,
+        0,
+        0,
+        ffi::SWP_NOSIZE | ffi::SWP_NOMOVE,
+    );
     #[cfg(not(windows))]
     let _ = (hwnd, on);
 }
@@ -129,7 +156,9 @@ pub fn set_on_top(hwnd: isize, on: bool) {
 /// The free part of the screen a window is on: left, top, right, bottom
 pub fn work_area(hwnd: isize) -> Option<(i32, i32, i32, i32)> {
     #[cfg(windows)]
-    return work_of(unsafe { ffi::MonitorFromWindow(hwnd as *mut _, ffi::MONITOR_DEFAULTTOPRIMARY) });
+    return work_of(unsafe {
+        ffi::MonitorFromWindow(hwnd as *mut _, ffi::MONITOR_DEFAULTTOPRIMARY)
+    });
     #[cfg(not(windows))]
     {
         let _ = hwnd;
@@ -142,7 +171,12 @@ pub fn work_area_at(x: i32, y: i32) -> Option<(i32, i32, i32, i32)> {
     #[cfg(windows)]
     {
         const MONITOR_DEFAULTTONEAREST: u32 = 2;
-        let at = ffi::Rect { left: x, top: y, right: x + 1, bottom: y + 1 };
+        let at = ffi::Rect {
+            left: x,
+            top: y,
+            right: x + 1,
+            bottom: y + 1,
+        };
         return work_of(unsafe { ffi::MonitorFromRect(&at, MONITOR_DEFAULTTONEAREST) });
     }
     #[cfg(not(windows))]
@@ -154,7 +188,12 @@ pub fn work_area_at(x: i32, y: i32) -> Option<(i32, i32, i32, i32)> {
 
 #[cfg(windows)]
 fn work_of(monitor: *mut std::ffi::c_void) -> Option<(i32, i32, i32, i32)> {
-    let mut info = ffi::MonitorInfo { cb_size: std::mem::size_of::<ffi::MonitorInfo>() as u32, rc_monitor: Default::default(), rc_work: Default::default(), flags: 0 };
+    let mut info = ffi::MonitorInfo {
+        cb_size: std::mem::size_of::<ffi::MonitorInfo>() as u32,
+        rc_monitor: Default::default(),
+        rc_work: Default::default(),
+        flags: 0,
+    };
     if monitor.is_null() || unsafe { ffi::GetMonitorInfoW(monitor, &mut info) } == 0 {
         return None;
     }
@@ -168,13 +207,26 @@ pub fn place_inside_on_top(hwnd: isize, x: i32, y: i32, w: i32, h: i32) {
     #[cfg(windows)]
     {
         let mut r = ffi::Rect::default();
-        let Some(inside) = crate::overlay::win::inside_of(hwnd) else { return };
+        let Some(inside) = crate::overlay::win::inside_of(hwnd) else {
+            return;
+        };
         if unsafe { ffi::GetWindowRect(hwnd as *mut _, &mut r) } == 0 {
             return;
         }
         let (left, top) = (inside.x - r.left, inside.y - r.top);
-        let (right, bottom) = (r.right - inside.x - inside.w, r.bottom - inside.y - inside.h);
-        set_pos(hwnd, -1, x - left, y - top, w + left + right, h + top + bottom, 0);
+        let (right, bottom) = (
+            r.right - inside.x - inside.w,
+            r.bottom - inside.y - inside.h,
+        );
+        set_pos(
+            hwnd,
+            -1,
+            x - left,
+            y - top,
+            w + left + right,
+            h + top + bottom,
+            0,
+        );
     }
     #[cfg(not(windows))]
     let _ = (hwnd, x, y, w, h);
@@ -186,7 +238,9 @@ pub fn show_quietly(hwnd: isize) {
     #[cfg(windows)]
     if hwnd != 0 {
         crate::overlay::win::later(move || unsafe {
-            use windows_sys::Win32::UI::WindowsAndMessaging::{IsIconic, IsWindowVisible, SW_SHOWNOACTIVATE, ShowWindow};
+            use windows_sys::Win32::UI::WindowsAndMessaging::{
+                IsIconic, IsWindowVisible, SW_SHOWNOACTIVATE, ShowWindow,
+            };
             if IsWindowVisible(hwnd as _) == 0 || IsIconic(hwnd as _) != 0 {
                 ShowWindow(hwnd as _, SW_SHOWNOACTIVATE);
             }
@@ -201,12 +255,18 @@ pub fn show_quietly(hwnd: isize) {
 pub fn no_focus(hwnd: isize, on: bool) {
     #[cfg(windows)]
     unsafe {
-        use windows_sys::Win32::UI::WindowsAndMessaging::{GWL_EXSTYLE, GetWindowLongPtrW, SetWindowLongPtrW, WS_EX_APPWINDOW, WS_EX_NOACTIVATE};
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            GWL_EXSTYLE, GetWindowLongPtrW, SetWindowLongPtrW, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
+        };
         if hwnd == 0 {
             return;
         }
         let ex = GetWindowLongPtrW(hwnd as _, GWL_EXSTYLE);
-        let want = if on { ex | (WS_EX_NOACTIVATE | WS_EX_APPWINDOW) as isize } else { ex & !(WS_EX_NOACTIVATE as isize) };
+        let want = if on {
+            ex | (WS_EX_NOACTIVATE | WS_EX_APPWINDOW) as isize
+        } else {
+            ex & !(WS_EX_NOACTIVATE as isize)
+        };
         if want != ex {
             SetWindowLongPtrW(hwnd as _, GWL_EXSTYLE, want);
         }
@@ -231,10 +291,29 @@ pub fn free_size(hwnd: isize, on: bool) {
         }
         #[link(name = "comctl32")]
         unsafe extern "system" {
-            fn SetWindowSubclass(h: *mut c_void, proc_: unsafe extern "system" fn(*mut c_void, u32, usize, isize, usize, usize) -> isize, id: usize, data: usize) -> i32;
+            fn SetWindowSubclass(
+                h: *mut c_void,
+                proc_: unsafe extern "system" fn(
+                    *mut c_void,
+                    u32,
+                    usize,
+                    isize,
+                    usize,
+                    usize,
+                ) -> isize,
+                id: usize,
+                data: usize,
+            ) -> i32;
             fn DefSubclassProc(h: *mut c_void, msg: u32, wp: usize, lp: isize) -> isize;
         }
-        unsafe extern "system" fn proc_(h: *mut c_void, msg: u32, wp: usize, lp: isize, _id: usize, _data: usize) -> isize {
+        unsafe extern "system" fn proc_(
+            h: *mut c_void,
+            msg: u32,
+            wp: usize,
+            lp: isize,
+            _id: usize,
+            _data: usize,
+        ) -> isize {
             const WM_GETMINMAXINFO: u32 = 0x0024;
             const WM_NCHITTEST: u32 = 0x0084;
             const WM_WINDOWPOSCHANGING: u32 = 0x0046;
@@ -269,7 +348,11 @@ pub fn rescue(hwnd: isize) -> bool {
     #[cfg(windows)]
     unsafe {
         let h = hwnd as *mut std::ffi::c_void;
-        if hwnd == 0 || ffi::IsIconic(h) != 0 || ffi::IsZoomed(h) != 0 || ffi::IsWindowVisible(h) == 0 {
+        if hwnd == 0
+            || ffi::IsIconic(h) != 0
+            || ffi::IsZoomed(h) != 0
+            || ffi::IsWindowVisible(h) == 0
+        {
             return false;
         }
         let mut r = ffi::Rect::default();
@@ -278,7 +361,12 @@ pub fn rescue(hwnd: isize) -> bool {
         }
         let win = (r.left, r.top, r.right, r.bottom);
         let s = title_strip(win);
-        let strip = ffi::Rect { left: s.0, top: s.1, right: s.2, bottom: s.3 };
+        let strip = ffi::Rect {
+            left: s.0,
+            top: s.1,
+            right: s.2,
+            bottom: s.3,
+        };
         if !ffi::MonitorFromRect(&strip, ffi::MONITOR_DEFAULTTONULL).is_null() {
             return false;
         }
@@ -307,7 +395,11 @@ pub fn fit(hwnd: isize) -> bool {
     #[cfg(windows)]
     unsafe {
         let h = hwnd as *mut std::ffi::c_void;
-        if hwnd == 0 || ffi::IsIconic(h) != 0 || ffi::IsZoomed(h) != 0 || ffi::IsWindowVisible(h) == 0 {
+        if hwnd == 0
+            || ffi::IsIconic(h) != 0
+            || ffi::IsZoomed(h) != 0
+            || ffi::IsWindowVisible(h) == 0
+        {
             return false;
         }
         let mut r = ffi::Rect::default();
@@ -321,8 +413,15 @@ pub fn fit(hwnd: isize) -> bool {
             return false;
         }
         let w = info.rc_work;
-        let Some((x, y, cw, ch)) = fit_in((r.left, r.top, r.right, r.bottom), (w.left, w.top, w.right, w.bottom)) else { return false };
-        log::info!("screens: the window was larger than its screen, made to fit at {x},{y} {cw}x{ch}");
+        let Some((x, y, cw, ch)) = fit_in(
+            (r.left, r.top, r.right, r.bottom),
+            (w.left, w.top, w.right, w.bottom),
+        ) else {
+            return false;
+        };
+        log::info!(
+            "screens: the window was larger than its screen, made to fit at {x},{y} {cw}x{ch}"
+        );
         set_pos(hwnd, 0, x, y, cw, ch, ffi::SWP_NOZORDER);
         true
     }
@@ -350,10 +449,22 @@ pub fn allow_any_size(hwnd: isize) {
     }
     #[link(name = "comctl32")]
     unsafe extern "system" {
-        fn SetWindowSubclass(h: *mut c_void, proc_: unsafe extern "system" fn(*mut c_void, u32, usize, isize, usize, usize) -> isize, id: usize, data: usize) -> i32;
+        fn SetWindowSubclass(
+            h: *mut c_void,
+            proc_: unsafe extern "system" fn(*mut c_void, u32, usize, isize, usize, usize) -> isize,
+            id: usize,
+            data: usize,
+        ) -> i32;
         fn DefSubclassProc(h: *mut c_void, msg: u32, wp: usize, lp: isize) -> isize;
     }
-    unsafe extern "system" fn proc_(h: *mut c_void, msg: u32, wp: usize, lp: isize, _id: usize, _data: usize) -> isize {
+    unsafe extern "system" fn proc_(
+        h: *mut c_void,
+        msg: u32,
+        wp: usize,
+        lp: isize,
+        _id: usize,
+        _data: usize,
+    ) -> isize {
         const WM_GETMINMAXINFO: u32 = 0x0024;
         let r = unsafe { DefSubclassProc(h, msg, wp, lp) };
         if msg == WM_GETMINMAXINFO && lp != 0 {
@@ -372,7 +483,9 @@ pub fn allow_any_size(hwnd: isize) {
 /// case a change came unheard) while it is open. (0058 A5: it looked every
 /// two seconds.)
 pub fn keep_on_screen(window: AnyWindowHandle, cx: &mut App) {
-    let hwnd = window.update(cx, |_, w, _| crate::overlay::win::hwnd_of(w)).unwrap_or(0);
+    let hwnd = window
+        .update(cx, |_, w, _| crate::overlay::win::hwnd_of(w))
+        .unwrap_or(0);
     let mut changes = crate::sysevents::screen_changes(hwnd);
     cx.spawn(async move |cx: &mut AsyncApp| {
         use futures::StreamExt as _;
@@ -382,13 +495,19 @@ pub fn keep_on_screen(window: AnyWindowHandle, cx: &mut App) {
             match futures::future::select(timer, changes.next()).await {
                 futures::future::Either::Right((Some(()), _)) => {
                     // the screens settle (a dock's monitors come one by one)
-                    cx.background_executor().timer(Duration::from_millis(800)).await;
+                    cx.background_executor()
+                        .timer(Duration::from_millis(800))
+                        .await;
                     while let Ok(Some(())) = changes.try_next() {}
                 }
                 futures::future::Either::Right((None, _)) => break,
                 futures::future::Either::Left(_) => {}
             }
-            let Ok((hwnd, whole)) = window.update(cx, |_, w, _| (crate::overlay::win::hwnd_of(w), w.is_fullscreen())) else { break };
+            let Ok((hwnd, whole)) = window.update(cx, |_, w, _| {
+                (crate::overlay::win::hwnd_of(w), w.is_fullscreen())
+            }) else {
+                break;
+            };
             // over the whole screen it is larger than the work area on purpose
             if !rescue(hwnd) && !whole && !super::dev_sized() {
                 fit(hwnd);
@@ -406,7 +525,10 @@ mod tests {
     fn a_window_taller_than_the_screen_is_made_to_fit() {
         let work = (0, 0, 1920, 1040);
         assert_eq!(fit_in((100, 0, 900, 1500), work), Some((100, 0, 800, 1040)));
-        assert_eq!(fit_in((100, -20, 900, 1100), work), Some((100, 0, 800, 1040)));
+        assert_eq!(
+            fit_in((100, -20, 900, 1100), work),
+            Some((100, 0, 800, 1040))
+        );
         assert_eq!(fit_in((100, 10, 900, 1000), work), None);
         assert_eq!(fit_in((1500, 0, 3600, 900), work), Some((0, 0, 1920, 900)));
     }
@@ -418,7 +540,10 @@ mod tests {
         assert_eq!((w, h), (1728, 936));
         assert_eq!((x, y), (96, 52));
         // a small one keeps its size
-        assert_eq!(bring_back((-900, 0, -500, 600), (0, 0, 1920, 1040)), (760, 220, 400, 600));
+        assert_eq!(
+            bring_back((-900, 0, -500, 600), (0, 0, 1920, 1040)),
+            (760, 220, 400, 600)
+        );
     }
 
     #[test]

@@ -26,8 +26,8 @@ use std::cell::Cell;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, App, ElementId, Hsla, InteractiveElement, SharedString,
-    IntoElement, ParentElement, StatefulInteractiveElement, Styled, Window, div,
+    Animation, AnimationExt as _, AnyElement, App, ElementId, Hsla, InteractiveElement,
+    IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div,
     prelude::FluentBuilder as _, px,
 };
 
@@ -127,7 +127,10 @@ pub fn lerp_color(a: Hsla, b: Hsla, t: f32) -> Hsla {
 
 /// A [`Paint`] (flat or two-tone) between `a` and `b`.
 pub fn lerp_paint(a: Paint, b: Paint, t: f32) -> Paint {
-    Paint::vertical(lerp_color(a.top, b.top, t), lerp_color(a.bottom, b.bottom, t))
+    Paint::vertical(
+        lerp_color(a.top, b.top, t),
+        lerp_color(a.bottom, b.bottom, t),
+    )
 }
 
 /// `a + (b - a) * t`
@@ -149,7 +152,13 @@ pub struct Tween {
 
 impl Tween {
     fn settled(v: f32) -> Self {
-        Self { from: v, to: v, start: Instant::now(), ms: 0, curve: Curve::Linear }
+        Self {
+            from: v,
+            to: v,
+            start: Instant::now(),
+            ms: 0,
+            curve: Curve::Linear,
+        }
     }
 
     /// (value, still running)
@@ -186,7 +195,13 @@ pub fn tween(
         let next = if still || ms == 0 {
             Tween::settled(target)
         } else {
-            Tween { from: v, to: target, start: now, ms: motion::slow(ms as u64) as u32, curve }
+            Tween {
+                from: v,
+                to: target,
+                start: now,
+                ms: motion::slow(ms as u64) as u32,
+                curve,
+            }
         };
         state.update(cx, |s, _| *s = next);
     }
@@ -211,9 +226,20 @@ pub fn hover(
     let id: ElementId = id.into();
     let flag = window.use_keyed_state((id.clone(), "hovered"), cx, |_, _| false);
     // test only: `kit-motion-hover-<part of the id>` holds the hover on
-    let forced = FORCED_HOVER.with(|f| f.borrow().as_ref().is_some_and(|f| format!("{id:?}").contains(f.as_str())));
+    let forced = FORCED_HOVER.with(|f| {
+        f.borrow()
+            .as_ref()
+            .is_some_and(|f| format!("{id:?}").contains(f.as_str()))
+    });
     let on = *flag.read(cx) || forced;
-    let t = tween((id.clone(), "hover-t"), if on { 1. } else { 0. }, ms, curve, window, cx);
+    let t = tween(
+        (id.clone(), "hover-t"),
+        if on { 1. } else { 0. },
+        ms,
+        curve,
+        window,
+        cx,
+    );
     let sensor = div()
         .id((id, "hover-sensor"))
         .absolute()
@@ -266,8 +292,18 @@ pub fn touch_sensor(id: impl Into<SharedString>) -> AnyElement {
 
 /// A part of that element drawn with the eased hover `t` of `id` (0 → 1
 /// over `ms`, back when the pointer leaves); see [`touch_sensor`].
-pub fn touch_layer(id: impl Into<SharedString>, ms: u32, curve: Curve, build: impl FnOnce(f32) -> AnyElement + 'static) -> TouchLayer {
-    TouchLayer { id: id.into(), ms, curve, build: Box::new(build) }
+pub fn touch_layer(
+    id: impl Into<SharedString>,
+    ms: u32,
+    curve: Curve,
+    build: impl FnOnce(f32) -> AnyElement + 'static,
+) -> TouchLayer {
+    TouchLayer {
+        id: id.into(),
+        ms,
+        curve,
+        build: Box::new(build),
+    }
 }
 
 /// See [`touch_layer`].
@@ -282,8 +318,19 @@ pub struct TouchLayer {
 impl gpui::RenderOnce for TouchLayer {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let on = TOUCHED.with(|t| t.borrow().get(&self.id).copied().unwrap_or(false))
-            || FORCED_HOVER.with(|f| f.borrow().as_ref().is_some_and(|f| self.id.contains(f.as_str())));
-        let t = tween(ElementId::Name(format!("{}:touch-t", self.id).into()), if on { 1. } else { 0. }, self.ms, self.curve, window, cx);
+            || FORCED_HOVER.with(|f| {
+                f.borrow()
+                    .as_ref()
+                    .is_some_and(|f| self.id.contains(f.as_str()))
+            });
+        let t = tween(
+            ElementId::Name(format!("{}:touch-t", self.id).into()),
+            if on { 1. } else { 0. },
+            self.ms,
+            self.curve,
+            window,
+            cx,
+        );
         (self.build)(t)
     }
 }
@@ -336,9 +383,21 @@ pub fn tween_color(
     if current.to != target {
         let (shown, _) = current.value(now);
         let next = if css_still() || ms == 0 {
-            ColorTween { from: target, to: target, start: now, ms: 0, curve }
+            ColorTween {
+                from: target,
+                to: target,
+                start: now,
+                ms: 0,
+                curve,
+            }
         } else {
-            ColorTween { from: shown, to: target, start: now, ms: motion::slow(ms as u64) as u32, curve }
+            ColorTween {
+                from: shown,
+                to: target,
+                start: now,
+                ms: motion::slow(ms as u64) as u32,
+                curve,
+            }
         };
         state.update(cx, |s, _| *s = next);
     }
@@ -369,8 +428,24 @@ pub struct EdgePill {
 impl EdgePill {
     /// `rest`: height at rest (0 hides it); `hover`: height under the
     /// pointer (None: no change).
-    pub fn new(id: impl Into<ElementId>, rest: f32, hover: Option<f32>, color: Hsla, entry_h: f32, out: f32, rtl: bool) -> Self {
-        Self { id: id.into(), rest, hover, color, entry_h, out, rtl }
+    pub fn new(
+        id: impl Into<ElementId>,
+        rest: f32,
+        hover: Option<f32>,
+        color: Hsla,
+        entry_h: f32,
+        out: f32,
+        rtl: bool,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            rest,
+            hover,
+            color,
+            entry_h,
+            out,
+            rtl,
+        }
     }
 }
 
@@ -382,8 +457,23 @@ impl gpui::RenderOnce for EdgePill {
             Some(h) if hovered => h,
             _ => self.rest,
         };
-        let h = tween((self.id.clone(), "pill-h"), target, 220, Curve::Bouncy, window, cx).max(0.);
-        let color = tween_color((self.id.clone(), "pill-c"), self.color, 160, Curve::Ease, window, cx);
+        let h = tween(
+            (self.id.clone(), "pill-h"),
+            target,
+            220,
+            Curve::Bouncy,
+            window,
+            cx,
+        )
+        .max(0.);
+        let color = tween_color(
+            (self.id.clone(), "pill-c"),
+            self.color,
+            160,
+            Curve::Ease,
+            window,
+            cx,
+        );
         let bar = div()
             .absolute()
             .top(px((self.entry_h - h) / 2.))
@@ -426,9 +516,19 @@ pub struct Ring {
 
 impl gpui::RenderOnce for Ring {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let clear = Hsla { a: 0., ..self.color };
+        let clear = Hsla {
+            a: 0.,
+            ..self.color
+        };
         let ms = if self.on { 90 } else { 300 };
-        let edge = tween_color((self.id.clone(), "ring-edge"), if self.on { self.color } else { clear }, ms, Curve::Ease, window, cx);
+        let edge = tween_color(
+            (self.id.clone(), "ring-edge"),
+            if self.on { self.color } else { clear },
+            ms,
+            Curve::Ease,
+            window,
+            cx,
+        );
         let mut glow = edge;
         glow.a *= 0.25;
         div()
@@ -457,12 +557,23 @@ impl gpui::RenderOnce for Ring {
 }
 
 /// `child` (a tile of fixed size) with a [`Ring`] over it.
-pub fn ring(child: AnyElement, id: impl Into<ElementId>, on: bool, radius: f32, color: Hsla) -> AnyElement {
+pub fn ring(
+    child: AnyElement,
+    id: impl Into<ElementId>,
+    on: bool,
+    radius: f32,
+    color: Hsla,
+) -> AnyElement {
     div()
         .relative()
         .flex_none()
         .child(child)
-        .child(Ring { id: id.into(), on, radius, color })
+        .child(Ring {
+            id: id.into(),
+            on,
+            radius,
+            color,
+        })
         .into_any_element()
 }
 
@@ -477,7 +588,11 @@ pub struct Frame {
 }
 
 impl Frame {
-    pub const SHOWN: Frame = Frame { opacity: 1., dx: 0., dy: 0. };
+    pub const SHOWN: Frame = Frame {
+        opacity: 1.,
+        dx: 0.,
+        dy: 0.,
+    };
 
     fn at(pose: MotionPose, v: f32) -> Self {
         let k = 1. - v;
@@ -497,7 +612,10 @@ impl Frame {
         if self == Frame::SHOWN {
             return e;
         }
-        e.opacity(self.opacity).relative().left(px(self.dx)).top(px(self.dy))
+        e.opacity(self.opacity)
+            .relative()
+            .left(px(self.dx))
+            .top(px(self.dy))
     }
 
     /// Only the opacity (backdrops, absolute elements).
@@ -555,7 +673,11 @@ pub fn presence<T: Clone + 'static>(
         }
         if want != s.shown {
             s.shown = want;
-            let phase = if want { MotionPhase::Enter } else { MotionPhase::Exit };
+            let phase = if want {
+                MotionPhase::Enter
+            } else {
+                MotionPhase::Exit
+            };
             let target = if want { 1. } else { 0. };
             match settings.resolve(area, phase) {
                 Some(m) => {
@@ -613,7 +735,10 @@ pub fn enter_on_change(
 /// web's rise plays as its fade. Use: `dialog.entrance(dialog_entrance(cx))`.
 pub fn dialog_entrance(cx: &App) -> gpui_component::dialog::DialogEntrance {
     use gpui_component::dialog::DialogEntrance;
-    if motion::settings(cx).resolve(MotionArea::Modals, MotionPhase::Enter).is_some() {
+    if motion::settings(cx)
+        .resolve(MotionArea::Modals, MotionPhase::Enter)
+        .is_some()
+    {
         DialogEntrance::Fade
     } else {
         DialogEntrance::None
@@ -664,24 +789,37 @@ pub fn fly_send(glyph: gpui::Div, cx: &App) -> AnyElement {
         return glyph.into_any_element();
     }
     let x = if super::rtl() { -5. } else { 5. };
-    micro(glyph, ("composer-send-fly", round as usize), 280, Curve::Standard, cx, move |g, t| {
-        let (dx, dy, o) = if t < 0.4 {
-            let k = t / 0.4;
-            (x * k, -5. * k, 1. - k)
-        } else if t < 0.41 {
-            (-x, 5., 0.)
-        } else {
-            let k = (t - 0.41) / 0.59;
-            (-x * (1. - k), 5. * (1. - k), k)
-        };
-        g.left(px(dx)).top(px(dy)).opacity(o)
-    })
+    micro(
+        glyph,
+        ("composer-send-fly", round as usize),
+        280,
+        Curve::Standard,
+        cx,
+        move |g, t| {
+            let (dx, dy, o) = if t < 0.4 {
+                let k = t / 0.4;
+                (x * k, -5. * k, 1. - k)
+            } else if t < 0.41 {
+                (-x, 5., 0.)
+            } else {
+                let k = (t - 0.41) / 0.59;
+                (-x * (1. - k), 5. * (1. - k), k)
+            };
+            g.left(px(dx)).top(px(dy)).opacity(o)
+        },
+    )
 }
 
 /// An area's enter animation after `delay_ms` (the web's `delay` option,
 /// for small staggers). Plays once per `id`; nothing when it should not
 /// play. Use on elements in normal flow.
-pub fn area_enter<E>(e: E, id: impl Into<ElementId>, area: MotionArea, delay_ms: u32, cx: &App) -> AnyElement
+pub fn area_enter<E>(
+    e: E,
+    id: impl Into<ElementId>,
+    area: MotionArea,
+    delay_ms: u32,
+    cx: &App,
+) -> AnyElement
 where
     E: IntoElement + Styled + 'static,
 {
@@ -692,10 +830,18 @@ where
     let curve = Curve::from_easing(m.easing);
     let total = (m.duration + delay_ms).max(1);
     let start = delay_ms as f32 / total as f32;
-    e.with_animation(id, Animation::new(Duration::from_millis(total as u64)), move |el, t| {
-        let local = if t <= start { 0. } else { ((t - start) / (1. - start).max(1e-6)).min(1.) };
-        Frame::at(pose, curve.ease(local)).apply(el)
-    })
+    e.with_animation(
+        id,
+        Animation::new(Duration::from_millis(total as u64)),
+        move |el, t| {
+            let local = if t <= start {
+                0.
+            } else {
+                ((t - start) / (1. - start).max(1e-6)).min(1.)
+            };
+            Frame::at(pose, curve.ease(local)).apply(el)
+        },
+    )
     .into_any_element()
 }
 
@@ -710,9 +856,11 @@ where
     };
     let pose = hidden_pose(m.style, m.direction, crate::is_rtl());
     let curve = Curve::from_easing(m.easing);
-    e.with_animation(id, Animation::new(Duration::from_millis(m.duration.max(1) as u64)), move |el, t| {
-        Frame::at(pose, 1. - curve.ease(t)).apply(el)
-    })
+    e.with_animation(
+        id,
+        Animation::new(Duration::from_millis(m.duration.max(1) as u64)),
+        move |el, t| Frame::at(pose, 1. - curve.ease(t)).apply(el),
+    )
     .into_any_element()
 }
 
@@ -752,7 +900,10 @@ pub fn place(server: &str, channel: &str) -> (Option<(u64, MotionArea)>, Option<
             }
             _ => {}
         }
-        (p.area.map(|a| (p.round, a)), (p.server_gen > 0).then_some(p.server_gen))
+        (
+            p.area.map(|a| (p.round, a)),
+            (p.server_gen > 0).then_some(p.server_gen),
+        )
     })
 }
 
@@ -777,11 +928,21 @@ pub fn mark_arrival(id: &str) {
 /// Animations on) when it just arrived live; else as it is.
 pub fn arrival_enter(row: AnyElement, id: &str, cx: &App) -> AnyElement {
     // long enough for the enter to finish (the wrapper must stay while it plays)
-    let fresh = ARRIVALS.with(|a| a.borrow().get(id).is_some_and(|at| at.elapsed() < Duration::from_millis(motion::slow(1500))));
+    let fresh = ARRIVALS.with(|a| {
+        a.borrow()
+            .get(id)
+            .is_some_and(|at| at.elapsed() < Duration::from_millis(motion::slow(1500)))
+    });
     if !fresh {
         return row;
     }
-    area_enter(div().child(row), ElementId::Name(format!("msg-in:{id}").into()), MotionArea::Messages, 0, cx)
+    area_enter(
+        div().child(row),
+        ElementId::Name(format!("msg-in:{id}").into()),
+        MotionArea::Messages,
+        0,
+        cx,
+    )
 }
 
 thread_local! {
@@ -809,10 +970,19 @@ pub fn leave_first(id: &str, cx: &App) -> Option<u64> {
 
 /// A message row that is leaving fades out (see [`leave_first`]).
 pub fn leaving(row: AnyElement, id: &str, cx: &App) -> AnyElement {
-    if !LEAVING.with(|l| l.borrow().get(id).is_some_and(|at| at.elapsed() < Duration::from_secs(10))) {
+    if !LEAVING.with(|l| {
+        l.borrow()
+            .get(id)
+            .is_some_and(|at| at.elapsed() < Duration::from_secs(10))
+    }) {
         return row;
     }
-    area_exit(div().child(row), ElementId::Name(format!("msg-out:{id}").into()), MotionArea::Messages, cx)
+    area_exit(
+        div().child(row),
+        ElementId::Name(format!("msg-out:{id}").into()),
+        MotionArea::Messages,
+        cx,
+    )
 }
 
 // ------------------------------------------------------------ list toggle
@@ -846,7 +1016,13 @@ fn set_toggle_state(key: &str, f: impl FnOnce(&mut ToggleState)) {
 /// stagger ([`list_item`]); collapsing animates the leaving items out
 /// first, then switches. Clicking again while it collapses turns the items
 /// back. `toggle` flips the list's open state.
-pub fn list_toggle(key: &str, area: MotionArea, open: bool, toggle: impl FnOnce(&mut App) + 'static, cx: &mut App) {
+pub fn list_toggle(
+    key: &str,
+    area: MotionArea,
+    open: bool,
+    toggle: impl FnOnce(&mut App) + 'static,
+    cx: &mut App,
+) {
     let st = toggle_state(key);
     // reopened while closing: bring the items back, nothing to switch
     if st.closing {
@@ -858,7 +1034,10 @@ pub fn list_toggle(key: &str, area: MotionArea, open: bool, toggle: impl FnOnce(
         cx.refresh_windows();
         return;
     }
-    let exit = motion::settings(cx).resolve(area, MotionPhase::Exit).map(|m| m.duration).unwrap_or(0);
+    let exit = motion::settings(cx)
+        .resolve(area, MotionPhase::Exit)
+        .map(|m| m.duration)
+        .unwrap_or(0);
     if open && exit > 0 {
         set_toggle_state(key, |s| {
             s.closing = true;
@@ -869,7 +1048,9 @@ pub fn list_toggle(key: &str, area: MotionArea, open: bool, toggle: impl FnOnce(
         let key = key.to_owned();
         cx.refresh_windows();
         cx.spawn(async move |cx: &mut gpui::AsyncApp| {
-            cx.background_executor().timer(Duration::from_millis(exit as u64)).await;
+            cx.background_executor()
+                .timer(Duration::from_millis(exit as u64))
+                .await;
             cx.update(|cx| {
                 let st = toggle_state(&key);
                 if st.closing && st.round == round {
@@ -894,7 +1075,14 @@ pub fn list_toggle(key: &str, area: MotionArea, open: bool, toggle: impl FnOnce(
 /// One item of a list run by [`list_toggle`]: `index` among the items that
 /// come and go, `kept` for items that stay when the list is collapsed
 /// (they never animate).
-pub fn list_item<E>(e: E, key: &str, area: MotionArea, index: usize, kept: bool, cx: &App) -> AnyElement
+pub fn list_item<E>(
+    e: E,
+    key: &str,
+    area: MotionArea,
+    index: usize,
+    kept: bool,
+    cx: &App,
+) -> AnyElement
 where
     E: IntoElement + Styled + 'static,
 {
@@ -968,7 +1156,10 @@ pub fn flash(id: &str) {
 /// The device's reduced motion leaves it out (the web keeps a short tint).
 pub fn jump_flash(row: AnyElement, id: &str, accent: Hsla, rtl: bool) -> AnyElement {
     let Some(round) = FLASHES.with(|f| {
-        f.borrow().get(id).filter(|(at, _)| at.elapsed() < Duration::from_millis(motion::slow(1700))).map(|(_, r)| *r)
+        f.borrow()
+            .get(id)
+            .filter(|(at, _)| at.elapsed() < Duration::from_millis(motion::slow(1700)))
+            .map(|(_, r)| *r)
     }) else {
         return row;
     };
@@ -978,16 +1169,28 @@ pub fn jump_flash(row: AnyElement, id: &str, accent: Hsla, rtl: bool) -> AnyElem
     const WASH: [(f32, f32); 3] = [(0., 0.22), (0.6, 0.14), (1., 0.)];
     const EDGE: [(f32, f32); 3] = [(0., 1.), (0.6, 1.), (1., 0.)];
     let anim = Animation::new(Duration::from_millis(motion::slow(1600)));
-    let cover = div().absolute().top_0().left_0().size_full().with_animation(
-        ElementId::Name(format!("jump-flash:{id}:{round}").into()),
-        anim,
-        move |d, t| {
-            let wash = keyframes_eased(&WASH, t, Curve::Standard);
-            let edge = keyframes_eased(&EDGE, t, Curve::Standard);
-            let bar = div().absolute().top_0().bottom_0().w(px(3.)).bg(Hsla { a: accent.a * edge, ..accent });
-            d.bg(Hsla { a: accent.a * wash, ..accent }).child(if rtl { bar.right_0() } else { bar.left_0() })
-        },
-    );
+    let cover = div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .with_animation(
+            ElementId::Name(format!("jump-flash:{id}:{round}").into()),
+            anim,
+            move |d, t| {
+                let wash = keyframes_eased(&WASH, t, Curve::Standard);
+                let edge = keyframes_eased(&EDGE, t, Curve::Standard);
+                let bar = div().absolute().top_0().bottom_0().w(px(3.)).bg(Hsla {
+                    a: accent.a * edge,
+                    ..accent
+                });
+                d.bg(Hsla {
+                    a: accent.a * wash,
+                    ..accent
+                })
+                .child(if rtl { bar.right_0() } else { bar.left_0() })
+            },
+        );
     div().relative().child(row).child(cover).into_any_element()
 }
 
@@ -1060,9 +1263,19 @@ pub fn flock_dots(id: impl Into<ElementId>, moving: bool, color: Hsla) -> AnyEle
             .relative()
             .top(px(up))
     };
-    let base = div().flex().items_end().justify_center().gap(px(2.)).h(px(6.)).flex_none();
+    let base = div()
+        .flex()
+        .items_end()
+        .justify_center()
+        .gap(px(2.))
+        .h(px(6.))
+        .flex_none();
     if !moving {
-        return base.child(dot(0., 0.)).child(dot(3., 0.)).child(dot(0., 0.)).into_any_element();
+        return base
+            .child(dot(0., 0.))
+            .child(dot(3., 0.))
+            .child(dot(0., 0.))
+            .into_any_element();
     }
     const STOPS: [(f32, f32); 4] = [(0., 0.), (0.35, -3.), (0.7, 0.), (1., 0.)];
     let y = |t: f32, delay_ms: f32| {
@@ -1070,14 +1283,18 @@ pub fn flock_dots(id: impl Into<ElementId>, moving: bool, color: Hsla) -> AnyEle
         keyframes_eased(&STOPS, p, Curve::EaseInOut)
     };
     looping(base, id, 1100, Curve::Linear, 0., move |d, t| {
-        d.child(dot(0., y(t, 0.))).child(dot(3., y(t, 140.))).child(dot(0., y(t, 280.)))
+        d.child(dot(0., y(t, 0.)))
+            .child(dot(3., y(t, 140.)))
+            .child(dot(0., y(t, 280.)))
     })
 }
 
 /// [`keyframes`] with a CSS `animation-timing-function`, which eases each
 /// step between two keyframes.
 pub fn keyframes_eased(stops: &[(f32, f32)], t: f32, curve: Curve) -> f32 {
-    let Some(first) = stops.first() else { return 0. };
+    let Some(first) = stops.first() else {
+        return 0.;
+    };
     if t <= first.0 {
         return first.1;
     }
@@ -1094,7 +1311,9 @@ pub fn keyframes_eased(stops: &[(f32, f32)], t: f32, curve: Curve) -> f32 {
 /// Keyframes `0%, a% … 100%` as a piecewise-linear lookup: `stops` are
 /// (offset, value) pairs in order, from 0 to 1.
 pub fn keyframes(stops: &[(f32, f32)], t: f32) -> f32 {
-    let Some(first) = stops.first() else { return 0. };
+    let Some(first) = stops.first() else {
+        return 0.;
+    };
     if t <= first.0 {
         return first.1;
     }
@@ -1123,7 +1342,13 @@ mod tests {
 
     #[test]
     fn tween_reaches_target() {
-        let t = Tween { from: 0., to: 1., start: Instant::now() - Duration::from_secs(1), ms: 120, curve: Curve::Ease };
+        let t = Tween {
+            from: 0.,
+            to: 1.,
+            start: Instant::now() - Duration::from_secs(1),
+            ms: 120,
+            curve: Curve::Ease,
+        };
         assert_eq!(t.value(Instant::now()), (1., false));
     }
 }
@@ -1135,7 +1360,10 @@ mod tests {
 /// its 1.02 scale is not possible on a div). A picture already in the cache
 /// shows at once (`data-instant`). `url` is what `img(..)` was given.
 pub fn image_in(picture: gpui::Img, url: &str) -> ImageIn {
-    ImageIn { picture, url: url.to_owned() }
+    ImageIn {
+        picture,
+        url: url.to_owned(),
+    }
 }
 
 /// See [`image_in`].
@@ -1152,7 +1380,11 @@ impl gpui::RenderOnce for ImageIn {
         let resource = gpui::Resource::Uri(gpui::SharedUri::from(url.clone()));
         let cache = crate::image_cache::shared(cx);
         let loaded = cache.update(cx, |c, cx| c.load(&resource, window, cx));
-        let waited = window.use_keyed_state(ElementId::Name(format!("img-wait:{url}").into()), cx, |_, _| false);
+        let waited = window.use_keyed_state(
+            ElementId::Name(format!("img-wait:{url}").into()),
+            cx,
+            |_, _| false,
+        );
         match loaded {
             Some(Ok(_)) if *waited.read(cx) => css_once(
                 picture,
@@ -1174,7 +1406,11 @@ impl gpui::RenderOnce for ImageIn {
 /// glyph arrives from half size, turned -20 degrees and faded. GPUI can
 /// scale and turn an SVG: `apply` sets the transformation on it. Plays when
 /// `id` changes (name the glyph in it); not with device reduced motion.
-pub fn icon_swap<E>(icon: E, id: impl Into<ElementId>, apply: impl Fn(E, gpui::Transformation) -> E + 'static) -> AnyElement
+pub fn icon_swap<E>(
+    icon: E,
+    id: impl Into<ElementId>,
+    apply: impl Fn(E, gpui::Transformation) -> E + 'static,
+) -> AnyElement
 where
     E: IntoElement + 'static,
 {
@@ -1198,17 +1434,29 @@ where
         return e.into_any_element();
     }
     const X: [(f32, f32); 4] = [(0., 0.), (0.25, -6.), (0.75, 6.), (1., 0.)];
-    css_once(e, ElementId::Name(format!("nudge:{id}:{round}").into()), 360, Curve::Linear, |d, t| {
-        d.relative().left(px(keyframes_eased(&X, t, Curve::Ease)))
-    })
+    css_once(
+        e,
+        ElementId::Name(format!("nudge:{id}:{round}").into()),
+        360,
+        Curve::Linear,
+        |d, t| d.relative().left(px(keyframes_eased(&X, t, Curve::Ease))),
+    )
 }
 
 /// A tile whose look follows an eased hover (`transition: background-color
 /// 150ms ease` and the like) where the caller has no `Window`: `build(t)`
 /// draws it with t 0 (rest) to 1 (hovered). An invisible sensor over it
 /// tracks the pointer; clicks and tooltips still reach the tile.
-pub fn hovered(id: impl Into<ElementId>, ms: u32, build: impl FnOnce(f32) -> AnyElement + 'static) -> Hovered {
-    Hovered { id: id.into(), ms, build: Box::new(build) }
+pub fn hovered(
+    id: impl Into<ElementId>,
+    ms: u32,
+    build: impl FnOnce(f32) -> AnyElement + 'static,
+) -> Hovered {
+    Hovered {
+        id: id.into(),
+        ms,
+        build: Box::new(build),
+    }
 }
 
 /// See [`hovered`].
@@ -1222,7 +1470,11 @@ pub struct Hovered {
 impl gpui::RenderOnce for Hovered {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let (t, sensor) = hover(self.id, self.ms, Curve::Ease, window, cx);
-        div().relative().flex_none().child((self.build)(t)).child(sensor)
+        div()
+            .relative()
+            .flex_none()
+            .child((self.build)(t))
+            .child(sensor)
     }
 }
 
@@ -1236,7 +1488,13 @@ pub fn tweened(
     curve: Curve,
     build: impl FnOnce(f32) -> AnyElement + 'static,
 ) -> Tweened {
-    Tweened { id: id.into(), target, ms, curve, build: Box::new(build) }
+    Tweened {
+        id: id.into(),
+        target,
+        ms,
+        curve,
+        build: Box::new(build),
+    }
 }
 
 /// See [`tweened`].
@@ -1277,7 +1535,9 @@ pub fn thinking_dots(id: impl Into<ElementId>, color: Hsla) -> AnyElement {
     let base = div().flex().items_center().gap(px(3.)).flex_none();
     looping(base, id, 1200, Curve::Linear, 0., move |d, t| {
         let at = |delay: f32| (t - delay / 1200.).rem_euclid(1.);
-        d.child(dot(at(0.))).child(dot(at(150.))).child(dot(at(300.)))
+        d.child(dot(at(0.)))
+            .child(dot(at(150.)))
+            .child(dot(at(300.)))
     })
 }
 
@@ -1289,17 +1549,27 @@ pub fn speak_ripple(id: impl Into<ElementId>, size: f32, color: Hsla) -> AnyElem
     if css_still() {
         return div().into_any_element();
     }
-    looping(div().absolute(), id, 1200, Curve::EaseOut, 1., move |d, t| {
-        let r = size / 2. + 3.;
-        let out = -3. - r * 0.18 * t;
-        d.top(px(out))
-            .left(px(out))
-            .right(px(out))
-            .bottom(px(out))
-            .rounded_full()
-            .border_2()
-            .border_color(Hsla { a: color.a * 0.7 * (1. - t), ..color })
-    })
+    looping(
+        div().absolute(),
+        id,
+        1200,
+        Curve::EaseOut,
+        1.,
+        move |d, t| {
+            let r = size / 2. + 3.;
+            let out = -3. - r * 0.18 * t;
+            d.top(px(out))
+                .left(px(out))
+                .right(px(out))
+                .bottom(px(out))
+                .rounded_full()
+                .border_2()
+                .border_color(Hsla {
+                    a: color.a * 0.7 * (1. - t),
+                    ..color
+                })
+        },
+    )
 }
 
 // ------------------------------------------------------------ dev commands

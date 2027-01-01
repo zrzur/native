@@ -742,25 +742,41 @@ impl Render for SoundboardPage {
                     .items_end()
                     .gap(px(12.))
                     // a narrow window: one under another
-                    .when(phone, |d| if crate::ui::is_rtl() { d.flex_col().items_start() } else { d.flex_col() })
-                    .child(div().map(|d| if phone { d.w_full() } else { d.flex_1() }).min_w_0().child(field(
-                        &p,
-                        "sound-name",
-                        Some(t("Name").into_owned().into()),
-                        &self.name,
-                        Some(32),
-                        window,
-                        cx,
-                    )))
-                    .child(div().flex_none().map(|d| if phone { d.w_full() } else { d.w(px(170.)) }).child(field(
-                        &p,
-                        "sound-emoji",
-                        Some(t("Emoji (optional)").into_owned().into()),
-                        &self.emoji,
-                        None,
-                        window,
-                        cx,
-                    )))
+                    .when(phone, |d| {
+                        if crate::ui::is_rtl() {
+                            d.flex_col().items_start()
+                        } else {
+                            d.flex_col()
+                        }
+                    })
+                    .child(
+                        div()
+                            .map(|d| if phone { d.w_full() } else { d.flex_1() })
+                            .min_w_0()
+                            .child(field(
+                                &p,
+                                "sound-name",
+                                Some(t("Name").into_owned().into()),
+                                &self.name,
+                                Some(32),
+                                window,
+                                cx,
+                            )),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .map(|d| if phone { d.w_full() } else { d.w(px(170.)) })
+                            .child(field(
+                                &p,
+                                "sound-emoji",
+                                Some(t("Emoji (optional)").into_owned().into()),
+                                &self.emoji,
+                                None,
+                                window,
+                                cx,
+                            )),
+                    )
                     .child(add),
             )
             .child(hint_line);

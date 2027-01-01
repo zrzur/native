@@ -12,8 +12,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, Point,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, img, prelude::FluentBuilder, px,
+    AnyElement, App, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
+    Pixels, Point, SharedString, StatefulInteractiveElement, Styled, Window, div, img,
+    prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 use zrzur_i18n::{t, t_args};
@@ -58,16 +59,29 @@ const CHOICES: [(&str, &str, Option<&str>); 5] = [
 
 /// Opens the menu. `at` is the top-start corner of your card in the dock
 /// (window coordinates): the menu's bottom sits 10 px above it.
-pub fn open_account_menu(state: &Entity<AppState>, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
+pub fn open_account_menu(
+    state: &Entity<AppState>,
+    at: Point<Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+) {
     with(|l| *l = Local::default());
     let st = state.clone();
     let build: super::Build = Rc::new(move |_, cx| build(&st, cx));
-    super::open_at(gpui::point(at.x, at.y - px(10.)), Some(state), build, window, cx);
+    super::open_at(
+        gpui::point(at.x, at.y - px(10.)),
+        Some(state),
+        build,
+        window,
+        cx,
+    );
 }
 
 fn build(state: &Entity<AppState>, cx: &mut App) -> Menu {
     let s = state.read(cx);
-    let Some(me) = s.store.me().cloned() else { return Menu::new(vec![]) };
+    let Some(me) = s.store.me().cloned() else {
+        return Menu::new(vec![]);
+    };
     let current: &'static str = me
         .status
         .as_ref()
@@ -81,12 +95,32 @@ fn build(state: &Entity<AppState>, cx: &mut App) -> Menu {
         })
         // no presence saved: online shows as Online (the dock says the same)
         .unwrap_or(if me.online { "Online" } else { "Invisible" });
-    let (pending, error, clearing, accounts_open, switching) =
-        with(|l| (l.pending, l.error.clone(), l.clearing, l.accounts_open, l.switching));
+    let (pending, error, clearing, accounts_open, switching) = with(|l| {
+        (
+            l.pending,
+            l.error.clone(),
+            l.clearing,
+            l.accounts_open,
+            l.switching,
+        )
+    });
     let shown = pending.unwrap_or(current);
-    let status_text = me.status.as_ref().and_then(|x| x.text.clone()).map(|t| t.trim().to_owned()).filter(|t| !t.is_empty());
-    let status_emoji = me.status.as_ref().and_then(|x| x.emoji.clone()).filter(|e| !e.is_empty());
-    let files = s.config.as_ref().and_then(|c| c.files_url()).map(|f| f.trim_end_matches('/').to_owned());
+    let status_text = me
+        .status
+        .as_ref()
+        .and_then(|x| x.text.clone())
+        .map(|t| t.trim().to_owned())
+        .filter(|t| !t.is_empty());
+    let status_emoji = me
+        .status
+        .as_ref()
+        .and_then(|x| x.emoji.clone())
+        .filter(|e| !e.is_empty());
+    let files = s
+        .config
+        .as_ref()
+        .and_then(|c| c.files_url())
+        .map(|f| f.trim_end_matches('/').to_owned());
     // (lane accounts) the open one first (`getAccounts`); the others as the
     // list last saw them (`SavedAccount`), never from this account's store
     let open_id = s.store.me.clone();
@@ -97,15 +131,20 @@ fn build(state: &Entity<AppState>, cx: &mut App) -> Menu {
         .ordered()
         .iter()
         .map(|a| {
-            let own = open_id.as_deref() == Some(a.user_id.as_str()) && open_key.as_deref() == Some(a.key());
+            let own = open_id.as_deref() == Some(a.user_id.as_str())
+                && open_key.as_deref() == Some(a.key());
             let user = own.then(|| s.store.users.get(&a.user_id)).flatten();
             let name = user
                 .map(|u| u.display_name.clone().unwrap_or_else(|| u.username.clone()))
                 .or_else(|| (!a.name.is_empty()).then(|| a.name.clone()))
                 .or_else(|| (!a.username.is_empty()).then(|| a.username.clone()))
                 .unwrap_or_else(|| "…".to_owned());
-            let pic = if user.is_some() { crate::ui::avatar::user_avatar(s, &a.user_id, None) } else { a.avatar.clone() }
-                .or_else(|| Some(crate::ui::avatar::default_avatar_for(&a.user_id)));
+            let pic = if user.is_some() {
+                crate::ui::avatar::user_avatar(s, &a.user_id, None)
+            } else {
+                a.avatar.clone()
+            }
+            .or_else(|| Some(crate::ui::avatar::default_avatar_for(&a.user_id)));
             (a.key().to_owned(), name, pic, a.elsewhere())
         })
         .collect();
@@ -120,11 +159,16 @@ fn build(state: &Entity<AppState>, cx: &mut App) -> Menu {
         let selected = shown == value;
         entries.push(custom(move |_, _| {
             let st = st.clone();
-            status_row(value, label, hint, colour, selected, clearing, move |cx| select(&st, value, cx)).into_any_element()
+            status_row(value, label, hint, colour, selected, clearing, move |cx| {
+                select(&st, value, cx)
+            })
+            .into_any_element()
         }));
     }
     if let Some(e) = error {
-        entries.push(custom(move |_, _| notice(e.clone(), true).into_any_element()));
+        entries.push(custom(move |_, _| {
+            notice(e.clone(), true).into_any_element()
+        }));
     }
     entries.push(Entry::Divider);
     // the status text, or "Add status text"
@@ -137,18 +181,29 @@ fn build(state: &Entity<AppState>, cx: &mut App) -> Menu {
         entries.push(custom(move |_, _| {
             let st = st.clone();
             let text: AnyElement = match (&emoji, &line) {
-                (None, None) => div().truncate().child(t("Add status text").into_owned()).into_any_element(),
+                (None, None) => div()
+                    .truncate()
+                    .child(t("Add status text").into_owned())
+                    .into_any_element(),
                 _ => crate::ui::kit::hrow()
                     .min_w_0()
                     .gap(px(4.))
-                    .when_some(emoji.clone(), |d, e| d.child(emoji_mark(&e, files.as_deref())))
+                    .when_some(emoji.clone(), |d, e| {
+                        d.child(emoji_mark(&e, files.as_deref()))
+                    })
                     .when_some(line.clone(), |d, l| d.child(div().truncate().child(l)))
                     .into_any_element(),
             };
-            action_row("menu-edit-status", "pencil-simple", text, busy, move |window, cx| {
-                super::close(cx);
-                crate::ui::modals::account::open_custom_status(window, cx, &st);
-            })
+            action_row(
+                "menu-edit-status",
+                "pencil-simple",
+                text,
+                busy,
+                move |window, cx| {
+                    super::close(cx);
+                    crate::ui::modals::account::open_custom_status(window, cx, &st);
+                },
+            )
             .into_any_element()
         }));
     }
@@ -157,8 +212,14 @@ fn build(state: &Entity<AppState>, cx: &mut App) -> Menu {
         let busy = pending.is_some() || clearing;
         entries.push(custom(move |_, _| {
             let st = st.clone();
-            action_row("menu-clear-status", "trash", label_text(t("Clear status").into_owned()), busy, move |_, cx| clear_status(&st, cx))
-                .into_any_element()
+            action_row(
+                "menu-clear-status",
+                "trash",
+                label_text(t("Clear status").into_owned()),
+                busy,
+                move |_, cx| clear_status(&st, cx),
+            )
+            .into_any_element()
         }));
     }
     entries.push(Entry::Divider);
@@ -166,19 +227,35 @@ fn build(state: &Entity<AppState>, cx: &mut App) -> Menu {
         let st = state.clone();
         entries.push(custom(move |_, _| {
             let st = st.clone();
-            action_row("menu-edit-profile", "user-circle", label_text(t("Edit profile").into_owned()), false, move |_, cx| {
-                super::close(cx);
-                st.update(cx, |s, cx| s.open_settings(SettingsTarget::User("profile".into()), cx));
-            })
+            action_row(
+                "menu-edit-profile",
+                "user-circle",
+                label_text(t("Edit profile").into_owned()),
+                false,
+                move |_, cx| {
+                    super::close(cx);
+                    st.update(cx, |s, cx| {
+                        s.open_settings(SettingsTarget::User("profile".into()), cx)
+                    });
+                },
+            )
             .into_any_element()
         }));
         let st = state.clone();
         entries.push(custom(move |_, _| {
             let st = st.clone();
-            action_row("menu-settings", "gear-six", label_text(t("User settings").into_owned()), false, move |_, cx| {
-                super::close(cx);
-                st.update(cx, |s, cx| s.open_settings(SettingsTarget::User("account".into()), cx));
-            })
+            action_row(
+                "menu-settings",
+                "gear-six",
+                label_text(t("User settings").into_owned()),
+                false,
+                move |_, cx| {
+                    super::close(cx);
+                    st.update(cx, |s, cx| {
+                        s.open_settings(SettingsTarget::User("account".into()), cx)
+                    });
+                },
+            )
             .into_any_element()
         }));
     }
@@ -188,14 +265,33 @@ fn build(state: &Entity<AppState>, cx: &mut App) -> Menu {
         let words = crate::ui::kit::hrow()
             .flex_1()
             .min_w_0()
-            .child(div().flex_1().truncate().child(t("Switch accounts").into_owned()))
+            .child(
+                div()
+                    .flex_1()
+                    .truncate()
+                    .child(t("Switch accounts").into_owned()),
+            )
             // the caret turns over when open
-            .child(div().flex_none().child(icons::icon(if accounts_open { "caret-up" } else { "caret-down" }, 14., look::fg_secondary())))
+            .child(div().flex_none().child(icons::icon(
+                if accounts_open {
+                    "caret-up"
+                } else {
+                    "caret-down"
+                },
+                14.,
+                look::fg_secondary(),
+            )))
             .into_any_element();
-        action_row("menu-switch-accounts", "users", words, false, move |_, cx| {
-            with(|l| l.accounts_open = !l.accounts_open);
-            super::refresh(cx);
-        })
+        action_row(
+            "menu-switch-accounts",
+            "users",
+            words,
+            false,
+            move |_, cx| {
+                with(|l| l.accounts_open = !l.accounts_open);
+                super::refresh(cx);
+            },
+        )
         .into_any_element()
     }));
     if accounts_open {
@@ -215,55 +311,91 @@ fn build(state: &Entity<AppState>, cx: &mut App) -> Menu {
                     .flex_1()
                     .min_w_0()
                     .gap(px(12.))
-                    .child(div().flex_1().min_w_0().truncate().when(crate::ui::dir_text::has_arabic(&name), |d| d.flex().when(rtl, |d| d.justify_end())).child(crate::ui::dir_text::auto_one(&name)))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .when(crate::ui::dir_text::has_arabic(&name), |d| {
+                                d.flex().when(rtl, |d| d.justify_end())
+                            })
+                            .child(crate::ui::dir_text::auto_one(&name)),
+                    )
                     // an account on another server says where it is
                     .children(host.clone().map(|h| {
-                        div().flex_none().max_w(px(120.)).truncate().text_size(px(12.)).text_color(p.fg_muted).child(h)
+                        div()
+                            .flex_none()
+                            .max_w(px(120.))
+                            .truncate()
+                            .text_size(px(12.))
+                            .text_color(p.fg_muted)
+                            .child(h)
                     }))
                     .into_any_element();
-                group = group.child(row_with(
-                    SharedString::from(format!("menu-account-{id}")),
-                    picture,
-                    words,
-                    switching,
-                    move |_, cx| {
-                        if is_active {
+                group = group.child(
+                    row_with(
+                        SharedString::from(format!("menu-account-{id}")),
+                        picture,
+                        words,
+                        switching,
+                        move |_, cx| {
+                            if is_active {
+                                super::close(cx);
+                                return;
+                            }
+                            with(|l| l.switching = true);
                             super::close(cx);
-                            return;
-                        }
-                        with(|l| l.switching = true);
-                        super::close(cx);
-                        let uid = uid.clone();
-                        st.update(cx, |s, cx| s.switch_account(&uid, cx));
-                    },
-                )
-                // (lane sweep) Maher's rule: the open account wears the accent
-                // border, no check
-                .rounded(px(8.))
-                .border_1()
-                .border_color(if is_active { crate::ui::frame::tok::accent() } else { gpui::transparent_black() }));
+                            let uid = uid.clone();
+                            st.update(cx, |s, cx| s.switch_account(&uid, cx));
+                        },
+                    )
+                    // (lane sweep) Maher's rule: the open account wears the accent
+                    // border, no check
+                    .rounded(px(8.))
+                    .border_1()
+                    .border_color(if is_active {
+                        crate::ui::frame::tok::accent()
+                    } else {
+                        gpui::transparent_black()
+                    }),
+                );
             }
             if can_add {
                 let st = st.clone();
-                group = group.child(action_row("menu-add-account", "plus", label_text(t("Add an account").into_owned()), switching, move |_, cx| {
-                    with(|l| l.switching = true);
-                    super::close(cx);
-                    st.update(cx, |s, cx| s.add_account(cx));
-                }));
+                group = group.child(action_row(
+                    "menu-add-account",
+                    "plus",
+                    label_text(t("Add an account").into_owned()),
+                    switching,
+                    move |_, cx| {
+                        with(|l| l.switching = true);
+                        super::close(cx);
+                        st.update(cx, |s, cx| s.add_account(cx));
+                    },
+                ));
             } else {
                 group = group.child(notice(
                     t_args(
                         "You can be signed in to up to {MAX_ACCOUNTS} accounts on one device.",
-                        &[("MAX_ACCOUNTS", zrzur_i18n::Arg::from(crate::ui::modals::account::MAX_ACCOUNTS))],
+                        &[(
+                            "MAX_ACCOUNTS",
+                            zrzur_i18n::Arg::from(crate::ui::modals::account::MAX_ACCOUNTS),
+                        )],
                     ),
                     false,
                 ));
             }
             let st = st.clone();
-            group = group.child(action_row("menu-manage-accounts", "gear-six", label_text(t("Manage accounts").into_owned()), false, move |window, cx| {
-                super::close(cx);
-                crate::ui::modals::account::open_switch_accounts(window, cx, &st);
-            }));
+            group = group.child(action_row(
+                "menu-manage-accounts",
+                "gear-six",
+                label_text(t("Manage accounts").into_owned()),
+                false,
+                move |window, cx| {
+                    super::close(cx);
+                    crate::ui::modals::account::open_switch_accounts(window, cx, &st);
+                },
+            ));
             group.into_any_element()
         }));
     }
@@ -272,7 +404,11 @@ fn build(state: &Entity<AppState>, cx: &mut App) -> Menu {
     // `width: min(280px, 100vw - 24px)`
     menu.min_w = 280.;
     menu.max_w = Some(280.);
-    menu.anchor = if crate::ui::is_rtl() { gpui::Anchor::BottomRight } else { gpui::Anchor::BottomLeft };
+    menu.anchor = if crate::ui::is_rtl() {
+        gpui::Anchor::BottomRight
+    } else {
+        gpui::Anchor::BottomLeft
+    };
     menu
 }
 
@@ -291,15 +427,26 @@ fn select(state: &Entity<AppState>, value: &'static str, cx: &mut App) {
         .and_then(|u| u.status.as_ref())
         .and_then(|x| x.presence.as_ref())
         .map(|p| format!("{p:?}"))
-        .or_else(|| state.read(cx).store.me().filter(|u| u.online).map(|_| "Online".to_owned()));
+        .or_else(|| {
+            state
+                .read(cx)
+                .store
+                .me()
+                .filter(|u| u.online)
+                .map(|_| "Online".to_owned())
+        });
     super::close(cx);
     if current.as_deref() == Some(value) {
         return;
     }
     with(|l| l.pending = Some(value));
     let body = serde_json::json!({ "status": { "presence": value } });
-    let Ok(data) = serde_json::from_value::<zrzur_core::models::DataEditUser>(body.clone()) else { return };
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Ok(data) = serde_json::from_value::<zrzur_core::models::DataEditUser>(body.clone()) else {
+        return;
+    };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     // (lane people) the dot changes everywhere at once (optimistic); a
     // failure puts the old one back
     let before = state.update(cx, |s, cx| {
@@ -319,11 +466,21 @@ fn select(state: &Entity<AppState>, value: &'static str, cx: &mut App) {
             Ok(Err(e)) => {
                 crate::ui::people::restore_me(s, before);
                 let text = crate::errors::error_text(&e);
-                s.show_error(if text.is_empty() { t("Couldn't update your status. Please try again.").into_owned() } else { text }, cx);
+                s.show_error(
+                    if text.is_empty() {
+                        t("Couldn't update your status. Please try again.").into_owned()
+                    } else {
+                        text
+                    },
+                    cx,
+                );
             }
             Err(_) => {
                 crate::ui::people::restore_me(s, before);
-                s.show_error(t("Couldn't update your status. Please try again.").into_owned(), cx)
+                s.show_error(
+                    t("Couldn't update your status. Please try again.").into_owned(),
+                    cx,
+                )
             }
         });
     })
@@ -333,8 +490,12 @@ fn select(state: &Entity<AppState>, value: &'static str, cx: &mut App) {
 /// `clearStatus`: removes the status text; the menu stays open until it is done.
 fn clear_status(state: &Entity<AppState>, cx: &mut App) {
     let body = serde_json::json!({ "remove": ["StatusText"] });
-    let Ok(data) = serde_json::from_value::<zrzur_core::models::DataEditUser>(body.clone()) else { return };
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Ok(data) = serde_json::from_value::<zrzur_core::models::DataEditUser>(body.clone()) else {
+        return;
+    };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     // (lane people) gone at once everywhere; back when it fails
     let before = state.update(cx, |s, cx| {
         let b = crate::ui::people::apply_my_status(s, &body);
@@ -368,7 +529,13 @@ fn clear_status(state: &Entity<AppState>, cx: &mut App) {
             if ok {
                 super::close(cx);
             } else if let Some(text) = failed {
-                with(|l| l.error = Some(if text.is_empty() { t("Couldn't clear your status. Please try again.").into_owned() } else { text }));
+                with(|l| {
+                    l.error = Some(if text.is_empty() {
+                        t("Couldn't clear your status. Please try again.").into_owned()
+                    } else {
+                        text
+                    })
+                });
                 super::refresh(cx);
             }
         });
@@ -396,14 +563,25 @@ fn status_row(
         .px(px(10.))
         .py(px(6.))
         .rounded(px(8.))
-        .text_color(if selected { look::fg_primary() } else { look::fg_secondary() })
+        .text_color(if selected {
+            look::fg_primary()
+        } else {
+            look::fg_secondary()
+        })
         .cursor_pointer()
         .hover(|d| d.bg(look::float_hover()).text_color(look::fg_primary()))
         .when(disabled, |d| d.opacity(0.5).cursor_default())
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .when(!disabled, |d| d.on_click(move |_, _, cx| on(cx)))
         // `UserStatus size="14"` in an 18 px slot
-        .child(div().w(px(18.)).flex_none().flex().justify_center().child(div().size(px(10.)).rounded_full().bg(colour)))
+        .child(
+            div()
+                .w(px(18.))
+                .flex_none()
+                .flex()
+                .justify_center()
+                .child(div().size(px(10.)).rounded_full().bg(colour)),
+        )
         .child(
             v_flex()
                 .flex_1()
@@ -414,21 +592,40 @@ fn status_row(
                     div()
                         .text_size(px(13.))
                         .line_height(px(20.))
-                        .font_weight(if selected { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
+                        .font_weight(if selected {
+                            FontWeight::SEMIBOLD
+                        } else {
+                            FontWeight::MEDIUM
+                        })
                         .child(t(label).into_owned()),
                 )
                 .when_some(hint, |d, h| {
-                    d.child(div().text_size(px(11.)).line_height(px(16.)).text_color(look::fg_muted()).child(t(h).into_owned()))
+                    d.child(
+                        div()
+                            .text_size(px(11.))
+                            .line_height(px(16.))
+                            .text_color(look::fg_muted())
+                            .child(t(h).into_owned()),
+                    )
                 }),
         )
         // (lane sweep, Maher: no check marks) the chosen status is a selected
         // row: accent border, no check
         .border_1()
-        .border_color(if selected { crate::ui::frame::tok::accent() } else { gpui::transparent_black() })
+        .border_color(if selected {
+            crate::ui::frame::tok::accent()
+        } else {
+            gpui::transparent_black()
+        })
 }
 
 fn label_text(text: String) -> AnyElement {
-    div().flex_1().min_w_0().truncate().child(text).into_any_element()
+    div()
+        .flex_1()
+        .min_w_0()
+        .truncate()
+        .child(text)
+        .into_any_element()
 }
 
 /// `Action`: a 26 px icon tile and its words
@@ -441,7 +638,9 @@ fn action_row(
 ) -> gpui::Stateful<gpui::Div> {
     // (lane fixQ) the settings gear turns on hover, as every gear does
     if crate::ui::kit::alive::is_gear(glyph) {
-        let picture = crate::ui::kit::alive::gear(id, 16., look::fg_secondary(), look::fg_primary()).into_any_element();
+        let picture =
+            crate::ui::kit::alive::gear(id, 16., look::fg_secondary(), look::fg_primary())
+                .into_any_element();
         return row_with(SharedString::from(id), picture, words, disabled, on)
             .relative()
             .when(!disabled, |d| d.child(crate::ui::kit::alive::sensor(id)));
@@ -474,7 +673,9 @@ fn row_with(
         .hover(|d| d.bg(look::float_hover()).text_color(look::fg_primary()))
         .when(disabled, |d| d.opacity(0.5).cursor_default())
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .when(!disabled, |d| d.on_click(move |_, window, cx| on(window, cx)))
+        .when(!disabled, |d| {
+            d.on_click(move |_, window, cx| on(window, cx))
+        })
         .child(
             div()
                 .flex_none()
@@ -501,7 +702,11 @@ fn notice(text: String, error: bool) -> gpui::Div {
         .border_1()
         .border_color(crate::ui::frame::tok::border_subtle())
         .text_size(px(12.))
-        .text_color(if error { look::danger() } else { look::fg_secondary() })
+        .text_color(if error {
+            look::danger()
+        } else {
+            look::fg_secondary()
+        })
         .when(crate::ui::is_rtl(), |d| d.text_right())
         .child(text)
 }
@@ -511,7 +716,10 @@ fn notice(text: String, error: bool) -> gpui::Div {
 fn emoji_mark(emoji: &str, files: Option<&str>) -> AnyElement {
     let custom = emoji.len() == 26 && emoji.chars().all(|c| c.is_ascii_alphanumeric());
     match files.filter(|_| custom) {
-        Some(base) => img(SharedString::from(format!("{base}/emojis/{emoji}"))).size(px(16.)).flex_none().into_any_element(),
+        Some(base) => img(SharedString::from(format!("{base}/emojis/{emoji}")))
+            .size(px(16.))
+            .flex_none()
+            .into_any_element(),
         None => crate::ui::emoji_box::unicode(emoji, 16.),
     }
 }
@@ -523,11 +731,14 @@ thread_local! {
 /// Drawn inside the card the menu opens from (absolute, full size): it
 /// remembers where the card is, for [`card_corner`].
 pub fn card_probe() -> impl IntoElement {
-    gpui::canvas(|bounds, _, _| CARD.with(|c| c.set(Some(bounds))), |_, _, _, _| {})
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full()
+    gpui::canvas(
+        |bounds, _, _| CARD.with(|c| c.set(Some(bounds))),
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
 }
 
 /// The card's top-start corner (top-right in Arabic), or the pointer.

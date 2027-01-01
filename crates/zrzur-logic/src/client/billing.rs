@@ -431,12 +431,20 @@ pub mod api {
     /// whether it can still be redeemed. The code goes in the body, never
     /// in the path, so no proxy log holds it (K35)
     pub fn gift(code: &str) -> ApiRequest {
-        ApiRequest::new(Method::Post, "/billing/gifts/lookup", Some(json!({ "code": code })))
+        ApiRequest::new(
+            Method::Post,
+            "/billing/gifts/lookup",
+            Some(json!({ "code": code })),
+        )
     }
 
     /// `POST /billing/gifts/redeem` `{ code }` (the code in the body, K35)
     pub fn redeem_gift(code: &str) -> ApiRequest {
-        ApiRequest::new(Method::Post, "/billing/gifts/redeem", Some(json!({ "code": code })))
+        ApiRequest::new(
+            Method::Post,
+            "/billing/gifts/redeem",
+            Some(json!({ "code": code })),
+        )
     }
 }
 

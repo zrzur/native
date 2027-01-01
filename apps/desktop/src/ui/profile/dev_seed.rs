@@ -19,18 +19,25 @@ const TERMS: &str = "2026-11-15";
 
 pub fn seed(state: &Entity<AppState>, kind: &str, path: &str, name: &str, cx: &mut App) {
     let s = state.read(cx);
-    let (Some(api), Some(base)) = (s.api.clone(), s.config.as_ref().and_then(|c| c.files_url())) else {
+    let (Some(api), Some(base)) = (s.api.clone(), s.config.as_ref().and_then(|c| c.files_url()))
+    else {
         log::warn!("seed-design: not signed in");
         return;
     };
     let (kind, path, name) = (kind.to_owned(), path.to_owned(), name.to_owned());
-    if !matches!(kind.as_str(), "decorations" | "nameplates" | "effects" | "frames") {
+    if !matches!(
+        kind.as_str(),
+        "decorations" | "nameplates" | "effects" | "frames"
+    ) {
         log::warn!("seed-design: unknown kind");
         return;
     }
     let fut = async move {
-        let bytes = std::fs::read(&path).map_err(|e| zrzur_core::ApiError::Decode(e.to_string()))?;
-        let file = api.upload(&base, "decorations", "design.png", &bytes, "image/png").await?;
+        let bytes =
+            std::fs::read(&path).map_err(|e| zrzur_core::ApiError::Decode(e.to_string()))?;
+        let file = api
+            .upload(&base, "decorations", "design.png", &bytes, "image/png")
+            .await?;
         let body = json!({
             "name": name,
             "file": file,
@@ -39,7 +46,13 @@ pub fn seed(state: &Entity<AppState>, kind: &str, path: &str, name: &str, cx: &m
             "rights": { "confirmed": true, "terms_version": TERMS },
         });
         let item: Value = api.publish_community_item(&kind, body).await?;
-        Ok::<_, zrzur_core::ApiError>(item.get("_id").or_else(|| item.get("id")).and_then(Value::as_str).unwrap_or("?").to_owned())
+        Ok::<_, zrzur_core::ApiError>(
+            item.get("_id")
+                .or_else(|| item.get("id"))
+                .and_then(Value::as_str)
+                .unwrap_or("?")
+                .to_owned(),
+        )
     };
     cx.spawn(async move |_cx| match crate::runtime::run(fut).await {
         Ok(Ok(id)) => log::info!("seed-design: published {id}"),
@@ -50,7 +63,9 @@ pub fn seed(state: &Entity<AppState>, kind: &str, path: &str, name: &str, cx: &m
 }
 
 pub fn unseed(state: &Entity<AppState>, id: &str, cx: &mut App) {
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     if !id.chars().all(|c| c.is_ascii_alphanumeric()) {
         return;
     }

@@ -27,9 +27,9 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use gpui::{
-    AnyElement, App, BoxShadow, Bounds, DispatchPhase, Entity, InteractiveElement, IntoElement, MouseButton, MouseMoveEvent,
-    MouseUpEvent, ParentElement, Pixels, ScrollHandle, SharedString, Styled, Subscription, anchored, canvas, deferred, div,
-    point, prelude::FluentBuilder, px,
+    AnyElement, App, Bounds, BoxShadow, DispatchPhase, Entity, InteractiveElement, IntoElement,
+    MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, ScrollHandle, SharedString,
+    Styled, Subscription, anchored, canvas, deferred, div, point, prelude::FluentBuilder, px,
 };
 use zrzur_core::models as v0;
 use zrzur_core::permissions::{Permission, Perms};
@@ -171,7 +171,12 @@ pub fn begin_list(server: &str, enabled: bool, handle: &ScrollHandle) -> Frame {
         st.enabled = enabled;
         st.lists.clear();
         st.cats.clear();
-        let mut frame = Frame { armed: false, folded: false, show_empty_default: false, reference: 0. };
+        let mut frame = Frame {
+            armed: false,
+            folded: false,
+            show_empty_default: false,
+            reference: 0.,
+        };
         if let Some(d) = st.drag.as_mut().filter(|d| d.server == server) {
             frame.armed = true;
             frame.folded = d.kind == DragKind::Category;
@@ -190,7 +195,11 @@ pub fn begin_list(server: &str, enabled: bool, handle: &ScrollHandle) -> Frame {
             }
         }
         frame.reference = f32::from(handle.offset().y);
-        if let Some(d) = st.drag.as_mut().filter(|d| d.server == server && d.released.is_none()) {
+        if let Some(d) = st
+            .drag
+            .as_mut()
+            .filter(|d| d.server == server && d.released.is_none())
+        {
             place(d, &st.sections, frame.reference);
         }
         frame
@@ -198,11 +207,22 @@ pub fn begin_list(server: &str, enabled: bool, handle: &ScrollHandle) -> Frame {
 }
 
 /// The order to draw: the server's layout, or the drag's while one runs.
-pub fn order(server: &str, base: Vec<(Option<(String, String)>, Vec<String>)>) -> Vec<(Option<(String, String)>, Vec<String>)> {
+pub fn order(
+    server: &str,
+    base: Vec<(Option<(String, String)>, Vec<String>)>,
+) -> Vec<(Option<(String, String)>, Vec<String>)> {
     with(|st| {
-        let Some(d) = st.drag.as_ref().filter(|d| d.server == server) else { return base };
+        let Some(d) = st.drag.as_ref().filter(|d| d.server == server) else {
+            return base;
+        };
         let titles: HashMap<String, String> = base.iter().filter_map(|(c, _)| c.clone()).collect();
-        let list = |id: &str| d.lists.iter().find(|(l, _)| l == id).map(|(_, ids)| ids.clone()).unwrap_or_default();
+        let list = |id: &str| {
+            d.lists
+                .iter()
+                .find(|(l, _)| l == id)
+                .map(|(_, ids)| ids.clone())
+                .unwrap_or_default()
+        };
         let mut out = vec![(None, list(DEFAULT_ID))];
         for cat in &d.cats {
             if let Some(title) = titles.get(cat) {
@@ -224,7 +244,11 @@ pub fn order(server: &str, base: Vec<(Option<(String, String)>, Vec<String>)>) -
 /// Whether this channel's row is the open slot of a drag (it stays drawn
 /// even in a closed category).
 pub fn is_slot(id: &str) -> bool {
-    with(|st| st.drag.as_ref().is_some_and(|d| d.kind == DragKind::Channel && d.id == id))
+    with(|st| {
+        st.drag
+            .as_ref()
+            .is_some_and(|d| d.kind == DragKind::Channel && d.id == id)
+    })
 }
 
 /// Put in a section before its rows: marks the section (its list id, or
@@ -237,7 +261,10 @@ pub fn section_probe(list: &str, handle: &ScrollHandle) -> AnyElement {
     canvas(
         move |b, _, _| {
             let rel = f32::from(b.origin.y) - f32::from(handle.offset().y);
-            with(|st| st.sections.insert(list.clone(), (rel, f32::from(b.size.height))));
+            with(|st| {
+                st.sections
+                    .insert(list.clone(), (rel, f32::from(b.size.height)))
+            });
         },
         |_, _, _, _| {},
     )
@@ -256,20 +283,34 @@ pub fn row(id: &str, el: AnyElement, frame: &Frame) -> AnyElement {
             ids.push(id.to_owned());
         }
     });
-    glide::glide(glide_key(DragKind::Channel, id), el, Axis::Vertical, frame.armed, frame.reference, logic::GLIDE_MS, EASE)
-        .into_any_element()
+    glide::glide(
+        glide_key(DragKind::Channel, id),
+        el,
+        Axis::Vertical,
+        frame.armed,
+        frame.reference,
+        logic::GLIDE_MS,
+        EASE,
+    )
+    .into_any_element()
 }
 
 fn probe(key: String) -> AnyElement {
-    canvas(move |b, _, _| with(|st| st.faces.insert(key.clone(), b)), |_, _, _, _| {})
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full()
-        .into_any_element()
+    canvas(
+        move |b, _, _| with(|st| st.faces.insert(key.clone(), b)),
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+    .into_any_element()
 }
 
-fn press(kind: DragKind, id: String) -> impl Fn(&gpui::MouseDownEvent, &mut gpui::Window, &mut App) + 'static {
+fn press(
+    kind: DragKind,
+    id: String,
+) -> impl Fn(&gpui::MouseDownEvent, &mut gpui::Window, &mut App) + 'static {
     move |ev, window, _| {
         let m = ev.modifiers;
         if !logic::mouse_may_start(0, m.control, m.platform, m.shift, m.alt) {
@@ -279,7 +320,13 @@ fn press(kind: DragKind, id: String) -> impl Fn(&gpui::MouseDownEvent, &mut gpui
             if !st.enabled || st.drag.is_some() {
                 return false;
             }
-            st.press = Some(Press { server: st.server.clone(), kind, id: id.clone(), x: f32::from(ev.position.x), y: f32::from(ev.position.y) });
+            st.press = Some(Press {
+                server: st.server.clone(),
+                kind,
+                id: id.clone(),
+                x: f32::from(ev.position.x),
+                y: f32::from(ev.position.y),
+            });
             true
         });
         if ok {
@@ -290,13 +337,18 @@ fn press(kind: DragKind, id: String) -> impl Fn(&gpui::MouseDownEvent, &mut gpui
 
 /// The slot's look: the accent place, exactly the face's size.
 fn slot_mark() -> gpui::Div {
-    div().absolute().inset_0().rounded(px(8.)).bg(tok::accent().opacity(0.12)).shadow(vec![BoxShadow {
-        color: tok::accent().opacity(0.55),
-        offset: point(px(0.), px(0.)),
-        blur_radius: px(0.),
-        spread_radius: px(1.5),
-        inset: true,
-    }])
+    div()
+        .absolute()
+        .inset_0()
+        .rounded(px(8.))
+        .bg(tok::accent().opacity(0.12))
+        .shadow(vec![BoxShadow {
+            color: tok::accent().opacity(0.55),
+            offset: point(px(0.), px(0.)),
+            blur_radius: px(0.),
+            spread_radius: px(1.5),
+            inset: true,
+        }])
 }
 
 /// A channel's face (the row button and its tools): where a press starts a
@@ -309,7 +361,9 @@ pub fn face(id: &str, el: gpui::Div) -> AnyElement {
         .relative()
         .on_mouse_down(MouseButton::Left, press(DragKind::Channel, id.to_owned()));
     if slot {
-        d.child(el.invisible()).child(slot_mark().left(px(8.)).right(px(8.))).into_any_element()
+        d.child(el.invisible())
+            .child(slot_mark().left(px(8.)).right(px(8.)))
+            .into_any_element()
     } else {
         d.child(el).into_any_element()
     }
@@ -319,15 +373,31 @@ pub fn face(id: &str, el: gpui::Div) -> AnyElement {
 /// when it moves.
 pub fn head(cat: &str, el: AnyElement, frame: &Frame) -> AnyElement {
     with(|st| st.cats.push(cat.to_owned()));
-    let slot = with(|st| st.drag.as_ref().is_some_and(|d| d.kind == DragKind::Category && d.id == cat));
+    let slot = with(|st| {
+        st.drag
+            .as_ref()
+            .is_some_and(|d| d.kind == DragKind::Category && d.id == cat)
+    });
     let inner = div()
         .id(SharedString::from(format!("dnd-head:{cat}")))
         .relative()
         .on_mouse_down(MouseButton::Left, press(DragKind::Category, cat.to_owned()))
         .child(probe(face_key(DragKind::Category, cat)));
-    let inner = if slot { inner.child(div().invisible().child(el)).child(slot_mark()) } else { inner.child(el) };
-    glide::glide(glide_key(DragKind::Category, cat), inner, Axis::Vertical, frame.armed, frame.reference, logic::GLIDE_MS, EASE)
-        .into_any_element()
+    let inner = if slot {
+        inner.child(div().invisible().child(el)).child(slot_mark())
+    } else {
+        inner.child(el)
+    };
+    glide::glide(
+        glide_key(DragKind::Category, cat),
+        inner,
+        Axis::Vertical,
+        frame.armed,
+        frame.reference,
+        logic::GLIDE_MS,
+        EASE,
+    )
+    .into_any_element()
 }
 
 /// The lists a drag starts with. The server's own group is not drawn while
@@ -361,7 +431,14 @@ fn place(d: &mut Drag, sections: &HashMap<String, (f32, f32)>, reference: f32) {
                         accepts: Accepts::Any,
                         rows: ids
                             .iter()
-                            .filter_map(|id| pos(glide_key(DragKind::Channel, id)).map(|(top, height)| RowBox { id: id.clone(), top, height, visible: true }))
+                            .filter_map(|id| {
+                                pos(glide_key(DragKind::Channel, id)).map(|(top, height)| RowBox {
+                                    id: id.clone(),
+                                    top,
+                                    height,
+                                    visible: true,
+                                })
+                            })
                             .collect(),
                     })
                 })
@@ -370,9 +447,15 @@ fn place(d: &mut Drag, sections: &HashMap<String, (f32, f32)>, reference: f32) {
             let (slot_list, slot_next) = d
                 .lists
                 .iter()
-                .find_map(|(l, ids)| ids.iter().position(|x| *x == d.id).map(|i| (l.clone(), ids.get(i + 1).cloned())))
+                .find_map(|(l, ids)| {
+                    ids.iter()
+                        .position(|x| *x == d.id)
+                        .map(|i| (l.clone(), ids.get(i + 1).cloned()))
+                })
                 .unwrap_or_default();
-            if let Some(p) = logic::place_channel(&boxes, &d.id, None, &slot_list, slot_next.as_deref(), at) {
+            if let Some(p) =
+                logic::place_channel(&boxes, &d.id, None, &slot_list, slot_next.as_deref(), at)
+            {
                 for (_, ids) in d.lists.iter_mut() {
                     ids.retain(|x| *x != d.id);
                 }
@@ -385,9 +468,19 @@ fn place(d: &mut Drag, sections: &HashMap<String, (f32, f32)>, reference: f32) {
             let boxes: Vec<CategoryBox> = d
                 .cats
                 .iter()
-                .filter_map(|c| sections.get(c).map(|(top, height)| CategoryBox { id: c.clone(), top: *top, height: *height }))
+                .filter_map(|c| {
+                    sections.get(c).map(|(top, height)| CategoryBox {
+                        id: c.clone(),
+                        top: *top,
+                        height: *height,
+                    })
+                })
                 .collect();
-            let next = d.cats.iter().position(|x| *x == d.id).and_then(|i| d.cats.get(i + 1).cloned());
+            let next = d
+                .cats
+                .iter()
+                .position(|x| *x == d.id)
+                .and_then(|i| d.cats.get(i + 1).cloned());
             if let Some(before) = logic::place_category(&boxes, &d.id, next.as_deref(), at) {
                 logic::insert_before(&mut d.cats, &d.id, before.as_deref());
             }
@@ -406,9 +499,11 @@ fn begin(p: Press, pointer: (f32, f32), cx: &mut App) {
         let lists = with_own_group(st.lists.clone());
         let cats = st.cats.clone();
         let (home_list, home_next) = match p.kind {
-            DragKind::Channel => lists
-                .iter()
-                .find_map(|(l, ids)| ids.iter().position(|x| *x == p.id).map(|i| (l.clone(), ids.get(i + 1).cloned())))?,
+            DragKind::Channel => lists.iter().find_map(|(l, ids)| {
+                ids.iter()
+                    .position(|x| *x == p.id)
+                    .map(|i| (l.clone(), ids.get(i + 1).cloned()))
+            })?,
             DragKind::Category => {
                 let i = cats.iter().position(|x| *x == p.id)?;
                 (String::new(), cats.get(i + 1).cloned())
@@ -424,7 +519,10 @@ fn begin(p: Press, pointer: (f32, f32), cx: &mut App) {
             home_cats: cats.clone(),
             lists,
             cats,
-            grab: (p.x - f32::from(face.origin.x), p.y - f32::from(face.origin.y)),
+            grab: (
+                p.x - f32::from(face.origin.x),
+                p.y - f32::from(face.origin.y),
+            ),
             origin: face,
             pointer,
             started: Instant::now(),
@@ -437,7 +535,9 @@ fn begin(p: Press, pointer: (f32, f32), cx: &mut App) {
     }
     // Escape puts it back
     let sub = cx.intercept_keystrokes(|ev, _, cx| {
-        if ev.keystroke.key == "escape" && with(|st| st.drag.as_ref().is_some_and(|d| d.released.is_none())) {
+        if ev.keystroke.key == "escape"
+            && with(|st| st.drag.as_ref().is_some_and(|d| d.released.is_none()))
+        {
             release(false);
             cx.stop_propagation();
             cx.refresh_windows();
@@ -448,16 +548,38 @@ fn begin(p: Press, pointer: (f32, f32), cx: &mut App) {
 
 /// The copy's top-left now (window), and its scale.
 fn ghost_at(d: &Drag, faces: &HashMap<String, Bounds<Pixels>>) -> ((f32, f32), f32, bool) {
-    let (dx, dy) = logic::ghost_offset(d.pointer, d.grab, (0., 0.), (f32::from(d.origin.origin.x), f32::from(d.origin.origin.y)));
-    let carried = (f32::from(d.origin.origin.x) + dx, f32::from(d.origin.origin.y) + dy);
-    let lift = if still() { 0. } else { eased(d.started.elapsed().as_secs_f32() * 1000. / ms(LIFT_MS)) * LIFT };
+    let (dx, dy) = logic::ghost_offset(
+        d.pointer,
+        d.grab,
+        (0., 0.),
+        (f32::from(d.origin.origin.x), f32::from(d.origin.origin.y)),
+    );
+    let carried = (
+        f32::from(d.origin.origin.x) + dx,
+        f32::from(d.origin.origin.y) + dy,
+    );
+    let lift = if still() {
+        0.
+    } else {
+        eased(d.started.elapsed().as_secs_f32() * 1000. / ms(LIFT_MS)) * LIFT
+    };
     match &d.released {
         None => (carried, 1. + lift, false),
         Some(r) => {
-            let t = if still() { 1. } else { r.at.elapsed().as_secs_f32() * 1000. / ms(logic::SETTLE_MS) };
-            let to = faces.get(&face_key(d.kind, &d.id)).map(|b| (f32::from(b.origin.x), f32::from(b.origin.y))).unwrap_or(r.from);
+            let t = if still() {
+                1.
+            } else {
+                r.at.elapsed().as_secs_f32() * 1000. / ms(logic::SETTLE_MS)
+            };
+            let to = faces
+                .get(&face_key(d.kind, &d.id))
+                .map(|b| (f32::from(b.origin.x), f32::from(b.origin.y)))
+                .unwrap_or(r.from);
             let e = eased(t);
-            let at = (r.from.0 + (to.0 - r.from.0) * e, r.from.1 + (to.1 - r.from.1) * e);
+            let at = (
+                r.from.0 + (to.0 - r.from.0) * e,
+                r.from.1 + (to.1 - r.from.1) * e,
+            );
             (at, 1. + LIFT * (1. - e), t >= 1.)
         }
     }
@@ -479,7 +601,11 @@ fn release(keep: bool) {
         // a glide still running on the slot ends first: the copy lands where
         // the row will be
         glide::finish(&glide_key(d.kind, &d.id));
-        d.released = Some(Release { from, at: Instant::now(), keep });
+        d.released = Some(Release {
+            from,
+            at: Instant::now(),
+            keep,
+        });
     });
 }
 
@@ -520,11 +646,17 @@ fn read_drop(d: &Drag) -> Option<SidebarDrop> {
 /// The list's controller (put once beside the list): follows the hand,
 /// lets go, and draws the lifted copy.
 pub fn controller(state: &Entity<AppState>, s: &AppState, server: &str) -> Option<AnyElement> {
-    let busy = with(|st| st.press.is_some() || st.drag.as_ref().is_some_and(|d| d.server == server));
+    let busy =
+        with(|st| st.press.is_some() || st.drag.as_ref().is_some_and(|d| d.server == server));
     if !busy {
         return None;
     }
-    let (drag, faces) = with(|st| (st.drag.clone().filter(|d| d.server == server), st.faces.clone()));
+    let (drag, faces) = with(|st| {
+        (
+            st.drag.clone().filter(|d| d.server == server),
+            st.faces.clone(),
+        )
+    });
     let st_done = state.clone();
     let settled = drag.as_ref().is_some_and(|d| ghost_at(d, &faces).2);
     let listener = canvas(
@@ -537,7 +669,10 @@ pub fn controller(state: &Entity<AppState>, s: &AppState, server: &str) -> Optio
                 cx.defer(move |cx| finish(&st, cx));
             }
             window.request_animation_frame();
-            if !window.is_window_active() && !DEV.with(std::cell::Cell::get) && with(|st| st.drag.as_ref().is_some_and(|d| d.released.is_none())) {
+            if !window.is_window_active()
+                && !DEV.with(std::cell::Cell::get)
+                && with(|st| st.drag.as_ref().is_some_and(|d| d.released.is_none()))
+            {
                 release(false);
             }
             window.on_mouse_event(|ev: &MouseMoveEvent, phase, _, cx| {
@@ -546,7 +681,10 @@ pub fn controller(state: &Entity<AppState>, s: &AppState, server: &str) -> Optio
                 }
             });
             window.on_mouse_event(|ev: &MouseUpEvent, phase, _, cx| {
-                if phase != DispatchPhase::Capture || ev.button != MouseButton::Left || DEV.with(std::cell::Cell::get) {
+                if phase != DispatchPhase::Capture
+                    || ev.button != MouseButton::Left
+                    || DEV.with(std::cell::Cell::get)
+                {
                     return;
                 }
                 let dragging = with(|st| {
@@ -587,7 +725,10 @@ fn finish(state: &Entity<AppState>, cx: &mut App) {
 /// The lifted copy: the row's face, raised, a soft shadow, an accent edge.
 fn ghost(s: &AppState, d: &Drag, faces: &HashMap<String, Bounds<Pixels>>) -> AnyElement {
     let ((x, y), scale, _) = ghost_at(d, faces);
-    let (w, h) = (f32::from(d.origin.size.width), f32::from(d.origin.size.height));
+    let (w, h) = (
+        f32::from(d.origin.size.width),
+        f32::from(d.origin.size.height),
+    );
     let (sw, sh) = (w * scale, h * scale);
     let lift = ((scale - 1.) / LIFT).clamp(0., 1.);
     let shadow_on = if d.released.is_some() { 1. } else { lift };
@@ -596,34 +737,36 @@ fn ghost(s: &AppState, d: &Drag, faces: &HashMap<String, Bounds<Pixels>>) -> Any
         DragKind::Category => category_face(s, &d.server, &d.id),
     };
     deferred(
-        anchored().position(point(px(x - (sw - w) / 2.), px(y - (sh - h) / 2.))).child(
-            div()
-                .w(px(sw))
-                .h(px(sh))
-                .rounded(px(8.))
-                .overflow_hidden()
-                .bg(tok::bg_raised())
-                .cursor(gpui::CursorStyle::ClosedHand)
-                .flex()
-                .items_center()
-                .shadow(vec![
-                    BoxShadow {
-                        color: gpui::black().opacity(0.32 * shadow_on),
-                        offset: point(px(0.), px(10. * shadow_on)),
-                        blur_radius: px(28.),
-                        spread_radius: px(0.),
-                        inset: false,
-                    },
-                    BoxShadow {
-                        color: tok::accent().opacity(0.45),
-                        offset: point(px(0.), px(0.)),
-                        blur_radius: px(0.),
-                        spread_radius: px(1.),
-                        inset: false,
-                    },
-                ])
-                .child(div().w_full().child(content)),
-        ),
+        anchored()
+            .position(point(px(x - (sw - w) / 2.), px(y - (sh - h) / 2.)))
+            .child(
+                div()
+                    .w(px(sw))
+                    .h(px(sh))
+                    .rounded(px(8.))
+                    .overflow_hidden()
+                    .bg(tok::bg_raised())
+                    .cursor(gpui::CursorStyle::ClosedHand)
+                    .flex()
+                    .items_center()
+                    .shadow(vec![
+                        BoxShadow {
+                            color: gpui::black().opacity(0.32 * shadow_on),
+                            offset: point(px(0.), px(10. * shadow_on)),
+                            blur_radius: px(28.),
+                            spread_radius: px(0.),
+                            inset: false,
+                        },
+                        BoxShadow {
+                            color: tok::accent().opacity(0.45),
+                            offset: point(px(0.), px(0.)),
+                            blur_radius: px(0.),
+                            spread_radius: px(1.),
+                            inset: false,
+                        },
+                    ])
+                    .child(div().w_full().child(content)),
+            ),
     )
     .with_priority(3)
     .into_any_element()
@@ -636,7 +779,11 @@ fn channel_face(s: &AppState, id: &str) -> AnyElement {
         return div().into_any_element();
     };
     let rtl = crate::ui::is_rtl();
-    let glyph = if voice.is_some() { "speaker-high" } else { "hash" };
+    let glyph = if voice.is_some() {
+        "speaker-high"
+    } else {
+        "hash"
+    };
     crate::ui::sidebar::menu_button(
         SharedString::from(format!("dnd-ghost:{id}")),
         crate::ui::sidebar::Attention::Normal,
@@ -650,7 +797,9 @@ fn channel_face(s: &AppState, id: &str) -> AnyElement {
             .min_w_0()
             .truncate()
             .when(rtl, |d| d.text_right())
-            .when(crate::ui::dir_text::has_arabic(name), |d| d.flex().when(rtl, |d| d.justify_end()))
+            .when(crate::ui::dir_text::has_arabic(name), |d| {
+                d.flex().when(rtl, |d| d.justify_end())
+            })
             .child(crate::ui::dir_text::auto_one(name)),
     )
     .into_any_element()
@@ -676,9 +825,13 @@ fn category_face(s: &AppState, server: &str, id: &str) -> AnyElement {
         .text_size(px(12.))
         .font_weight(gpui::FontWeight::SEMIBOLD)
         .text_color(tok::fg_muted())
-        .child(crate::ui::frame::icon(if rtl { "caret-left" } else { "caret-right" }, 12.).transform(gpui::Transformation::rotate(gpui::radians(
-            std::f32::consts::FRAC_PI_2 * if rtl { -1. } else { 1. },
-        ))))
+        .child(
+            crate::ui::frame::icon(if rtl { "caret-left" } else { "caret-right" }, 12.).transform(
+                gpui::Transformation::rotate(gpui::radians(
+                    std::f32::consts::FRAC_PI_2 * if rtl { -1. } else { 1. },
+                )),
+            ),
+        )
         .child(div().min_w_0().truncate().child(title))
         .into_any_element()
 }
@@ -687,10 +840,19 @@ fn category_face(s: &AppState, server: &str, id: &str) -> AnyElement {
 /// the server's order again and the error. A drop into a closed category
 /// opens it.
 pub fn apply_drop(state: &Entity<AppState>, server: &str, drop: SidebarDrop, cx: &mut App) {
-    let Some(sv) = state.read(cx).store.servers.get(server) else { return };
+    let Some(sv) = state.read(cx).store.servers.get(server) else {
+        return;
+    };
     let old = sv.categories.clone();
-    let stored: Vec<Category> =
-        old.iter().flatten().map(|c| Category { id: c.id.clone(), title: c.title.clone(), channels: c.channels.clone() }).collect();
+    let stored: Vec<Category> = old
+        .iter()
+        .flatten()
+        .map(|c| Category {
+            id: c.id.clone(),
+            title: c.title.clone(),
+            channels: c.channels.clone(),
+        })
+        .collect();
     let next = logic::categories_after_drop(Some(&stored), &sv.channels, &drop);
     // the store keeps each category's other fields (note, permissions)
     let shown: Vec<v0::Category> = next
@@ -702,7 +864,10 @@ pub fn apply_drop(state: &Entity<AppState>, server: &str, drop: SidebarDrop, cx:
                 o.channels = c.channels.clone();
                 Some(o)
             }
-            None => serde_json::from_value(serde_json::json!({ "id": c.id, "title": c.title, "channels": c.channels })).ok(),
+            None => serde_json::from_value(
+                serde_json::json!({ "id": c.id, "title": c.title, "channels": c.channels }),
+            )
+            .ok(),
         })
         .collect();
     let id = server.to_owned();
@@ -714,16 +879,24 @@ pub fn apply_drop(state: &Entity<AppState>, server: &str, drop: SidebarDrop, cx:
     });
     if let Some(cat) = logic::category_to_open(&drop) {
         let cat = cat.to_owned();
-        let open = crate::logic::stores().lock().layout.get_section_state(&cat, true);
+        let open = crate::logic::stores()
+            .lock()
+            .layout
+            .get_section_state(&cat, true);
         if !open {
-            crate::logic::stores().lock().update("layout", |st| st.layout.set_section_state(&cat, true, true));
+            crate::logic::stores()
+                .lock()
+                .update("layout", |st| st.layout.set_section_state(&cat, true, true));
         }
     }
     let body = serde_json::json!({ "categories": next });
     let st = state.clone();
     let sid = id.clone();
     let same = |a: &[v0::Category], b: &[v0::Category]| {
-        a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.id == y.id && x.channels == y.channels)
+        a.len() == b.len()
+            && a.iter()
+                .zip(b)
+                .all(|(x, y)| x.id == y.id && x.channels == y.channels)
     };
     crate::ui::messages::call(
         state,
@@ -760,8 +933,12 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
         // `dnd-restore <server> <categories as JSON>`: put a test server's
         // order back after a test drop
         "dnd-restore" => {
-            let Some((sid, json)) = rest.trim().split_once(' ') else { return };
-            let Ok(cats) = serde_json::from_str::<serde_json::Value>(json) else { return };
+            let Some((sid, json)) = rest.trim().split_once(' ') else {
+                return;
+            };
+            let Ok(cats) = serde_json::from_str::<serde_json::Value>(json) else {
+                return;
+            };
             let (id, body) = (sid.to_owned(), serde_json::json!({ "categories": cats }));
             if let Ok(shown) = serde_json::from_value::<Vec<v0::Category>>(cats) {
                 state.update(cx, |s, cx| {
@@ -775,7 +952,9 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
                 state,
                 cx,
                 move |api| async move { api.edit_server_json(&id, &body).await },
-                move |r: Result<serde_json::Value, String>, _| log::warn!("dnd restore {:?}", r.map(|_| ())),
+                move |r: Result<serde_json::Value, String>, _| {
+                    log::warn!("dnd restore {:?}", r.map(|_| ()))
+                },
             );
         }
         "dnd-list" => {
@@ -794,19 +973,36 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
                         log::warn!("dnd   ch {id} {name}");
                     }
                 }
-                let raw: Vec<(String, Vec<String>)> =
-                    sv.categories.iter().flatten().map(|c| (c.id.clone(), c.channels.clone())).collect();
+                let raw: Vec<(String, Vec<String>)> = sv
+                    .categories
+                    .iter()
+                    .flatten()
+                    .map(|c| (c.id.clone(), c.channels.clone()))
+                    .collect();
                 log::warn!("dnd stored {raw:?}");
             }
         }
         "dnd-press" => {
             let mut it = rest.split_whitespace();
-            let kind = if it.next() == Some("cat") { DragKind::Category } else { DragKind::Channel };
+            let kind = if it.next() == Some("cat") {
+                DragKind::Category
+            } else {
+                DragKind::Channel
+            };
             let id = it.next().unwrap_or_default().to_owned();
             let at = with(|st| {
                 let b = *st.faces.get(&face_key(kind, &id))?;
-                let (x, y) = (f32::from(b.origin.x + b.size.width / 2.), f32::from(b.origin.y + b.size.height / 2.));
-                st.press = Some(Press { server: st.server.clone(), kind, id, x, y });
+                let (x, y) = (
+                    f32::from(b.origin.x + b.size.width / 2.),
+                    f32::from(b.origin.y + b.size.height / 2.),
+                );
+                st.press = Some(Press {
+                    server: st.server.clone(),
+                    kind,
+                    id,
+                    x,
+                    y,
+                });
                 Some((x, y))
             });
             if let Some(at) = at {
@@ -816,7 +1012,10 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
             cx.refresh_windows();
         }
         "dnd-move" => {
-            let n: Vec<f32> = rest.split_whitespace().filter_map(|x| x.parse().ok()).collect();
+            let n: Vec<f32> = rest
+                .split_whitespace()
+                .filter_map(|x| x.parse().ok())
+                .collect();
             let (x0, y0) = DEV_AT.with(std::cell::Cell::get);
             if let [dx, dy] = n[..] {
                 on_move(x0 + dx, y0 + dy, cx);
@@ -828,7 +1027,13 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
             cx.refresh_windows();
         }
         "dnd-state" => with(|st| {
-            log::warn!("dnd state press={:?} enabled={} lists={:?} cats={:?}", st.press.as_ref().map(|p| (&p.id, p.x, p.y)), st.enabled, st.lists, st.cats);
+            log::warn!(
+                "dnd state press={:?} enabled={} lists={:?} cats={:?}",
+                st.press.as_ref().map(|p| (&p.id, p.x, p.y)),
+                st.enabled,
+                st.lists,
+                st.cats
+            );
             if let Some(d) = &st.drag {
                 log::warn!(
                     "dnd drag id={} pointer={:?} grab={:?} origin={:?} released={} lists={:?} face_now={:?}",
@@ -859,7 +1064,13 @@ mod own_group_tests {
     fn a_drag_always_knows_the_own_group() {
         let cat = ("cat".to_owned(), vec!["a".to_owned()]);
         let own = ("default".to_owned(), vec!["b".to_owned()]);
-        assert_eq!(with_own_group(vec![cat.clone()]), vec![("default".to_owned(), vec![]), cat.clone()]);
-        assert_eq!(with_own_group(vec![own.clone(), cat.clone()]), vec![own, cat]);
+        assert_eq!(
+            with_own_group(vec![cat.clone()]),
+            vec![("default".to_owned(), vec![]), cat.clone()]
+        );
+        assert_eq!(
+            with_own_group(vec![own.clone(), cat.clone()]),
+            vec![own, cat]
+        );
     }
 }

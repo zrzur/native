@@ -455,13 +455,25 @@ mod tests {
             accepts: Accepts::Any,
             rows,
         };
-        let row = |id: &str, top: f32| RowBox { id: id.into(), top, height: 36.0, visible: true };
+        let row = |id: &str, top: f32| RowBox {
+            id: id.into(),
+            top,
+            height: 36.0,
+            visible: true,
+        };
         let mut boxes = vec![
             section(DEFAULT_ID, 100.0, 12.0, vec![]),
-            section("first", 112.0, 116.0, vec![row("a", 152.0), row("b", 190.0)]),
+            section(
+                "first",
+                112.0,
+                116.0,
+                vec![row("a", 152.0), row("b", 190.0)],
+            ),
             section("second", 228.0, 78.0, vec![row("c", 268.0)]),
         ];
-        let to = |boxes: &[SectionBox], at| place_channel(boxes, "b", None, "first", None, at).map(|p| p.list);
+        let to = |boxes: &[SectionBox], at| {
+            place_channel(boxes, "b", None, "first", None, at).map(|p| p.list)
+        };
         // on the first name: it stayed in the category
         assert_eq!(to(&boxes, 130.0).as_deref(), Some("first"));
         widen_own_group(&mut boxes);

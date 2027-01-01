@@ -53,7 +53,9 @@ pub struct Draft {
 }
 
 /// The designed messages besides the first one (`WelcomeEditor` `Message`).
-pub const MESSAGES: [&str; 7] = ["welcome", "answers", "reminder", "claimed", "closed", "reopened", "deleted"];
+pub const MESSAGES: [&str; 7] = [
+    "welcome", "answers", "reminder", "claimed", "closed", "reopened", "deleted",
+];
 
 impl Draft {
     /// The design of one message (`welcome` of every ticket).
@@ -85,21 +87,38 @@ impl Draft {
 }
 
 fn s(v: &Value, k: &str) -> String {
-    v.get(k).and_then(Value::as_str).unwrap_or_default().to_owned()
+    v.get(k)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
 }
 
 fn list(v: &Value, k: &str) -> Vec<String> {
-    v.get(k).and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect()).unwrap_or_default()
+    v.get(k)
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// A design that is there and not empty.
 fn blocks(v: &Value, k: &str) -> Option<Value> {
-    v.get(k).filter(|x| x.as_array().is_some_and(|a| !a.is_empty())).cloned()
+    v.get(k)
+        .filter(|x| x.as_array().is_some_and(|a| !a.is_empty()))
+        .cloned()
 }
 
 /// `draftOf`: what is saved, from the API's own answer.
 pub fn draft_of(raw: &Value) -> Draft {
-    let n = |k: &str, d: i64| raw.get(k).and_then(Value::as_i64).filter(|x| *x != 0).unwrap_or(d);
+    let n = |k: &str, d: i64| {
+        raw.get(k)
+            .and_then(Value::as_i64)
+            .filter(|x| *x != 0)
+            .unwrap_or(d)
+    };
     let b = |k: &str| raw.get(k).and_then(Value::as_bool).unwrap_or(false);
     Draft {
         category: s(raw, "category"),
@@ -232,7 +251,10 @@ fn non_empty(v: &Value) -> bool {
 fn strip(v: &Value) -> Value {
     match v {
         Value::Object(m) => Value::Object(
-            m.iter().filter(|(_, x)| !(x.is_null() || x.as_str() == Some(""))).map(|(k, x)| (k.clone(), x.clone())).collect(),
+            m.iter()
+                .filter(|(_, x)| !(x.is_null() || x.as_str() == Some("")))
+                .map(|(k, x)| (k.clone(), x.clone()))
+                .collect(),
         ),
         other => other.clone(),
     }
@@ -252,22 +274,48 @@ fn clean_component(c: &Value) -> Value {
 
 /// `clean`: a design without what the server does not keep.
 pub fn clean(blocks: &Value) -> Value {
-    let Some(list) = blocks.as_array() else { return json!([]) };
+    let Some(list) = blocks.as_array() else {
+        return json!([]);
+    };
     Value::Array(
         list.iter()
             .map(|b| match b["type"].as_str() {
                 Some("ActionRow") => {
                     let mut o = b.clone();
-                    o["components"] = Value::Array(b["components"].as_array().map(|a| a.iter().map(clean_component).collect()).unwrap_or_default());
+                    o["components"] = Value::Array(
+                        b["components"]
+                            .as_array()
+                            .map(|a| a.iter().map(clean_component).collect())
+                            .unwrap_or_default(),
+                    );
                     o
                 }
                 Some("Section") => {
                     let mut o = b.clone();
                     o["text"] = Value::Array(
-                        b["text"].as_array().map(|a| a.iter().filter(|x| x.as_str().is_some_and(|s| !s.trim().is_empty())).cloned().collect()).unwrap_or_default(),
+                        b["text"]
+                            .as_array()
+                            .map(|a| {
+                                a.iter()
+                                    .filter(|x| x.as_str().is_some_and(|s| !s.trim().is_empty()))
+                                    .cloned()
+                                    .collect()
+                            })
+                            .unwrap_or_default(),
                     );
-                    o["button"] = if b["button"].is_object() { clean_component(&b["button"]) } else { Value::Null };
-                    o["thumbnail"] = if b["thumbnail"]["url"].as_str().is_some_and(|u| !u.trim().is_empty()) { strip(&b["thumbnail"]) } else { Value::Null };
+                    o["button"] = if b["button"].is_object() {
+                        clean_component(&b["button"])
+                    } else {
+                        Value::Null
+                    };
+                    o["thumbnail"] = if b["thumbnail"]["url"]
+                        .as_str()
+                        .is_some_and(|u| !u.trim().is_empty())
+                    {
+                        strip(&b["thumbnail"])
+                    } else {
+                        Value::Null
+                    };
                     strip(&o)
                 }
                 Some("Gallery") => {
@@ -275,7 +323,14 @@ pub fn clean(blocks: &Value) -> Value {
                     o["items"] = Value::Array(
                         b["items"]
                             .as_array()
-                            .map(|a| a.iter().filter(|i| i["url"].as_str().is_some_and(|u| !u.trim().is_empty())).map(strip).collect())
+                            .map(|a| {
+                                a.iter()
+                                    .filter(|i| {
+                                        i["url"].as_str().is_some_and(|u| !u.trim().is_empty())
+                                    })
+                                    .map(strip)
+                                    .collect()
+                            })
                             .unwrap_or_default(),
                     );
                     o
@@ -299,8 +354,18 @@ pub const MAX_OPTIONS: usize = 25;
 const MAX_GROUP_OPTIONS: usize = 10;
 
 /// `FieldKind`: the kinds of question a form offers.
-pub const FIELD_KINDS: [&str; 10] =
-    ["Short", "Paragraph", "StringSelect", "RadioGroup", "CheckboxGroup", "Checkbox", "UserSelect", "RoleSelect", "ChannelSelect", "FileUpload"];
+pub const FIELD_KINDS: [&str; 10] = [
+    "Short",
+    "Paragraph",
+    "StringSelect",
+    "RadioGroup",
+    "CheckboxGroup",
+    "Checkbox",
+    "UserSelect",
+    "RoleSelect",
+    "ChannelSelect",
+    "FileUpload",
+];
 
 pub fn kind_of(c: &Value) -> &'static str {
     match c["type"].as_str().unwrap_or_default() {
@@ -311,7 +376,11 @@ pub fn kind_of(c: &Value) -> &'static str {
                 "Short"
             }
         }
-        other => FIELD_KINDS.iter().find(|k| **k == other).copied().unwrap_or("Short"),
+        other => FIELD_KINDS
+            .iter()
+            .find(|k| **k == other)
+            .copied()
+            .unwrap_or("Short"),
     }
 }
 
@@ -320,7 +389,11 @@ pub fn has_options(kind: &str) -> bool {
 }
 
 pub fn max_options(kind: &str) -> usize {
-    if matches!(kind, "RadioGroup" | "CheckboxGroup") { MAX_GROUP_OPTIONS } else { MAX_OPTIONS }
+    if matches!(kind, "RadioGroup" | "CheckboxGroup") {
+        MAX_GROUP_OPTIONS
+    } else {
+        MAX_OPTIONS
+    }
 }
 
 fn min_options(kind: &str) -> usize {
@@ -329,14 +402,20 @@ fn min_options(kind: &str) -> usize {
 
 pub fn uid() -> String {
     use std::time::{SystemTime, UNIX_EPOCH};
-    let n = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let n = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
     format!("{:x}", (n ^ (n >> 17)) & 0xFF_FFFF)
 }
 
 /// `newId` for a kind: time and a little chance, in base 36.
 pub fn new_kind_id() -> String {
     use std::time::{SystemTime, UNIX_EPOCH};
-    let n = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let n = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
     let mut v = (n / 1_000_000) as u64;
     let mut out = String::new();
     const DIGITS: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
@@ -354,8 +433,14 @@ pub fn new_kind_id() -> String {
 
 /// `fieldOf`: a field of this kind, keeping what can be kept of the one before.
 pub fn field_of(kind: &str, before: Option<&Value>) -> Value {
-    let custom_id = before.and_then(|b| b["custom_id"].as_str()).map(str::to_owned).unwrap_or_else(|| format!("field-{}", uid()));
-    let kept: Vec<Value> = before.and_then(|b| b["options"].as_array()).map(|a| a.iter().take(MAX_GROUP_OPTIONS).cloned().collect()).unwrap_or_default();
+    let custom_id = before
+        .and_then(|b| b["custom_id"].as_str())
+        .map(str::to_owned)
+        .unwrap_or_else(|| format!("field-{}", uid()));
+    let kept: Vec<Value> = before
+        .and_then(|b| b["options"].as_array())
+        .map(|a| a.iter().take(MAX_GROUP_OPTIONS).cloned().collect())
+        .unwrap_or_default();
     let choices = if kept.is_empty() {
         json!([{ "label": t("First choice"), "value": "first" }, { "label": t("Second choice"), "value": "second" }])
     } else {
@@ -366,8 +451,12 @@ pub fn field_of(kind: &str, before: Option<&Value>) -> Value {
             "type": "TextInput", "custom_id": custom_id, "style": kind, "label": "", "required": true,
             "max_length": if kind == "Paragraph" { 1000 } else { 100 },
         }),
-        "StringSelect" => json!({ "type": "StringSelect", "custom_id": custom_id, "options": choices, "min_values": 1, "max_values": 1 }),
-        "RadioGroup" => json!({ "type": "RadioGroup", "custom_id": custom_id, "options": choices, "required": true }),
+        "StringSelect" => {
+            json!({ "type": "StringSelect", "custom_id": custom_id, "options": choices, "min_values": 1, "max_values": 1 })
+        }
+        "RadioGroup" => {
+            json!({ "type": "RadioGroup", "custom_id": custom_id, "options": choices, "required": true })
+        }
         "CheckboxGroup" => {
             let n = choices.as_array().map(Vec::len).unwrap_or(0);
             json!({ "type": "CheckboxGroup", "custom_id": custom_id, "options": choices, "min_values": 0, "max_values": n, "required": false })
@@ -383,9 +472,13 @@ pub fn field_of(kind: &str, before: Option<&Value>) -> Value {
 /// `isRequired`
 pub fn is_required(c: &Value) -> bool {
     match c["type"].as_str().unwrap_or_default() {
-        "TextInput" | "RadioGroup" | "CheckboxGroup" | "FileUpload" => c["required"].as_bool().unwrap_or(true),
+        "TextInput" | "RadioGroup" | "CheckboxGroup" | "FileUpload" => {
+            c["required"].as_bool().unwrap_or(true)
+        }
         "Checkbox" => false,
-        _ => c.get("min_values").is_some_and(|m| m.as_i64().unwrap_or(1) > 0),
+        _ => c
+            .get("min_values")
+            .is_some_and(|m| m.as_i64().unwrap_or(1) > 0),
     }
 }
 
@@ -397,9 +490,21 @@ pub fn with_required(c: &Value, required: bool) -> Value {
         "Checkbox" => {}
         "FileUpload" => {
             o["required"] = required.into();
-            o["min_values"] = (if required { c["min_values"].as_i64().unwrap_or(1).max(1) } else { 0 }).into();
+            o["min_values"] = (if required {
+                c["min_values"].as_i64().unwrap_or(1).max(1)
+            } else {
+                0
+            })
+            .into();
         }
-        _ => o["min_values"] = (if required { c["min_values"].as_i64().unwrap_or(1).max(1) } else { 0 }).into(),
+        _ => {
+            o["min_values"] = (if required {
+                c["min_values"].as_i64().unwrap_or(1).max(1)
+            } else {
+                0
+            })
+            .into()
+        }
     }
     o
 }
@@ -426,7 +531,10 @@ fn in_range(c: &Value) -> bool {
             let max = n("max_values").unwrap_or(offered);
             max >= 1 && min <= max && max <= offered && !(req && min == 0)
         }
-        ty if c.get("min_values").is_some() || c.get("max_values").is_some() || ty == "StringSelect" => {
+        ty if c.get("min_values").is_some()
+            || c.get("max_values").is_some()
+            || ty == "StringSelect" =>
+        {
             let min = n("min_values").unwrap_or(1);
             let max = n("max_values").unwrap_or(1);
             let offered = if ty == "StringSelect" { offered } else { 25 };
@@ -460,9 +568,15 @@ pub fn form_problems(form: &Value) -> Vec<String> {
         let kind = kind_of(c);
         if has_options(kind) {
             let opts = c["options"].as_array().cloned().unwrap_or_default();
-            let mut values: Vec<&str> = opts.iter().map(|o| o["value"].as_str().unwrap_or_default()).collect();
+            let mut values: Vec<&str> = opts
+                .iter()
+                .map(|o| o["value"].as_str().unwrap_or_default())
+                .collect();
             let bad = opts.is_empty()
-                || opts.iter().any(|o| o["label"].as_str().unwrap_or_default().trim().is_empty() || o["value"].as_str().unwrap_or_default().trim().is_empty())
+                || opts.iter().any(|o| {
+                    o["label"].as_str().unwrap_or_default().trim().is_empty()
+                        || o["value"].as_str().unwrap_or_default().trim().is_empty()
+                })
                 || {
                     values.sort();
                     values.dedup();
@@ -475,7 +589,10 @@ pub fn form_problems(form: &Value) -> Vec<String> {
             }
         }
         if !in_range(c) {
-            add(t("A field asks for more than it offers, or its least is above its most.").into_owned());
+            add(
+                t("A field asks for more than it offers, or its least is above its most.")
+                    .into_owned(),
+            );
         }
     }
     out
@@ -539,7 +656,11 @@ pub fn sample_name(format: &str, kind: &str, user: &str) -> String {
         .chars()
         .take(32)
         .collect();
-    if name.replace('-', "").is_empty() { "ticket-0042".into() } else { name }
+    if name.replace('-', "").is_empty() {
+        "ticket-0042".into()
+    } else {
+        name
+    }
 }
 
 // ---------------------------------------------------------------- designs
@@ -574,8 +695,14 @@ fn kinds_menu(kinds: &[Kind], placeholder: &str) -> Value {
     json!({ "type": "StringSelect", "custom_id": "zt:open", "placeholder": placeholder, "options": options })
 }
 
-const ACTION_EMOJI: [(&str, &str); 6] =
-    [("claim", "🙋"), ("transcript", "📄"), ("close", "🔒"), ("remind", "⏰"), ("reopen", "🔓"), ("delete", "🗑️")];
+const ACTION_EMOJI: [(&str, &str); 6] = [
+    ("claim", "🙋"),
+    ("transcript", "📄"),
+    ("close", "🔒"),
+    ("remind", "⏰"),
+    ("reopen", "🔓"),
+    ("delete", "🗑️"),
+];
 
 fn actions_menu(placeholder: &str, labels: &[(&str, String)]) -> Value {
     let options: Vec<Value> = labels
@@ -616,7 +743,9 @@ pub fn templates(place: &str, kinds: &[Kind]) -> Vec<Template> {
     match place {
         "panel" => {
             let title = t("Need help?").into_owned();
-            let body = t("Choose what it is about and a private channel opens between you and our team.").into_owned();
+            let body =
+                t("Choose what it is about and a private channel opens between you and our team.")
+                    .into_owned();
             let pick = t("What is it about?").into_owned();
             let open = t("Open a ticket").into_owned();
             let desk_title = tf("{0} support", &["{server.name}".into()]);
@@ -629,7 +758,14 @@ pub fn templates(place: &str, kinds: &[Kind]) -> Vec<Template> {
                         .iter()
                         .take(5)
                         .enumerate()
-                        .map(|(i, k)| button(if i == 0 { "Primary" } else { "Secondary" }, &k.name, k.emoji.as_deref(), &format!("zt:open:{}", k.id)))
+                        .map(|(i, k)| {
+                            button(
+                                if i == 0 { "Primary" } else { "Secondary" },
+                                &k.name,
+                                k.emoji.as_deref(),
+                                &format!("zt:open:{}", k.id),
+                            )
+                        })
                         .collect()
                 };
                 json!({ "type": "ActionRow", "components": comps })
@@ -640,15 +776,30 @@ pub fn templates(place: &str, kinds: &[Kind]) -> Vec<Template> {
                 .map(|k| {
                     format!(
                         "{}**{}**{}",
-                        k.emoji.as_ref().map(|e| format!("{e} ")).unwrap_or_else(|| "• ".into()),
+                        k.emoji
+                            .as_ref()
+                            .map(|e| format!("{e} "))
+                            .unwrap_or_else(|| "• ".into()),
                         k.name,
-                        k.description.as_ref().map(|d| format!(" — {d}")).unwrap_or_default()
+                        k.description
+                            .as_ref()
+                            .map(|d| format!(" — {d}"))
+                            .unwrap_or_default()
                     )
                 })
                 .collect::<Vec<_>>()
                 .join("\n");
-            let opener = || if kinds.is_empty() { open_buttons() } else { json!({ "type": "ActionRow", "components": [kinds_menu(kinds, &pick)] }) };
-            let mut desk = vec![json!({ "type": "Text", "content": format!("## 🎫 {desk_title}") }), json!({ "type": "Text", "content": body })];
+            let opener = || {
+                if kinds.is_empty() {
+                    open_buttons()
+                } else {
+                    json!({ "type": "ActionRow", "components": [kinds_menu(kinds, &pick)] })
+                }
+            };
+            let mut desk = vec![
+                json!({ "type": "Text", "content": format!("## 🎫 {desk_title}") }),
+                json!({ "type": "Text", "content": body }),
+            ];
             if !kind_lines.is_empty() {
                 desk.push(json!({ "type": "Separator", "divider": true, "spacing": "Small" }));
                 desk.push(json!({ "type": "Text", "content": kind_lines }));
@@ -657,7 +808,11 @@ pub fn templates(place: &str, kinds: &[Kind]) -> Vec<Template> {
             desk.push(opener());
             desk.push(json!({ "type": "Text", "content": format!("*{footer}*") }));
             vec![
-                Template { id: "desk", name: desk_n, blocks: json!([{ "type": "Container", "accent": ACCENT, "components": desk }]) },
+                Template {
+                    id: "desk",
+                    name: desk_n,
+                    blocks: json!([{ "type": "Container", "accent": ACCENT, "components": desk }]),
+                },
                 Template {
                     id: "menu",
                     name: menu_n,
@@ -688,7 +843,10 @@ pub fn templates(place: &str, kinds: &[Kind]) -> Vec<Template> {
             ]
         }
         "reminder" => {
-            let body = tf("{0}, the team is waiting for your answer.", &["{user}".into()]);
+            let body = tf(
+                "{0}, the team is waiting for your answer.",
+                &["{user}".into()],
+            );
             vec![
                 Template {
                     id: "card",
@@ -698,14 +856,36 @@ pub fn templates(place: &str, kinds: &[Kind]) -> Vec<Template> {
                         { "type": "ActionRow", "components": [button("Danger", &close, Some("🔒"), "zt:close")] },
                     ]}]),
                 },
-                Template { id: "plain", name: plain_n, blocks: json!([{ "type": "Text", "content": format!("⏰ {body}") }]) },
+                Template {
+                    id: "plain",
+                    name: plain_n,
+                    blocks: json!([{ "type": "Text", "content": format!("⏰ {body}") }]),
+                },
             ]
         }
         "reopened" | "claimed" | "deleted" => {
             let (emoji, accent, body) = match place {
-                "reopened" => ("🔓", "#23A55A", tf("{0} opened this ticket again.", &["{staff}".into()])),
-                "claimed" => ("🙋", "#5865F2", tf("{0} took this ticket and will help you.", &["{staff}".into()])),
-                _ => ("🗑️", "#DA373C", tf("Ticket {0} of {1} was deleted by {2}.", &["{ticket.number}".into(), "{user}".into(), "{staff}".into()])),
+                "reopened" => (
+                    "🔓",
+                    "#23A55A",
+                    tf("{0} opened this ticket again.", &["{staff}".into()]),
+                ),
+                "claimed" => (
+                    "🙋",
+                    "#5865F2",
+                    tf(
+                        "{0} took this ticket and will help you.",
+                        &["{staff}".into()],
+                    ),
+                ),
+                _ => (
+                    "🗑️",
+                    "#DA373C",
+                    tf(
+                        "Ticket {0} of {1} was deleted by {2}.",
+                        &["{ticket.number}".into(), "{user}".into(), "{staff}".into()],
+                    ),
+                ),
             };
             vec![
                 Template {
@@ -713,7 +893,11 @@ pub fn templates(place: &str, kinds: &[Kind]) -> Vec<Template> {
                     name: desk_n,
                     blocks: json!([{ "type": "Container", "accent": accent, "components": [{ "type": "Text", "content": format!("{emoji} {body}") }] }]),
                 },
-                Template { id: "plain", name: plain_n, blocks: json!([{ "type": "Text", "content": format!("{emoji} {body}") }]) },
+                Template {
+                    id: "plain",
+                    name: plain_n,
+                    blocks: json!([{ "type": "Text", "content": format!("{emoji} {body}") }]),
+                },
             ]
         }
         "closed" => {
@@ -756,12 +940,19 @@ pub fn templates(place: &str, kinds: &[Kind]) -> Vec<Template> {
                     { "type": "Text", "content": "{answers}" },
                 ]}]),
             },
-            Template { id: "plain", name: plain_n, blocks: json!([{ "type": "Text", "content": "{answers}" }]) },
+            Template {
+                id: "plain",
+                name: plain_n,
+                blocks: json!([{ "type": "Text", "content": "{answers}" }]),
+            },
         ],
         // the first message of a ticket
         _ => {
             let welcome_title = tf("Ticket {0}", &["{ticket.number}".into()]);
-            let welcome_body = tf("Welcome {0}! Tell us what you need and the team will answer here.", &["{user}".into()]);
+            let welcome_body = tf(
+                "Welcome {0}! Tell us what you need and the team will answer here.",
+                &["{user}".into()],
+            );
             let opened_by = tf("Opened by {0}", &["{user}".into()]);
             let remind = t("Remind").into_owned();
             vec![
@@ -836,7 +1027,9 @@ fn controls(blocks: &Value) -> Vec<Value> {
     let mut out = vec![];
     for b in blocks.as_array().into_iter().flatten() {
         match b["type"].as_str() {
-            Some("ActionRow") => out.extend(b["components"].as_array().cloned().unwrap_or_default()),
+            Some("ActionRow") => {
+                out.extend(b["components"].as_array().cloned().unwrap_or_default())
+            }
             Some("Section") if b["button"].is_object() => out.push(b["button"].clone()),
             Some("Container") => out.extend(controls(&b["components"])),
             _ => {}
@@ -846,7 +1039,10 @@ fn controls(blocks: &Value) -> Vec<Value> {
 }
 
 fn is_bot_control(c: &Value) -> bool {
-    c["custom_id"].as_str().is_some_and(|id| !id.starts_with("zt:")) && !(c["type"] == "Button" && c["style"] == "Link")
+    c["custom_id"]
+        .as_str()
+        .is_some_and(|id| !id.starts_with("zt:"))
+        && !(c["type"] == "Button" && c["style"] == "Link")
 }
 
 /// `usage`: blocks and controls, rows, characters.
@@ -860,7 +1056,8 @@ fn usage(blocks: &Value) -> (usize, usize, usize) {
         if c["type"] == "StringSelect" {
             *text += c["placeholder"].as_str().map(str::len).unwrap_or(0);
             for o in c["options"].as_array().into_iter().flatten() {
-                *text += o["label"].as_str().map(str::len).unwrap_or(0) + o["description"].as_str().map(str::len).unwrap_or(0);
+                *text += o["label"].as_str().map(str::len).unwrap_or(0)
+                    + o["description"].as_str().map(str::len).unwrap_or(0);
             }
         }
     }
@@ -870,7 +1067,10 @@ fn usage(blocks: &Value) -> (usize, usize, usize) {
             match b["type"].as_str() {
                 Some("Text") => *text += b["content"].as_str().map(str::len).unwrap_or(0),
                 Some("Section") => {
-                    *text += b["text"].as_array().map(|a| a.iter().filter_map(Value::as_str).map(str::len).sum()).unwrap_or(0);
+                    *text += b["text"]
+                        .as_array()
+                        .map(|a| a.iter().filter_map(Value::as_str).map(str::len).sum())
+                        .unwrap_or(0);
                     if b["button"].is_object() {
                         control(&b["button"], comps, text);
                     }
@@ -891,7 +1091,13 @@ fn usage(blocks: &Value) -> (usize, usize, usize) {
 }
 
 /// `problems`: what stops a design from being sent, in the studio's words.
-pub fn problems(content: &str, blocks: &Value, place: &str, kinds: &[Kind], has_bot: bool) -> Vec<String> {
+pub fn problems(
+    content: &str,
+    blocks: &Value,
+    place: &str,
+    kinds: &[Kind],
+    has_bot: bool,
+) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     let mut add = |s: std::borrow::Cow<'_, str>| {
         let s = s.into_owned();
@@ -904,7 +1110,9 @@ pub fn problems(content: &str, blocks: &Value, place: &str, kinds: &[Kind], has_
         add(t("Add at least one block."));
     }
     if comps > 40 || rows > 5 {
-        add(t("Too many blocks: at most 40, and 5 rows of buttons or menus."));
+        add(t(
+            "Too many blocks: at most 40, and 5 rows of buttons or menus.",
+        ));
     }
     if text > 4000 || content.len() > 2000 {
         add(t("Too much text for one message."));
@@ -912,14 +1120,31 @@ pub fn problems(content: &str, blocks: &Value, place: &str, kinds: &[Kind], has_
     fn visit(list: &Value, found: &mut Vec<&'static str>) {
         for b in list.as_array().into_iter().flatten() {
             match b["type"].as_str() {
-                Some("Text") if b["content"].as_str().unwrap_or_default().trim().is_empty() => found.push("emptyText"),
-                Some("Section") if b["text"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect::<String>()).unwrap_or_default().trim().is_empty() => {
+                Some("Text") if b["content"].as_str().unwrap_or_default().trim().is_empty() => {
                     found.push("emptyText")
                 }
-                Some("Gallery") if !b["items"].as_array().into_iter().flatten().any(|i| i["url"].as_str().is_some_and(|u| !u.trim().is_empty())) => {
+                Some("Section")
+                    if b["text"]
+                        .as_array()
+                        .map(|a| a.iter().filter_map(Value::as_str).collect::<String>())
+                        .unwrap_or_default()
+                        .trim()
+                        .is_empty() =>
+                {
+                    found.push("emptyText")
+                }
+                Some("Gallery")
+                    if !b["items"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .any(|i| i["url"].as_str().is_some_and(|u| !u.trim().is_empty())) =>
+                {
                     found.push("noImage")
                 }
-                Some("ActionRow") if b["components"].as_array().is_none_or(|a| a.is_empty()) => found.push("noOptions"),
+                Some("ActionRow") if b["components"].as_array().is_none_or(|a| a.is_empty()) => {
+                    found.push("noOptions")
+                }
                 Some("Container") => visit(&b["components"], found),
                 _ => {}
             }
@@ -937,12 +1162,17 @@ pub fn problems(content: &str, blocks: &Value, place: &str, kinds: &[Kind], has_
     let all = controls(blocks);
     for c in &all {
         if c["type"] == "Button" {
-            if c["label"].as_str().unwrap_or_default().trim().is_empty() && c["emoji"].as_str().unwrap_or_default().trim().is_empty() {
+            if c["label"].as_str().unwrap_or_default().trim().is_empty()
+                && c["emoji"].as_str().unwrap_or_default().trim().is_empty()
+            {
                 add(t("Every button needs words or an emoji."));
             }
             if c["style"] == "Link" {
                 let url = c["url"].as_str().unwrap_or_default();
-                if !(url.starts_with("https://") && url.len() > 8 && !url.contains(char::is_whitespace)) {
+                if !(url.starts_with("https://")
+                    && url.len() > 8
+                    && !url.contains(char::is_whitespace))
+                {
                     add(t("A link button needs an address starting with https://"));
                 }
             }
@@ -952,17 +1182,39 @@ pub fn problems(content: &str, blocks: &Value, place: &str, kinds: &[Kind], has_
         }
         if is_bot_control(c) {
             if !has_bot {
-                add(t("Buttons and menus of your own need a ticket bot: connect one in Rules."));
+                add(t(
+                    "Buttons and menus of your own need a ticket bot: connect one in Rules.",
+                ));
             }
-            if c["custom_id"].as_str().unwrap_or_default().trim().is_empty() {
+            if c["custom_id"]
+                .as_str()
+                .unwrap_or_default()
+                .trim()
+                .is_empty()
+            {
                 add(t("A menu or row of buttons is empty."));
             }
         }
     }
-    if all.iter().filter(|c| c["type"] == "StringSelect" && c["custom_id"].as_str().is_some_and(|id| id.starts_with("zt:"))).count() > 1 {
+    if all
+        .iter()
+        .filter(|c| {
+            c["type"] == "StringSelect"
+                && c["custom_id"]
+                    .as_str()
+                    .is_some_and(|id| id.starts_with("zt:"))
+        })
+        .count()
+        > 1
+    {
         add(t("A message holds one menu of ticket actions."));
     }
-    if place == "panel" && kinds.is_empty() && all.iter().any(|c| c["type"] == "StringSelect" && c["custom_id"] == "zt:open") {
+    if place == "panel"
+        && kinds.is_empty()
+        && all
+            .iter()
+            .any(|c| c["type"] == "StringSelect" && c["custom_id"] == "zt:open")
+    {
         add(t("A menu or row of buttons is empty."));
     }
     out
@@ -975,7 +1227,10 @@ mod tests {
     #[test]
     fn sample_names() {
         assert_eq!(sample_name("", "support", "sara"), "ticket-0042");
-        assert_eq!(sample_name("Help {user} {number}", "support", "sara"), "help-sara-0042");
+        assert_eq!(
+            sample_name("Help {user} {number}", "support", "sara"),
+            "help-sara-0042"
+        );
         assert_eq!(sample_name("---", "x", "y"), "ticket-0042");
     }
 

@@ -30,8 +30,9 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FontWeight, Image, ImageFormat, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
-    Styled, Subscription, Window, div, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, Context, Entity, FontWeight, Image, ImageFormat,
+    InteractiveElement, IntoElement, ParentElement, Render, SharedString, Styled, Subscription,
+    Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     input::{InputEvent, InputState, TextareaState},
@@ -102,7 +103,14 @@ pub fn path_of(place: &Place) -> Vec<String> {
         Place::Design(id) => path.push(id.clone()),
         Place::Edit(id, step) => {
             path.push(id.clone());
-            path.push(if step.as_deref() == Some("rights") { "rights" } else { "edit" }.into());
+            path.push(
+                if step.as_deref() == Some("rights") {
+                    "rights"
+                } else {
+                    "edit"
+                }
+                .into(),
+            );
         }
     }
     path
@@ -149,9 +157,19 @@ pub fn dev(name: &str, arg: &str, cx: &mut App) -> bool {
 ///
 /// Wiring (designs.rs `View::Studio(path)` arm):
 /// `View::Studio(path) => studio::view(&self.state, path, window, cx),`
-pub fn view(state: &Entity<AppState>, path: &[String], window: &mut Window, cx: &mut App) -> AnyElement {
+pub fn view(
+    state: &Entity<AppState>,
+    path: &[String],
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
     let me = state.read(cx).store.me.clone().unwrap_or_default();
-    let found = STUDIO.with(|s| s.borrow().as_ref().filter(|(id, _)| *id == me).map(|(_, e)| e.clone()));
+    let found = STUDIO.with(|s| {
+        s.borrow()
+            .as_ref()
+            .filter(|(id, _)| *id == me)
+            .map(|(_, e)| e.clone())
+    });
     let entity = found.unwrap_or_else(|| {
         let e = cx.new(|cx| Studio::new(state.clone(), window, cx));
         STUDIO.with(|s| *s.borrow_mut() = Some((me, e.clone())));
@@ -164,7 +182,10 @@ pub fn view(state: &Entity<AppState>, path: &[String], window: &mut Window, cx: 
 
 /// `client().configuration.features.community_effects`
 fn effects_open(state: &AppState) -> bool {
-    state.config.as_ref().is_some_and(|c| c.feature("community_effects"))
+    state
+        .config
+        .as_ref()
+        .is_some_and(|c| c.feature("community_effects"))
 }
 
 pub struct Studio {
@@ -218,21 +239,31 @@ pub struct Studio {
 
 impl Studio {
     fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let query = cx.new(|cx| InputState::new(window, cx).placeholder(t("Search your designs").into_owned()));
+        let query = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(t("Search your designs").into_owned())
+        });
         let appeal = cx.new(|cx| TextareaState::new(window, cx).rows(4));
         let subs = vec![
-            cx.subscribe_in(&query, window, |this: &mut Self, q, ev: &InputEvent, _, cx| {
-                if let InputEvent::Change = ev {
-                    this.asked = q.read(cx).value().to_string();
-                    this.shown = home::PAGE;
-                    cx.notify();
-                }
-            }),
-            cx.subscribe_in(&state, window, |this: &mut Self, _, ev: &StateEvent, window, cx| {
-                if let StateEvent::Dev(d) = ev {
-                    this.dev(&d.name, &d.arg, window, cx);
-                }
-            }),
+            cx.subscribe_in(
+                &query,
+                window,
+                |this: &mut Self, q, ev: &InputEvent, _, cx| {
+                    if let InputEvent::Change = ev {
+                        this.asked = q.read(cx).value().to_string();
+                        this.shown = home::PAGE;
+                        cx.notify();
+                    }
+                },
+            ),
+            cx.subscribe_in(
+                &state,
+                window,
+                |this: &mut Self, _, ev: &StateEvent, window, cx| {
+                    if let StateEvent::Dev(d) = ev {
+                        this.dev(&d.name, &d.arg, window, cx);
+                    }
+                },
+            ),
         ];
         Self {
             state,
@@ -286,17 +317,26 @@ impl Studio {
     /// `go`: a place in the studio.
     pub(crate) fn go(&self, place: Place, cx: &mut App) {
         let path = path_of(&place);
-        self.state.update(cx, |s, cx| s.navigate(Route::Designs { path }, cx));
+        self.state
+            .update(cx, |s, cx| s.navigate(Route::Designs { path }, cx));
     }
 
     /// `onLeave` / `onClose`: back to Designs.
     pub(crate) fn leave(&self, cx: &mut App) {
-        self.state.update(cx, |s, cx| s.navigate(Route::Designs { path: vec![] }, cx));
+        self.state
+            .update(cx, |s, cx| s.navigate(Route::Designs { path: vec![] }, cx));
     }
 
     /// `onFrameGuide`
     pub(crate) fn frame_guide(&self, cx: &mut App) {
-        self.state.update(cx, |s, cx| s.navigate(Route::Designs { path: vec!["frame-guide".into()] }, cx));
+        self.state.update(cx, |s, cx| {
+            s.navigate(
+                Route::Designs {
+                    path: vec!["frame-guide".into()],
+                },
+                cx,
+            )
+        });
     }
 
     // ------------------------------------------------------- answers
@@ -311,13 +351,23 @@ impl Studio {
     /// `perms.creator`
     pub(crate) fn creator(&self) -> Option<&str> {
         if self.preview {
-            return Some(self.perms().and_then(|p| p.get("creator")).and_then(Value::as_str).unwrap_or("Active"));
+            return Some(
+                self.perms()
+                    .and_then(|p| p.get("creator"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("Active"),
+            );
         }
-        self.perms().and_then(|p| p.get("creator")).and_then(Value::as_str)
+        self.perms()
+            .and_then(|p| p.get("creator"))
+            .and_then(Value::as_str)
     }
 
     fn can(&self, permission: &str) -> bool {
-        self.perms().and_then(|p| p.get("permissions")).and_then(Value::as_array).is_some_and(|l| l.iter().any(|x| x.as_str() == Some(permission)))
+        self.perms()
+            .and_then(|p| p.get("permissions"))
+            .and_then(Value::as_array)
+            .is_some_and(|l| l.iter().any(|x| x.as_str() == Some(permission)))
     }
 
     /// `maySeeStudio`: active creators to work, suspended ones to look.
@@ -355,34 +405,45 @@ impl Studio {
 
     /// `design_limits` of the latest answer
     pub(crate) fn limits(&self) -> Option<Value> {
-        self.perms().and_then(|p| p.get("design_limits")).filter(|v| v.is_object()).cloned()
+        self.perms()
+            .and_then(|p| p.get("design_limits"))
+            .filter(|v| v.is_object())
+            .cloned()
     }
 
     /// You, as the previews draw you: avatar and name.
     pub(crate) fn wearer(&self, cx: &App) -> (Option<String>, String) {
         let s = self.state.read(cx);
         let me = s.store.me.clone().unwrap_or_default();
-        (crate::ui::avatar::user_avatar(s, &me, None), crate::ui::people::name_in(&s.store, &me, None))
+        (
+            crate::ui::avatar::user_avatar(s, &me, None),
+            crate::ui::people::name_in(&s.store, &me, None),
+        )
     }
 
     // ------------------------------------------------------- loading
 
     /// `access.refresh`: the rank again (a refusal, today's count).
     pub(crate) fn refresh_perms(&mut self, cx: &mut Context<Self>) {
-        kit::load(&self.state, cx, |api| async move {
-            let r = api.community_permissions().await;
-            if let Err(e) = &r {
-                log::warn!("studio: /community/permissions failed: {e:?}");
-            }
-            r
-        }, |this: &mut Self, r, cx| {
-            match r {
-                Ok(v) => this.perms = Load::Done(v),
-                Err(e) if !matches!(this.perms, Load::Done(_)) => this.perms = Load::Failed(e),
-                Err(_) => {}
-            }
-            cx.notify();
-        });
+        kit::load(
+            &self.state,
+            cx,
+            |api| async move {
+                let r = api.community_permissions().await;
+                if let Err(e) = &r {
+                    log::warn!("studio: /community/permissions failed: {e:?}");
+                }
+                r
+            },
+            |this: &mut Self, r, cx| {
+                match r {
+                    Ok(v) => this.perms = Load::Done(v),
+                    Err(e) if !matches!(this.perms, Load::Done(_)) => this.perms = Load::Failed(e),
+                    Err(_) => {}
+                }
+                cx.notify();
+            },
+        );
     }
 
     fn ensure(&mut self, cx: &mut Context<Self>) {
@@ -403,38 +464,48 @@ impl Studio {
     pub(crate) fn load_mine(&mut self, cx: &mut Context<Self>) {
         self.mine = Load::Loading;
         cx.notify();
-        kit::load(&self.state, cx, |api| async move {
-            let r = api.community_mine().await;
-            if let Err(e) = &r {
-                log::warn!("studio: /community/mine failed: {e:?}");
-            }
-            r
-        }, |this: &mut Self, r, cx| {
-            this.mine = match r {
-                Ok(Value::Array(list)) => Load::Done(list),
-                Ok(_) => Load::Done(vec![]),
-                // debug `studio-preview` on an account that is not a creator: the
-                // server refuses `/community/mine` (403 MissingPlatformPermission,
-                // `CosmeticsManageOwn`), which the web never asks for such an
-                // account (its gate sends it to Designs); show the empty studio
-                Err(e) if this.preview => {
-                    log::warn!("studio-preview: /community/mine refused ({e}); shown empty");
-                    Load::Done(vec![])
+        kit::load(
+            &self.state,
+            cx,
+            |api| async move {
+                let r = api.community_mine().await;
+                if let Err(e) = &r {
+                    log::warn!("studio: /community/mine failed: {e:?}");
                 }
-                Err(e) => Load::Failed(e),
-            };
-            cx.notify();
-        });
+                r
+            },
+            |this: &mut Self, r, cx| {
+                this.mine = match r {
+                    Ok(Value::Array(list)) => Load::Done(list),
+                    Ok(_) => Load::Done(vec![]),
+                    // debug `studio-preview` on an account that is not a creator: the
+                    // server refuses `/community/mine` (403 MissingPlatformPermission,
+                    // `CosmeticsManageOwn`), which the web never asks for such an
+                    // account (its gate sends it to Designs); show the empty studio
+                    Err(e) if this.preview => {
+                        log::warn!("studio-preview: /community/mine refused ({e}); shown empty");
+                        Load::Done(vec![])
+                    }
+                    Err(e) => Load::Failed(e),
+                };
+                cx.notify();
+            },
+        );
     }
 
     fn load_standing(&mut self, cx: &mut Context<Self>) {
-        kit::load(&self.state, cx, |api| async move { api.creator_standing().await }, |this: &mut Self, r, cx| {
-            this.standing = match r {
-                Ok(v) => Load::Done(v),
-                Err(e) => Load::Failed(e),
-            };
-            cx.notify();
-        });
+        kit::load(
+            &self.state,
+            cx,
+            |api| async move { api.creator_standing().await },
+            |this: &mut Self, r, cx| {
+                this.standing = match r {
+                    Ok(v) => Load::Done(v),
+                    Err(e) => Load::Failed(e),
+                };
+                cx.notify();
+            },
+        );
     }
 
     /// `changed`: the design changed, or is gone (`None`).
@@ -453,7 +524,11 @@ impl Studio {
 
     /// A picture the media server gives its creator alone, fetched once
     /// with the session and kept (`fetchPrivateImage`).
-    pub(crate) fn private_image(&mut self, url: &str, cx: &mut Context<Self>) -> Option<Arc<Image>> {
+    pub(crate) fn private_image(
+        &mut self,
+        url: &str,
+        cx: &mut Context<Self>,
+    ) -> Option<Arc<Image>> {
         match self.private.get(url) {
             Some(Load::Done(img)) => return Some(img.clone()),
             Some(_) => return None,
@@ -462,11 +537,21 @@ impl Studio {
         self.private.insert(url.to_owned(), Load::Loading);
         let key = url.to_owned();
         let fetch = url.to_owned();
-        kit::load(&self.state, cx, move |api| async move { api.private_file(&fetch).await }, move |this: &mut Self, r, cx| {
-            let got = r.ok().and_then(|bytes| picture_format(&bytes).map(|f| Arc::new(Image::from_bytes(f, bytes))));
-            this.private.insert(key, got.map(Load::Done).unwrap_or(Load::Failed(String::new())));
-            cx.notify();
-        });
+        kit::load(
+            &self.state,
+            cx,
+            move |api| async move { api.private_file(&fetch).await },
+            move |this: &mut Self, r, cx| {
+                let got = r.ok().and_then(|bytes| {
+                    picture_format(&bytes).map(|f| Arc::new(Image::from_bytes(f, bytes)))
+                });
+                this.private.insert(
+                    key,
+                    got.map(Load::Done).unwrap_or(Load::Failed(String::new())),
+                );
+                cx.notify();
+            },
+        );
         None
     }
 
@@ -479,29 +564,42 @@ impl Studio {
         self.name_saving = true;
         self.name_error = None;
         cx.notify();
-        kit::load(&self.state, cx, move |api| async move { api.set_creator_public_name(next).await }, move |this: &mut Self, r, cx| {
-            this.name_saving = false;
-            match r {
-                Ok(()) => {
-                    if let Load::Done(p) = &mut this.perms
-                        && let Some(o) = p.as_object_mut()
-                    {
-                        o.insert("show_public_name".into(), Value::Bool(next));
+        kit::load(
+            &self.state,
+            cx,
+            move |api| async move { api.set_creator_public_name(next).await },
+            move |this: &mut Self, r, cx| {
+                this.name_saving = false;
+                match r {
+                    Ok(()) => {
+                        if let Load::Done(p) = &mut this.perms
+                            && let Some(o) = p.as_object_mut()
+                        {
+                            o.insert("show_public_name".into(), Value::Bool(next));
+                        }
+                    }
+                    Err(e) => {
+                        this.public_name = Some(!next);
+                        this.name_error = Some(e);
                     }
                 }
-                Err(e) => {
-                    this.public_name = Some(!next);
-                    this.name_error = Some(e);
-                }
-            }
-            cx.notify();
-        });
+                cx.notify();
+            },
+        );
     }
 
     /// `CreatorSuspension.send`
     fn send_appeal(&mut self, cx: &mut Context<Self>) {
-        let Load::Done(standing) = &self.standing else { return };
-        let Some(action) = standing.get("action_id").and_then(Value::as_str).map(str::to_owned) else { return };
+        let Load::Done(standing) = &self.standing else {
+            return;
+        };
+        let Some(action) = standing
+            .get("action_id")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+        else {
+            return;
+        };
         if self.appeal_busy {
             return;
         }
@@ -515,17 +613,22 @@ impl Studio {
         self.short = false;
         self.appeal_error = None;
         cx.notify();
-        kit::load(&self.state, cx, move |api| async move { api.appeal_standing(&action, &statement).await }, |this: &mut Self, r, cx| {
-            this.appeal_busy = false;
-            match r {
-                Ok(_) => {
-                    this.writing = false;
-                    this.load_standing(cx);
+        kit::load(
+            &self.state,
+            cx,
+            move |api| async move { api.appeal_standing(&action, &statement).await },
+            |this: &mut Self, r, cx| {
+                this.appeal_busy = false;
+                match r {
+                    Ok(_) => {
+                        this.writing = false;
+                        this.load_standing(cx);
+                    }
+                    Err(e) => this.appeal_error = Some(e),
                 }
-                Err(e) => this.appeal_error = Some(e),
-            }
-            cx.notify();
-        });
+                cx.notify();
+            },
+        );
     }
 
     /// Debug builds only, local stack only.
@@ -546,10 +649,18 @@ impl Studio {
                 log::warn!("dev studio-preview: {}", self.preview);
             }
             "studio-tab" => {
-                self.filter = home::FILTERS.iter().find(|f| **f == arg.trim()).copied().unwrap_or("all");
+                self.filter = home::FILTERS
+                    .iter()
+                    .find(|f| **f == arg.trim())
+                    .copied()
+                    .unwrap_or("all");
             }
             "studio-kind" => {
-                self.kind = KINDS.iter().find(|k| **k == arg.trim()).copied().unwrap_or("all");
+                self.kind = KINDS
+                    .iter()
+                    .find(|k| **k == arg.trim())
+                    .copied()
+                    .unwrap_or("all");
             }
             "studio-search" => {
                 let q = arg.trim().to_owned();
@@ -560,7 +671,10 @@ impl Studio {
                 dialogs::open(window, cx, me, dialogs::Ask::Specs)
             }
             "studio-pick-all" => {
-                let ids: Vec<String> = home::deletable_shown(self).into_iter().map(|i| s(i, "_id").to_owned()).collect();
+                let ids: Vec<String> = home::deletable_shown(self)
+                    .into_iter()
+                    .map(|i| s(i, "_id").to_owned())
+                    .collect();
                 self.picked.extend(ids);
             }
             "studio-delete-picked" => {
@@ -602,14 +716,18 @@ impl Studio {
             _ if self.place() == Place::Pack => {
                 if let Some(pk) = self.pack.clone() {
                     let (name, arg) = (name.to_owned(), arg.to_owned());
-                    window.defer(cx, move |window, cx| pk.update(cx, |p, cx| p.dev(&name, &arg, window, cx)));
+                    window.defer(cx, move |window, cx| {
+                        pk.update(cx, |p, cx| p.dev(&name, &arg, window, cx))
+                    });
                 }
             }
             _ => {
                 // after this update: the editor reads the studio
                 if let Some((_, ed)) = self.editor.clone() {
                     let (name, arg) = (name.to_owned(), arg.to_owned());
-                    window.defer(cx, move |window, cx| ed.update(cx, |e, cx| e.dev(&name, &arg, window, cx)));
+                    window.defer(cx, move |window, cx| {
+                        ed.update(cx, |e, cx| e.dev(&name, &arg, window, cx))
+                    });
                 }
             }
         }
@@ -625,16 +743,41 @@ impl Studio {
             Load::Done(v) => Some(v.clone()),
             _ => None,
         };
-        let reason = standing.as_ref().and_then(|v| v.get("reason")).and_then(Value::as_str).filter(|r| !r.is_empty()).map(str::to_owned);
+        let reason = standing
+            .as_ref()
+            .and_then(|v| v.get("reason"))
+            .and_then(Value::as_str)
+            .filter(|r| !r.is_empty())
+            .map(str::to_owned);
         let since = standing.as_ref().and_then(|v| parts::ms(v.get("since")));
-        let appeal = standing.as_ref().and_then(|v| v.get("appeal_status")).and_then(Value::as_str).unwrap_or("").to_owned();
-        let note = standing.as_ref().and_then(|v| v.get("appeal_note")).and_then(Value::as_str).unwrap_or("").to_owned();
-        let can_appeal = standing.as_ref().and_then(|v| v.get("can_appeal")).and_then(Value::as_bool).unwrap_or(false);
+        let appeal = standing
+            .as_ref()
+            .and_then(|v| v.get("appeal_status"))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned();
+        let note = standing
+            .as_ref()
+            .and_then(|v| v.get("appeal_note"))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned();
+        let can_appeal = standing
+            .as_ref()
+            .and_then(|v| v.get("can_appeal"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         let small = |text: String| div().child(parts::says(text));
         let dl_row = |label: String, value: String| {
             kit::hrow()
                 .gap(px(12.))
-                .child(div().flex_none().min_w(px(64.)).text_color(tok::fg_muted()).child(label))
+                .child(
+                    div()
+                        .flex_none()
+                        .min_w(px(64.))
+                        .text_color(tok::fg_muted())
+                        .child(label),
+                )
                 .child(div().flex_1().min_w_0().child(parts::says(value)))
         };
         v_flex()
@@ -707,7 +850,11 @@ impl Studio {
         use crate::ui::settings::parts as sp;
         let p = crate::ui::colors(cx);
         let shown = *self.public_name.get_or_insert_with(|| {
-            self.perms.as_done().and_then(|p| p.get("show_public_name")).and_then(Value::as_bool).unwrap_or(false)
+            self.perms
+                .as_done()
+                .and_then(|p| p.get("show_public_name"))
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
         });
         let me = cx.entity().downgrade();
         let saving = self.name_saving;
@@ -717,9 +864,12 @@ impl Studio {
             }
         });
         let mut section = sp::section(t("Designs").into_owned()).row(
-            sp::row("studio-public-name-row", t("Show my name on the public Designs site").into_owned())
-                .description(t("On designs.zrzur.com. Your #tag never shows.").into_owned())
-                .control(toggle),
+            sp::row(
+                "studio-public-name-row",
+                t("Show my name on the public Designs site").into_owned(),
+            )
+            .description(t("On designs.zrzur.com. Your #tag never shows.").into_owned())
+            .control(toggle),
         );
         if let Some(e) = self.name_error.clone() {
             section = section.child(div().text_size(px(13.)).text_color(tok::danger()).child(e));
@@ -753,7 +903,12 @@ pub(crate) fn picture_format(b: &[u8]) -> Option<ImageFormat> {
 }
 
 /// `Notice` of `designs/parts.tsx` (the gate's loading and failure).
-fn notice(icon: &'static str, title: String, text: Option<String>, action: Option<AnyElement>) -> AnyElement {
+fn notice(
+    icon: &'static str,
+    title: String,
+    text: Option<String>,
+    action: Option<AnyElement>,
+) -> AnyElement {
     v_flex()
         .w_full()
         .items_center()
@@ -765,8 +920,23 @@ fn notice(icon: &'static str, title: String, text: Option<String>, action: Optio
         .border_1()
         .border_color(tok::card_border())
         .child(crate::ui::kit::icon(icon, 32., tok::accent()))
-        .child(div().text_size(px(18.)).font_weight(FontWeight(650.)).text_color(tok::fg_primary()).text_center().child(title))
-        .children(text.map(|t| div().max_w(px(480.)).text_size(px(14.)).line_height(px(21.)).text_color(tok::fg_secondary()).text_center().child(t)))
+        .child(
+            div()
+                .text_size(px(18.))
+                .font_weight(FontWeight(650.))
+                .text_color(tok::fg_primary())
+                .text_center()
+                .child(title),
+        )
+        .children(text.map(|t| {
+            div()
+                .max_w(px(480.))
+                .text_size(px(14.))
+                .line_height(px(21.))
+                .text_color(tok::fg_secondary())
+                .text_center()
+                .child(t)
+        }))
         .children(action)
         .into_any_element()
 }
@@ -786,7 +956,10 @@ impl Render for Studio {
                 return notice(
                     "warning-circle",
                     t("Creator Studio couldn't be opened").into_owned(),
-                    Some(t("We couldn't check your creator rank. Try again in a moment.").into_owned()),
+                    Some(
+                        t("We couldn't check your creator rank. Try again in a moment.")
+                            .into_owned(),
+                    ),
                     Some(
                         crate::ui::kit::Button::new("studio-gate-retry")
                             .variant(crate::ui::kit::ButtonVariant::Tonal)
@@ -802,13 +975,17 @@ impl Render for Studio {
                     ),
                 );
             }
-            Load::Idle | Load::Loading => return notice("paint-brush", t("Loading…").into_owned(), None, None),
+            Load::Idle | Load::Loading => {
+                return notice("paint-brush", t("Loading…").into_owned(), None, None);
+            }
             _ => {}
         }
         if !self.may_see() {
             // the address alone opens nothing: without the rank it leads to Designs
             let state = self.state.clone();
-            cx.defer(move |cx| state.update(cx, |s, cx| s.navigate(Route::Designs { path: vec![] }, cx)));
+            cx.defer(move |cx| {
+                state.update(cx, |s, cx| s.navigate(Route::Designs { path: vec![] }, cx))
+            });
             return div().into_any_element();
         }
         let place = self.place();
@@ -818,7 +995,9 @@ impl Render for Studio {
             "Revoked" => vec![parts::callout(
                 parts::Tone::Info,
                 None,
-                Some(parts::says(t("You're no longer a creator. Your published designs stay up, but you can't submit new ones."))),
+                Some(parts::says(t(
+                    "You're no longer a creator. Your published designs stay up, but you can't submit new ones.",
+                ))),
                 None,
             )],
             "Suspended" => vec![self.render_suspension(window, cx)],
@@ -842,12 +1021,19 @@ impl Render for Studio {
                 pk.into_any_element()
             }
             Place::New(_) if !read_only => editor::render(self, &place, window, cx),
-            Place::Edit(id, _) if !read_only && self.find(id).is_some() => editor::render(self, &place, window, cx),
+            Place::Edit(id, _) if !read_only && self.find(id).is_some() => {
+                editor::render(self, &place, window, cx)
+            }
             Place::Design(id) if self.find(id).is_some() => {
                 let item = self.find(id).cloned().unwrap_or_default();
                 design::render(self, item, window, cx)
             }
-            Place::Design(_) | Place::Edit(..) if mine_loading => parts::callout(parts::Tone::Info, None, Some(parts::says(t("Loading…"))), None),
+            Place::Design(_) | Place::Edit(..) if mine_loading => parts::callout(
+                parts::Tone::Info,
+                None,
+                Some(parts::says(t("Loading…"))),
+                None,
+            ),
             _ => {
                 let missing = matches!(place, Place::Design(_) | Place::Edit(..)) && !mine_loading;
                 let home = home::render(self, window, cx);
@@ -855,7 +1041,14 @@ impl Render for Studio {
                     .w_full()
                     .gap(px(24.))
                     .when(missing, |d| {
-                        d.child(parts::callout(parts::Tone::Error, None, Some(parts::says(t("That design isn't in your studio. It may have been deleted."))), None))
+                        d.child(parts::callout(
+                            parts::Tone::Error,
+                            None,
+                            Some(parts::says(t(
+                                "That design isn't in your studio. It may have been deleted.",
+                            ))),
+                            None,
+                        ))
                     })
                     .child(home)
                     .into_any_element()
@@ -904,11 +1097,23 @@ mod tests {
         assert_eq!(place_of(&p(&[])), Place::Home);
         assert_eq!(place_of(&p(&["pack"])), Place::Pack);
         assert_eq!(place_of(&p(&["new"])), Place::New(None));
-        assert_eq!(place_of(&p(&["new", "frames"])), Place::New(Some("frames".into())));
+        assert_eq!(
+            place_of(&p(&["new", "frames"])),
+            Place::New(Some("frames".into()))
+        );
         assert_eq!(place_of(&p(&["new", "x"])), Place::New(None));
-        assert_eq!(place_of(&p(&["abc", "edit"])), Place::Edit("abc".into(), None));
-        assert_eq!(place_of(&p(&["abc", "rights"])), Place::Edit("abc".into(), Some("rights".into())));
+        assert_eq!(
+            place_of(&p(&["abc", "edit"])),
+            Place::Edit("abc".into(), None)
+        );
+        assert_eq!(
+            place_of(&p(&["abc", "rights"])),
+            Place::Edit("abc".into(), Some("rights".into()))
+        );
         assert_eq!(place_of(&p(&["abc"])), Place::Design("abc".into()));
-        assert_eq!(path_of(&Place::Edit("a".into(), Some("rights".into()))), p(&["studio", "a", "rights"]));
+        assert_eq!(
+            path_of(&Place::Edit("a".into(), Some("rights".into()))),
+            p(&["studio", "a", "rights"])
+        );
     }
 }

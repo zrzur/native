@@ -12,7 +12,12 @@ pub enum Collection {
 }
 
 /// `THEME_COLLECTIONS`: collections in the order they appear.
-pub const COLLECTIONS: [Collection; 4] = [Collection::Luxury, Collection::Midnight, Collection::Warm, Collection::Light];
+pub const COLLECTIONS: [Collection; 4] = [
+    Collection::Luxury,
+    Collection::Midnight,
+    Collection::Warm,
+    Collection::Light,
+];
 
 /// `ThemeAccessibility`: reading aids that come with a theme.
 #[derive(Clone, Copy, Debug, PartialEq)]

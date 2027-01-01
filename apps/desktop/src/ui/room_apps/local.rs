@@ -25,11 +25,16 @@ pub struct Local {
 fn path(s: &AppState) -> Option<PathBuf> {
     let me = s.store.me()?.id.clone();
     // a user's id is letters and digits; anything else names no file
-    me.chars().all(|c| c.is_ascii_alphanumeric()).then(|| crate::session::data_dir().join(format!("activities-{me}.json")))
+    me.chars()
+        .all(|c| c.is_ascii_alphanumeric())
+        .then(|| crate::session::data_dir().join(format!("activities-{me}.json")))
 }
 
 fn read(p: &Path) -> Local {
-    std::fs::read(p).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    std::fs::read(p)
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
 }
 
 fn first(list: &mut Vec<String>, id: &str, most: usize) {
@@ -67,7 +72,13 @@ pub fn hide_ad(s: &AppState, id: &str) {
 
 /// Out of the shelf, or back in it (the search finds it all the same)
 pub fn hide(s: &AppState, id: &str, on: bool) {
-    change(s, |l| if on { first(&mut l.hidden, id, HIDDEN) } else { l.hidden.retain(|x| x != id) });
+    change(s, |l| {
+        if on {
+            first(&mut l.hidden, id, HIDDEN)
+        } else {
+            l.hidden.retain(|x| x != id)
+        }
+    });
 }
 
 #[cfg(test)]
@@ -82,6 +93,9 @@ mod tests {
         }
         assert_eq!(l, ["c", "a"]);
         let old: Local = serde_json::from_str(r#"{"recent":["draw"],"later":1}"#).unwrap();
-        assert_eq!((old.recent, old.hidden_ads.len()), (vec!["draw".to_owned()], 0));
+        assert_eq!(
+            (old.recent, old.hidden_ads.len()),
+            (vec!["draw".to_owned()], 0)
+        );
     }
 }

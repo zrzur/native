@@ -15,8 +15,8 @@
 
 pub mod account;
 // lane passkey: the Passkeys rows of Security
-pub mod passkeys;
 pub mod appearance;
+pub mod passkeys;
 // lane motion: AnimationSettings.tsx "Animations" section (wire into appearance)
 pub mod animations;
 // lane motion: the per-part editor under the Animations switches
@@ -34,36 +34,36 @@ pub mod pages;
 pub mod privacy;
 pub mod profile;
 pub mod profile_extras;
-pub mod server_tag_wear;
 pub mod profile_look;
-pub mod server_profiles;
 pub mod server;
+pub mod server_profiles;
+pub mod server_tag_wear;
 pub mod sessions;
 // (lane e2ee) Settings › Encryption (0023)
 pub mod encryption;
 // lane setx
-pub mod setx_kit;
+pub mod account_notices;
+pub mod activity;
+pub mod bug_report;
 pub mod connected_apps;
+pub mod connections;
+pub mod event_notices;
+pub mod my_badges;
+pub mod programs;
+pub mod reports;
 pub mod screen_layout;
-pub mod voice_prefs;
-pub mod voice_sensitivity;
-pub mod voice_screen;
-mod voice_switch_rows;
+pub mod setx_kit;
 mod streaming;
 pub mod voice_camera;
 pub mod voice_keys;
-pub mod reports;
-pub mod my_badges;
-pub mod bug_report;
-pub mod activity;
-pub mod account_notices;
-pub mod event_notices;
 pub mod voice_live;
-pub mod connections;
-pub mod programs;
- // (K38 split) in crates/zrzur-ui-settings
+pub mod voice_prefs;
+pub mod voice_screen;
+pub mod voice_sensitivity;
+mod voice_switch_rows;
+// (K38 split) in crates/zrzur-ui-settings
 pub mod birth_month;
- // (K38 split) in crates/zrzur-ui-settings
+// (K38 split) in crates/zrzur-ui-settings
 pub mod setx_dev;
 pub mod voice_ptt;
 pub use zrzur_ui_settings::leave_guard; // (K38 split) in crates/zrzur-ui-settings
@@ -72,9 +72,10 @@ pub mod support;
 
 use std::collections::HashMap;
 
-use gpui::{AnyView, AppContext, BoxShadow, Context, Entity, FocusHandle, Focusable, FontWeight, InteractiveElement,
-    IntoElement, KeyBinding, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, actions,
-    div, point, prelude::FluentBuilder, px,
+use gpui::{
+    AnyView, AppContext, BoxShadow, Context, Entity, FocusHandle, Focusable, FontWeight,
+    InteractiveElement, IntoElement, KeyBinding, ParentElement, Render, SharedString,
+    StatefulInteractiveElement, Styled, Window, actions, div, point, prelude::FluentBuilder, px,
 };
 use gpui_component::{Icon, v_flex};
 use gpui_kit_assets::IconName as L;
@@ -110,8 +111,20 @@ pub struct Group {
     pub entries: Vec<Entry>,
 }
 
-fn entry(id: &'static str, pages: &'static [&'static str], icon: L, label: impl Into<String>) -> Entry {
-    Entry { id, pages, icon, label: label.into(), description: None, danger: false }
+fn entry(
+    id: &'static str,
+    pages: &'static [&'static str],
+    icon: L,
+    label: impl Into<String>,
+) -> Entry {
+    Entry {
+        id,
+        pages,
+        icon,
+        label: label.into(),
+        description: None,
+        danger: false,
+    }
 }
 
 /// `UserSettings.tsx` `list()`: the categories in the web's order. Billing,
@@ -122,10 +135,30 @@ fn user_groups() -> Vec<Group> {
         Group {
             title: t("User settings").into_owned(),
             entries: vec![
-                entry("account", &["sessions", "encryption"], L::UserCog, t("My account")),
-                entry("profile", &["server-profiles", "badges", "stickers"], L::UserPen, t("Profile")),
-                entry("privacy", &["ignored", "blocked", "my-data"], L::Lock, t("Privacy & safety")),
-                entry("connections", &["activity", "connected-apps"], L::Link, t("Connections")),
+                entry(
+                    "account",
+                    &["sessions", "encryption"],
+                    L::UserCog,
+                    t("My account"),
+                ),
+                entry(
+                    "profile",
+                    &["server-profiles", "badges", "stickers"],
+                    L::UserPen,
+                    t("Profile"),
+                ),
+                entry(
+                    "privacy",
+                    &["ignored", "blocked", "my-data"],
+                    L::Lock,
+                    t("Privacy & safety"),
+                ),
+                entry(
+                    "connections",
+                    &["activity", "connected-apps"],
+                    L::Link,
+                    t("Connections"),
+                ),
             ],
         },
         Group {
@@ -139,7 +172,12 @@ fn user_groups() -> Vec<Group> {
         Group {
             title: t("Calls & notifications").into_owned(),
             entries: vec![
-                entry("voice", &["camera", "screen", "game-keys"], L::Mic, t("Voice & Video")),
+                entry(
+                    "voice",
+                    &["camera", "screen", "game-keys"],
+                    L::Mic,
+                    t("Voice & Video"),
+                ),
                 entry("notifications", &["sounds"], L::Bell, t("Notifications")),
             ],
         },
@@ -162,14 +200,25 @@ fn user_groups() -> Vec<Group> {
             title: t("Help").into_owned(),
             entries: vec![
                 entry("support", &[], L::Headset, t("Contact support")),
-                entry("feedback", &["reports"], L::MessageSquareText, t("Feedback & reports")),
+                entry(
+                    "feedback",
+                    &["reports"],
+                    L::MessageSquareText,
+                    t("Feedback & reports"),
+                ),
                 entry("whats-new", &[], L::Megaphone, t("What's New")),
             ],
         },
-        Group { title: t("Developers").into_owned(), entries: vec![entry("developers", &[], L::Code, t("Developer Portal"))] },
+        Group {
+            title: t("Developers").into_owned(),
+            entries: vec![entry("developers", &[], L::Code, t("Developer Portal"))],
+        },
         Group {
             title: String::new(),
-            entries: vec![Entry { danger: true, ..entry("logout", &[], L::LogOut, t("Log out")) }],
+            entries: vec![Entry {
+                danger: true,
+                ..entry("logout", &[], L::LogOut, t("Log out"))
+            }],
         },
     ]
 }
@@ -177,7 +226,11 @@ fn user_groups() -> Vec<Group> {
 /// `UserSettings.tsx` `render()`: the pages shown as tabs of one entry.
 fn user_tabs(entry: &str) -> Vec<(&'static str, String)> {
     match entry {
-        "account" => vec![("account", t("Account").into()), ("sessions", t("Devices").into()), ("encryption", t("Encryption").into())],
+        "account" => vec![
+            ("account", t("Account").into()),
+            ("sessions", t("Devices").into()),
+            ("encryption", t("Encryption").into()),
+        ],
         "profile" => vec![
             ("profile", t("Edit profile").into()),
             ("server-profiles", t("Server profiles").into()),
@@ -195,14 +248,20 @@ fn user_tabs(entry: &str) -> Vec<(&'static str, String)> {
             ("activity", t("Activity").into()),
             ("connected-apps", t("Connected apps").into()),
         ],
-        "notifications" => vec![("notifications", t("Notifications").into()), ("sounds", t("Alert sounds").into())],
+        "notifications" => vec![
+            ("notifications", t("Notifications").into()),
+            ("sounds", t("Alert sounds").into()),
+        ],
         "voice" => vec![
             ("voice", t("Your voice").into()),
             ("camera", t("Camera").into()),
             ("screen", t("Screen share").into()),
             ("game-keys", t("Keys in games").into()),
         ],
-        "feedback" => vec![("feedback", t("Feedback").into()), ("reports", t("Reports & standing").into())],
+        "feedback" => vec![
+            ("feedback", t("Feedback").into()),
+            ("reports", t("Reports & standing").into()),
+        ],
         // lane plus: Feather and Your subscriptions while the store is open
         "plus" => plus::tabs(),
         _ => vec![],
@@ -216,8 +275,19 @@ pub fn key_name(bind: &str) -> String {
 
 /// Zrzur Voice: only the entries a voice window needs, in one list
 fn voice_groups(groups: Vec<Group>) -> Vec<Group> {
-    let wanted = |id: &str| crate::ui::voice_mode::SETTINGS.iter().any(|(s, _)| *s == id);
-    vec![Group { title: String::new(), entries: groups.into_iter().flat_map(|g| g.entries).filter(|e| wanted(e.id)).collect() }]
+    let wanted = |id: &str| {
+        crate::ui::voice_mode::SETTINGS
+            .iter()
+            .any(|(s, _)| *s == id)
+    };
+    vec![Group {
+        title: String::new(),
+        entries: groups
+            .into_iter()
+            .flat_map(|g| g.entries)
+            .filter(|e| wanted(e.id))
+            .collect(),
+    }]
 }
 
 /// Closes the settings (a page with unsaved changes asks first)
@@ -239,7 +309,12 @@ pub struct SettingsView {
 }
 
 impl SettingsView {
-    pub fn new(state: Entity<AppState>, target: SettingsTarget, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        state: Entity<AppState>,
+        target: SettingsTarget,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
@@ -253,7 +328,12 @@ impl SettingsView {
         .detach();
         // lane plus: the Billing group needs the plans
         crate::ui::modals::plus::ensure(&state, cx);
-        Self { state, target: normalize(target), pages: HashMap::new(), focus }
+        Self {
+            state,
+            target: normalize(target),
+            pages: HashMap::new(),
+            focus,
+        }
     }
 
     pub fn set_target(&mut self, target: SettingsTarget, cx: &mut Context<Self>) {
@@ -280,43 +360,79 @@ impl SettingsView {
         let state = self.state.clone();
         let view: AnyView = match &self.target {
             SettingsTarget::User(p) => match p.as_str() {
-                "account" => cx.new(|cx| account::AccountPage::new(state, window, cx)).into(),
-                "sessions" => cx.new(|cx| sessions::SessionsPage::new(state, window, cx)).into(),
-                "encryption" => cx.new(|cx| encryption::EncryptionPage::new(state, window, cx)).into(),
-                "profile" => cx.new(|cx| profile::ProfilePage::new(state, window, cx)).into(),
-                "privacy" | "ignored" | "my-data" => cx.new(|cx| privacy::PrivacyPage::new(state, p.clone(), cx)).into(),
+                "account" => cx
+                    .new(|cx| account::AccountPage::new(state, window, cx))
+                    .into(),
+                "sessions" => cx
+                    .new(|cx| sessions::SessionsPage::new(state, window, cx))
+                    .into(),
+                "encryption" => cx
+                    .new(|cx| encryption::EncryptionPage::new(state, window, cx))
+                    .into(),
+                "profile" => cx
+                    .new(|cx| profile::ProfilePage::new(state, window, cx))
+                    .into(),
+                "privacy" | "ignored" | "my-data" => cx
+                    .new(|cx| privacy::PrivacyPage::new(state, p.clone(), cx))
+                    .into(),
                 "blocked" => cx.new(|cx| blocked::BlockedPage::new(state, cx)).into(),
-                "appearance" => cx.new(|cx| appearance::AppearancePage::new(state, cx)).into(),
+                "appearance" => cx
+                    .new(|cx| appearance::AppearancePage::new(state, cx))
+                    .into(),
                 "language" => cx.new(|cx| language::LanguagePage::new(state, cx)).into(),
                 // lane setx: with "Events" (`EventNotices`) under it
-                "notifications" => cx.new(|cx| event_notices::NotificationsWithEvents::new(state, cx)).into(),
-                "voice" => cx.new(|cx| crate::ui::voice_settings::VoiceSettingsPage::new(state, cx)).into(),
+                "notifications" => cx
+                    .new(|cx| event_notices::NotificationsWithEvents::new(state, cx))
+                    .into(),
+                "voice" => cx
+                    .new(|cx| crate::ui::voice_settings::VoiceSettingsPage::new(state, cx))
+                    .into(),
                 "streaming" => cx.new(|cx| streaming::StreamingPage::new(state, cx)).into(),
                 "native" => cx.new(|cx| native::NativePage::new(state, cx)).into(),
-                "overlay" if crate::overlay::settings_rows::available() => match crate::overlay::settings_rows::view(cx) {
-                    Some(v) => v.into(),
-                    None => cx.new(|cx| native::NativePage::new(state, cx)).into(),
-                },
+                "overlay" if crate::overlay::settings_rows::available() => {
+                    match crate::overlay::settings_rows::view(cx) {
+                        Some(v) => v.into(),
+                        None => cx.new(|cx| native::NativePage::new(state, cx)).into(),
+                    }
+                }
                 // lane setx
-                "connected-apps" => cx.new(|cx| connected_apps::ConnectedAppsPage::new(state, cx)).into(),
-                "screen-layout" => cx.new(|cx| screen_layout::ScreenLayoutPage::new(state, window, cx)).into(),
+                "connected-apps" => cx
+                    .new(|cx| connected_apps::ConnectedAppsPage::new(state, cx))
+                    .into(),
+                "screen-layout" => cx
+                    .new(|cx| screen_layout::ScreenLayoutPage::new(state, window, cx))
+                    .into(),
                 "camera" => cx.new(|cx| voice_camera::CameraPage::new(state, cx)).into(),
-                "screen" => cx.new(|cx| voice_screen::ScreenSharePage::new(state, cx)).into(),
+                "screen" => cx
+                    .new(|cx| voice_screen::ScreenSharePage::new(state, cx))
+                    .into(),
                 "game-keys" => cx.new(|cx| voice_keys::GameKeysPage::new(state, cx)).into(),
                 "reports" => cx.new(|cx| reports::ReportsPage::new(state, cx)).into(),
                 "badges" => cx.new(|cx| my_badges::MyBadgesPage::new(state, cx)).into(),
-                "feedback/report" => cx.new(|cx| bug_report::BugReportPage::new(state, window, cx)).into(),
+                "feedback/report" => cx
+                    .new(|cx| bug_report::BugReportPage::new(state, window, cx))
+                    .into(),
                 "activity" => cx.new(|cx| activity::ActivityPage::new(state, cx)).into(),
-                "connections" => cx.new(|cx| connections::ConnectionsPage::new(state, cx)).into(),
+                "connections" => cx
+                    .new(|cx| connections::ConnectionsPage::new(state, cx))
+                    .into(),
                 // lane routes: `StickerList own` (no server: your own stickers)
-                "stickers" => cx.new(|cx| server::stickers::StickersPage::new(state, String::new(), window, cx)).into(),
+                "stickers" => cx
+                    .new(|cx| server::stickers::StickersPage::new(state, String::new(), window, cx))
+                    .into(),
                 // lane routes: Contact support, a new ticket, one ticket
                 other if support::is_support(other) => support::page(state, other, window, cx),
                 "plus" | "subscriptions" => plus::page(state, p, window, cx),
-                other => cx.new(|cx| pages::StaticPage::new(state, other.to_owned(), cx)).into(),
+                other => cx
+                    .new(|cx| pages::StaticPage::new(state, other.to_owned(), cx))
+                    .into(),
             },
-            SettingsTarget::Server { server, page } => server::page(state, server.clone(), page.clone(), window, cx),
-            SettingsTarget::Channel { channel, page } => server::channel::page(state, channel.clone(), page.clone(), window, cx),
+            SettingsTarget::Server { server, page } => {
+                server::page(state, server.clone(), page.clone(), window, cx)
+            }
+            SettingsTarget::Channel { channel, page } => {
+                server::channel::page(state, channel.clone(), page.clone(), window, cx)
+            }
         };
         self.pages.insert(id, view.clone());
         view
@@ -334,8 +450,12 @@ impl SettingsView {
         match &self.target {
             SettingsTarget::User(_) => user_groups(),
             // the web's `list()`: pages you may not open are left out
-            SettingsTarget::Server { server, .. } => server::groups_for(self.state.read(cx), server),
-            SettingsTarget::Channel { channel, .. } => server::channel::groups_for(self.state.read(cx), channel),
+            SettingsTarget::Server { server, .. } => {
+                server::groups_for(self.state.read(cx), server)
+            }
+            SettingsTarget::Channel { channel, .. } => {
+                server::channel::groups_for(self.state.read(cx), channel)
+            }
         }
     }
 
@@ -351,7 +471,9 @@ impl SettingsView {
                 other if other.starts_with("support/") => support::title(other),
                 _ => None,
             },
-            SettingsTarget::Server { server, page } => server::form_title(cx, server, page).or_else(|| server::title(s, server, page)),
+            SettingsTarget::Server { server, page } => {
+                server::form_title(cx, server, page).or_else(|| server::title(s, server, page))
+            }
             SettingsTarget::Channel { channel, page } => server::channel::title(s, channel, page),
         }
     }
@@ -367,10 +489,19 @@ impl SettingsView {
     /// The sidebar entry that holds the current page.
     fn owner<'a>(&self, groups: &'a [Group]) -> Option<&'a Entry> {
         let cur = self.current();
-        let find = |cur: &str| groups.iter().flat_map(|g| &g.entries).find(|e| e.id == cur || e.pages.contains(&cur));
+        let find = |cur: &str| {
+            groups
+                .iter()
+                .flat_map(|g| &g.entries)
+                .find(|e| e.id == cur || e.pages.contains(&cur))
+        };
         // a link with an older page name ("audit"): the page opened, but
         // without its title and its row in the list
-        find(cur).or_else(|| matches!(self.target, SettingsTarget::Server { .. }).then(|| find(&server::resolve(cur))).flatten())
+        find(cur).or_else(|| {
+            matches!(self.target, SettingsTarget::Server { .. })
+                .then(|| find(&server::resolve(cur)))
+                .flatten()
+        })
     }
 }
 
@@ -387,7 +518,11 @@ fn normalize(target: SettingsTarget) -> SettingsTarget {
             .to_owned(),
         ),
         SettingsTarget::Server { server, page } => {
-            let page = if page == "emojis" { "emoji".to_owned() } else { page };
+            let page = if page == "emojis" {
+                "emoji".to_owned()
+            } else {
+                page
+            };
             SettingsTarget::Server { server, page }
         }
         other => other,
@@ -408,7 +543,11 @@ impl Render for SettingsView {
         let groups = self.groups(cx);
         // lane plus: the Billing group, shown like the web
         let groups = plus::with_billing(groups, matches!(self.target, SettingsTarget::User(_)), cx);
-        let groups = if crate::ui::voice_mode::on() { voice_groups(groups) } else { groups };
+        let groups = if crate::ui::voice_mode::on() {
+            voice_groups(groups)
+        } else {
+            groups
+        };
         let page = self.page(window, cx);
         // (lane features) web: every settings page opens at its top; the
         // shared scroll is set back when the page changes
@@ -442,17 +581,27 @@ impl Render for SettingsView {
 impl SettingsView {
     /// `SettingsSidebar`: Base (flex 1 0 218px, 8px on the start side, the
     /// list pushed to the end) around a 236px column (24/16 padding).
-    fn sidebar(&self, p: &Palette, groups: &[Group], cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn sidebar(
+        &self,
+        p: &Palette,
+        groups: &[Group],
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let rtl = is_rtl();
         let cur = self.current().to_owned();
         // prepend: the account card (user) or the server card (server)
         let prepend = match &self.target {
-            SettingsTarget::User(_) => account_card(p, &self.state, cur == "account", cx).into_any_element(),
-            SettingsTarget::Server { server, .. } => server_card(p, &self.state, server, cx).into_any_element(),
+            SettingsTarget::User(_) => {
+                account_card(p, &self.state, cur == "account", cx).into_any_element()
+            }
+            SettingsTarget::Server { server, .. } => {
+                server_card(p, &self.state, server, cx).into_any_element()
+            }
             SettingsTarget::Channel { channel, .. } => {
                 let s = self.state.read(cx);
                 // lane setx: a category's own card (`CategoryCard`)
-                server::category_card::card(s, p, channel).unwrap_or_else(|| server::channel::card(s, p, channel).into_any_element())
+                server::category_card::card(s, p, channel)
+                    .unwrap_or_else(|| server::channel::card(s, p, channel).into_any_element())
             }
         };
         // Column gap="s" around the card and an empty div: 6 below the card
@@ -467,11 +616,23 @@ impl SettingsView {
                     crate::ui::kit::hrow()
                         .w_full()
                         .pl(px(8.))
-                        .child(text(t("Settings").into_owned(), 20., 28., FontWeight::BOLD, p.fg_primary).flex_1().when(rtl, |d| d.text_right()))
+                        .child(
+                            text(
+                                t("Settings").into_owned(),
+                                20.,
+                                28.,
+                                FontWeight::BOLD,
+                                p.fg_primary,
+                            )
+                            .flex_1()
+                            .when(rtl, |d| d.text_right()),
+                        )
                         .child(close_button(p, self.state.clone())),
                 )
             })
-            .when(!small, |d| d.child(v_flex().gap(px(6.)).child(prepend).child(div())));
+            .when(!small, |d| {
+                d.child(v_flex().gap(px(6.)).child(prepend).child(div()))
+            });
         for g in groups {
             let mut col = v_flex().gap(px(8.));
             if !g.title.is_empty() {
@@ -488,15 +649,32 @@ impl SettingsView {
             for e in &g.entries {
                 let selected = e.id == cur || e.pages.contains(&cur.as_str());
                 let button = sidebar_button(p, e, selected, self.state.clone(), &self.target);
-                rows = if selected { rows.child(div().relative().child(button).child(show_in_list(format!("{:?} {}", self.target, e.id)))) } else { rows.child(button) };
+                rows = if selected {
+                    rows.child(
+                        div()
+                            .relative()
+                            .child(button)
+                            .child(show_in_list(format!("{:?} {}", self.target, e.id))),
+                    )
+                } else {
+                    rows.child(button)
+                };
             }
             list = list.child(col.child(rows));
         }
         if small {
             let state = self.state.clone();
             list = list.child(
-                parts::button(p, "settings-whole", t("All settings in the whole app"), parts::Variant::Tonal).on_click(move |_, _, cx| {
-                    state.update(cx, |s, cx| s.open_settings(SettingsTarget::User("account".into()), cx))
+                parts::button(
+                    p,
+                    "settings-whole",
+                    t("All settings in the whole app"),
+                    parts::Variant::Tonal,
+                )
+                .on_click(move |_, _, cx| {
+                    state.update(cx, |s, cx| {
+                        s.open_settings(SettingsTarget::User("account".into()), cx)
+                    })
                 }),
             );
         }
@@ -521,9 +699,18 @@ impl SettingsView {
             // (lane screens) phones: the list is the screen (`width: 100%`, 12 px in)
             .map(|d| {
                 if crate::ui::screens::phone() {
-                    d.w_full().px(px(12.)).child(v_flex().w_full().pt(px(12.)).pb(px(32.)).child(list))
+                    d.w_full()
+                        .px(px(12.))
+                        .child(v_flex().w_full().pt(px(12.)).pb(px(32.)).child(list))
                 } else {
-                    d.child(v_flex().w(px(236.)).flex_none().pt(px(24.)).pb(px(16.)).child(list))
+                    d.child(
+                        v_flex()
+                            .w(px(236.))
+                            .flex_none()
+                            .pt(px(24.))
+                            .pb(px(16.))
+                            .child(list),
+                    )
                 }
             })
     }
@@ -532,7 +719,13 @@ impl SettingsView {
     /// subtle border on top and start, 10px start-top radius); the column
     /// (max 920, 32/40 padding, gap 24) with title, description, tabs and
     /// the page; the action rail with the close button.
-    fn content(&self, p: &Palette, groups: &[Group], page: AnyView, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn content(
+        &self,
+        p: &Palette,
+        groups: &[Group],
+        page: AnyView,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let rtl = is_rtl();
         let hidden = match (&self.target, self.owner(groups)) {
             (SettingsTarget::Server { page, .. }, None) => server::hidden_entry(page),
@@ -540,8 +733,14 @@ impl SettingsView {
         };
         let owner = self.owner(groups).or(hidden.as_ref());
         let sub = self.sub_title(cx);
-        let description = if sub.is_some() { None } else { owner.and_then(|e| e.description.clone()) };
-        let title = sub.or_else(|| owner.map(|e| e.label.clone())).unwrap_or_default();
+        let description = if sub.is_some() {
+            None
+        } else {
+            owner.and_then(|e| e.description.clone())
+        };
+        let title = sub
+            .or_else(|| owner.map(|e| e.label.clone()))
+            .unwrap_or_default();
         let tabs = match (&self.target, owner) {
             (SettingsTarget::User(_), Some(e)) => user_tabs(e.id),
             _ => vec![],
@@ -555,18 +754,43 @@ impl SettingsView {
 
         // (lane screens) phones: back to the settings list
         let back = crate::ui::screens::phone().then(|| {
-            parts::toolbar_button(p, "settings-back", if rtl { L::ArrowRight } else { L::ArrowLeft }, 20.)
-                .on_click(|_, _, cx| crate::ui::screens::settings_page(false, cx))
+            parts::toolbar_button(
+                p,
+                "settings-back",
+                if rtl { L::ArrowRight } else { L::ArrowLeft },
+                20.,
+            )
+            .on_click(|_, _, cx| crate::ui::screens::settings_page(false, cx))
         });
         let mut column = v_flex()
             .w_full()
             .gap(px(24.))
-            .children(back.map(|b| crate::ui::kit::hrow().w_full().child(b).child(div().flex_1()).child(close_button(p, self.state.clone()))))
+            .children(back.map(|b| {
+                crate::ui::kit::hrow()
+                    .w_full()
+                    .child(b)
+                    .child(div().flex_1())
+                    .child(close_button(p, self.state.clone()))
+            }))
             .child(
                 v_flex()
                     .gap(px(4.))
-                    .child(text(title, 22., 30., FontWeight::BOLD, p.fg_primary).when(rtl, |d| d.text_right()))
-                    .when_some(description, |d, s| d.child(text(parts::rtl_sentence(s.into()), 15., 24., FontWeight::NORMAL, p.fg_secondary).when(rtl, |d| d.text_right()))),
+                    .child(
+                        text(title, 22., 30., FontWeight::BOLD, p.fg_primary)
+                            .when(rtl, |d| d.text_right()),
+                    )
+                    .when_some(description, |d, s| {
+                        d.child(
+                            text(
+                                parts::rtl_sentence(s.into()),
+                                15.,
+                                24.,
+                                FontWeight::NORMAL,
+                                p.fg_secondary,
+                            )
+                            .when(rtl, |d| d.text_right()),
+                        )
+                    }),
             );
         let body = div().w_full().child(page);
         if tabs.is_empty() {
@@ -575,8 +799,14 @@ impl SettingsView {
             let bar = parts::text_tabs(p, &tabs, &cur, move |id, _, cx| {
                 let next = match &target {
                     SettingsTarget::User(_) => SettingsTarget::User(id.to_owned()),
-                    SettingsTarget::Server { server, .. } => SettingsTarget::Server { server: server.clone(), page: id.to_owned() },
-                    SettingsTarget::Channel { channel, .. } => SettingsTarget::Channel { channel: channel.clone(), page: id.to_owned() },
+                    SettingsTarget::Server { server, .. } => SettingsTarget::Server {
+                        server: server.clone(),
+                        page: id.to_owned(),
+                    },
+                    SettingsTarget::Channel { channel, .. } => SettingsTarget::Channel {
+                        channel: channel.clone(),
+                        page: id.to_owned(),
+                    },
                 };
                 if next != target_now && leave_guard::hold_back(cx) {
                     return;
@@ -629,12 +859,32 @@ impl SettingsView {
                             // lane setx: the dev command `settings-scroll` moves it
                             .track_scroll(&setx_dev::content_scroll())
                             // (lane screens) Content.tsx `_tablet: { padding: 16px }`
-                            .child(div().w_full().map(|d| if crate::ui::screens::desktop() { d.px(px(40.)).pt(px(32.)).pb(px(32.)) } else { d.p(px(16.)) }).child(column)),
+                            .child(
+                                div()
+                                    .w_full()
+                                    .map(|d| {
+                                        if crate::ui::screens::desktop() {
+                                            d.px(px(40.)).pt(px(32.)).pb(px(32.))
+                                        } else {
+                                            d.p(px(16.))
+                                        }
+                                    })
+                                    .child(column),
+                            ),
                     ),
             )
             // phones: the button is beside the back arrow, the page has the whole width
             .when(!crate::ui::screens::phone(), |d| {
-                d.child(v_flex().flex_grow_1().flex_shrink_0().min_w(px(64.)).pt(px(24.)).px(px(16.)).when(rtl, |d| d.items_end()).child(close_button(p, state)))
+                d.child(
+                    v_flex()
+                        .flex_grow_1()
+                        .flex_shrink_0()
+                        .min_w(px(64.))
+                        .pt(px(24.))
+                        .px(px(16.))
+                        .when(rtl, |d| d.items_end())
+                        .child(close_button(p, state)),
+                )
             })
     }
 }
@@ -680,7 +930,13 @@ fn show_in_list(page: String) -> impl IntoElement {
 /// with a 20px muted icon 10px before it; hover `--z-nav-hover`; the open
 /// page `--z-nav-selected`, 600 weight, accent icon and a 3px accent bar
 /// 8px from top and bottom on the start side. 12px clear at the end.
-fn sidebar_button(p: &Palette, e: &Entry, selected: bool, state: Entity<AppState>, target: &SettingsTarget) -> impl IntoElement + use<> {
+fn sidebar_button(
+    p: &Palette,
+    e: &Entry,
+    selected: bool,
+    state: Entity<AppState>,
+    target: &SettingsTarget,
+) -> impl IntoElement + use<> {
     let rtl = is_rtl();
     // a small window: the rows are as wide as what stands under them
     let end = if crate::ui::screens::phone() { 0. } else { 12. };
@@ -709,10 +965,19 @@ fn sidebar_button(p: &Palette, e: &Entry, selected: bool, state: Entity<AppState
         .cursor_pointer()
         .text_size(px(15.))
         .line_height(px(22.5))
-        .font_weight(if selected { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
+        .font_weight(if selected {
+            FontWeight::SEMIBOLD
+        } else {
+            FontWeight::MEDIUM
+        })
         .text_color(fg)
         .when(selected, |d| d.bg(selected_bg))
-        .when(!selected, |d| d.hover(move |d| d.bg(hover).text_color(if e_danger(id) { fg } else { hover_fg })))
+        .when(!selected, |d| {
+            d.hover(move |d| {
+                d.bg(hover)
+                    .text_color(if e_danger(id) { fg } else { hover_fg })
+            })
+        })
         .when(selected && !e.danger, |d| {
             d.child(
                 div()
@@ -745,7 +1010,9 @@ fn sidebar_button(p: &Palette, e: &Entry, selected: bool, state: Entity<AppState
                         &state,
                         &server,
                         channel,
-                        Some(Box::new(move |_, cx| st.update(cx, |s, cx| s.close_settings(cx)))),
+                        Some(Box::new(move |_, cx| {
+                            st.update(cx, |s, cx| s.close_settings(cx))
+                        })),
                     );
                 } else {
                     server::channel::delete(window, cx, &state, channel);
@@ -770,8 +1037,14 @@ fn sidebar_button(p: &Palette, e: &Entry, selected: bool, state: Entity<AppState
                 _ => {
                     let next = match &target {
                         SettingsTarget::User(_) => SettingsTarget::User(id.to_owned()),
-                        SettingsTarget::Server { server, .. } => SettingsTarget::Server { server: server.clone(), page: id.to_owned() },
-                        SettingsTarget::Channel { channel, .. } => SettingsTarget::Channel { channel: channel.clone(), page: id.to_owned() },
+                        SettingsTarget::Server { server, .. } => SettingsTarget::Server {
+                            server: server.clone(),
+                            page: id.to_owned(),
+                        },
+                        SettingsTarget::Channel { channel, .. } => SettingsTarget::Channel {
+                            channel: channel.clone(),
+                            page: id.to_owned(),
+                        },
                     };
                     // (lane setx) held back while a save bar has changes
                     if next != target && leave_guard::hold_back(cx) {
@@ -785,9 +1058,21 @@ fn sidebar_button(p: &Palette, e: &Entry, selected: bool, state: Entity<AppState
         // badge's own art (`<BadgeMark id="plus" />`, sm = 20), not a glyph
         .child(match (e.id, crate::ui::profile::badges::picture("plus")) {
             ("plus", Some(pic)) => gpui::img(pic).size(px(20.)).flex_none().into_any_element(),
-            _ => Icon::new(e.icon).size(px(20.)).flex_none().text_color(icon_color).into_any_element(),
+            _ => Icon::new(e.icon)
+                .size(px(20.))
+                .flex_none()
+                .text_color(icon_color)
+                .into_any_element(),
         })
-        .child(div().flex_1().min_w_0().pr(px(8.)).truncate().when(rtl, |d| d.text_right()).child(e.label.clone()))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .pr(px(8.))
+                .truncate()
+                .when(rtl, |d| d.text_right())
+                .child(e.label.clone()),
+        )
 }
 
 fn e_danger(id: &str) -> bool {
@@ -798,16 +1083,27 @@ fn e_danger(id: &str) -> bool {
 /// below) with the avatar (36 in a 2px padded ring, accent when the
 /// account page is open), the name (14/600) and "My account" (12/500,
 /// accent text when open).
-fn account_card(p: &Palette, state: &Entity<AppState>, selected: bool, cx: &mut Context<SettingsView>) -> impl IntoElement {
+fn account_card(
+    p: &Palette,
+    state: &Entity<AppState>,
+    selected: bool,
+    cx: &mut Context<SettingsView>,
+) -> impl IntoElement {
     let rtl = is_rtl();
     let s = state.read(cx);
     let me = s.store.me();
-    let name = me.map(|u| crate::ui::people::name_in(&s.store, &u.id, None)).unwrap_or_default();
+    let name = me
+        .map(|u| crate::ui::people::name_in(&s.store, &u.id, None))
+        .unwrap_or_default();
     let pic = me.and_then(|u| user_avatar(s, &u.id, None));
     let presence = presence_of(p, me);
     let hover = p.hover;
     let st = state.clone();
-    let ring = if selected { p.accent } else { gpui::transparent_black() };
+    let ring = if selected {
+        p.accent
+    } else {
+        gpui::transparent_black()
+    };
     hrow()
         .id("settings-account-card")
         .group("settings-account-card")
@@ -823,7 +1119,9 @@ fn account_card(p: &Palette, state: &Entity<AppState>, selected: bool, cx: &mut 
         .hover(move |d| d.bg(hover))
         .on_click(move |_, _, cx| {
             if selected || !leave_guard::hold_back(cx) {
-                st.update(cx, |s, cx| s.open_settings(SettingsTarget::User("account".into()), cx));
+                st.update(cx, |s, cx| {
+                    s.open_settings(SettingsTarget::User("account".into()), cx)
+                });
             }
         })
         .child(
@@ -831,30 +1129,65 @@ fn account_card(p: &Palette, state: &Entity<AppState>, selected: bool, cx: &mut 
                 .flex_none()
                 .p(px(2.))
                 .rounded_full()
-                .shadow(vec![BoxShadow { color: ring, offset: point(px(0.), px(0.)), blur_radius: px(0.), spread_radius: px(2.), inset: false }])
-                .child(avatar_on(pic, 36., p, Some(presence), crate::ui::avatar::Ring::on(p.bg_app).hover("settings-account-card", hover))),
+                .shadow(vec![BoxShadow {
+                    color: ring,
+                    offset: point(px(0.), px(0.)),
+                    blur_radius: px(0.),
+                    spread_radius: px(2.),
+                    inset: false,
+                }])
+                .child(avatar_on(
+                    pic,
+                    36.,
+                    p,
+                    Some(presence),
+                    crate::ui::avatar::Ring::on(p.bg_app).hover("settings-account-card", hover),
+                )),
         )
         .child(
             v_flex()
                 .min_w_0()
                 .flex_1()
-                .child(crate::ui::settings::parts::text_one(name, 14., 18., FontWeight::SEMIBOLD, p.fg_primary).truncate().when(rtl, |d| d.text_right()))
                 .child(
-                    text(t("My account"), 12., 16., FontWeight::MEDIUM, if selected { p.accent_text } else { p.fg_muted })
-                        .when(rtl, |d| d.text_right()),
+                    crate::ui::settings::parts::text_one(
+                        name,
+                        14.,
+                        18.,
+                        FontWeight::SEMIBOLD,
+                        p.fg_primary,
+                    )
+                    .truncate()
+                    .when(rtl, |d| d.text_right()),
+                )
+                .child(
+                    text(
+                        t("My account"),
+                        12.,
+                        16.,
+                        FontWeight::MEDIUM,
+                        if selected { p.accent_text } else { p.fg_muted },
+                    )
+                    .when(rtl, |d| d.text_right()),
                 ),
         )
 }
 
 /// `ServerCard`: the server's icon (36, rounded square), its name and
 /// "Server settings"; min 48 high, 8px padding, 10px gap, 4px below.
-fn server_card(p: &Palette, state: &Entity<AppState>, server: &str, cx: &mut Context<SettingsView>) -> impl IntoElement {
+fn server_card(
+    p: &Palette,
+    state: &Entity<AppState>,
+    server: &str,
+    cx: &mut Context<SettingsView>,
+) -> impl IntoElement {
     let rtl = is_rtl();
     let s = state.read(cx);
     let srv = s.store.servers.get(server);
     let name = srv.map(|s| s.name.clone()).unwrap_or_default();
     // server icons are one rounded square everywhere: the one helper
-    let url = srv.and_then(|v| v.icon.as_ref()).and_then(|f| crate::ui::avatar::file_url(s, f));
+    let url = srv
+        .and_then(|v| v.icon.as_ref())
+        .and_then(|f| crate::ui::avatar::file_url(s, f));
     let icon = crate::ui::frame::server_icon_on(url, &name, 36., p.boxed);
     hrow()
         .min_h(px(48.))
@@ -869,8 +1202,27 @@ fn server_card(p: &Palette, state: &Entity<AppState>, server: &str, cx: &mut Con
             v_flex()
                 .min_w_0()
                 .flex_1()
-                .child(crate::ui::settings::parts::text_one(name, 14., 18., FontWeight::SEMIBOLD, p.fg_primary).truncate().when(rtl, |d| d.text_right()))
-                .child(text(t("Server settings"), 12., 16., FontWeight::MEDIUM, p.fg_muted).when(rtl, |d| d.text_right())),
+                .child(
+                    crate::ui::settings::parts::text_one(
+                        name,
+                        14.,
+                        18.,
+                        FontWeight::SEMIBOLD,
+                        p.fg_primary,
+                    )
+                    .truncate()
+                    .when(rtl, |d| d.text_right()),
+                )
+                .child(
+                    text(
+                        t("Server settings"),
+                        12.,
+                        16.,
+                        FontWeight::MEDIUM,
+                        p.fg_muted,
+                    )
+                    .when(rtl, |d| d.text_right()),
+                ),
         )
 }
 
@@ -896,9 +1248,16 @@ fn version_lines(p: &Palette) -> impl IntoElement {
                 .gap(px(4.))
                 .items_center()
                 // (fixE) `line`: in Arabic the colon ends the label on the left
-                .child(div().font_weight(FontWeight::BOLD).child(crate::ui::dir_text::line(t("App version:"))))
+                .child(
+                    div()
+                        .font_weight(FontWeight::BOLD)
+                        .child(crate::ui::dir_text::line(t("App version:"))),
+                )
                 // the product version (26.6.0-beta.1), left to right in every language
-                .child(format!("\u{2066}{}\u{2069}", crate::platform::identity::VERSION))
+                .child(format!(
+                    "\u{2066}{}\u{2069}",
+                    crate::platform::identity::VERSION
+                ))
                 .child(
                     div()
                         .h(px(16.))
@@ -918,7 +1277,10 @@ fn version_lines(p: &Palette) -> impl IntoElement {
             hrow()
                 .gap(px(4.))
                 .child(t("Zrzur for Desktop").into_owned())
-                .child(format!("\u{2066}{}\u{2069}", crate::platform::identity::VERSION)),
+                .child(format!(
+                    "\u{2066}{}\u{2069}",
+                    crate::platform::identity::VERSION
+                )),
         )
         .child(
             // on the start side like the lines above (a physical
@@ -928,8 +1290,16 @@ fn version_lines(p: &Palette) -> impl IntoElement {
                 .flex_wrap()
                 .gap(px(6.))
                 .opacity(0.5)
-                .child(link("settings-source", t("Source code").into_owned(), "https://github.com/zrzur"))
-                .child(link("settings-notices", t("Third-party notices").into_owned(), "https://github.com/zrzur")),
+                .child(link(
+                    "settings-source",
+                    t("Source code").into_owned(),
+                    "https://github.com/zrzur",
+                ))
+                .child(link(
+                    "settings-notices",
+                    t("Third-party notices").into_owned(),
+                    "https://github.com/zrzur",
+                )),
         )
 }
 
@@ -940,7 +1310,12 @@ pub fn section(p: &Palette, title: impl Into<String>, body: impl IntoElement) ->
 
 /// A rounded card row (older server pages use it until they are ported).
 pub fn card(p: &Palette) -> gpui::Div {
-    crate::ui::kit::hrow().w_full().p_3().gap_3().rounded(px(8.)).bg(p.card)
+    crate::ui::kit::hrow()
+        .w_full()
+        .p_3()
+        .gap_3()
+        .rounded(px(8.))
+        .bg(p.card)
 }
 
 /// The group heading with the web's context (server settings groups).

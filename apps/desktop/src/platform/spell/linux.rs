@@ -13,7 +13,8 @@ use zrzur_core::platform_spell::SpellEngine;
 
 type Broker = c_void;
 type Dict = c_void;
-type DescribeFn = extern "C" fn(*const c_char, *const c_char, *const c_char, *const c_char, *mut c_void);
+type DescribeFn =
+    extern "C" fn(*const c_char, *const c_char, *const c_char, *const c_char, *mut c_void);
 
 struct Api {
     broker_init: unsafe extern "C" fn() -> *mut Broker,
@@ -36,14 +37,24 @@ pub struct Engine {
     _lib: Library,
 }
 
-extern "C" fn collect(tag: *const c_char, _: *const c_char, _: *const c_char, _: *const c_char, data: *mut c_void) {
+extern "C" fn collect(
+    tag: *const c_char,
+    _: *const c_char,
+    _: *const c_char,
+    _: *const c_char,
+    data: *mut c_void,
+) {
     if tag.is_null() || data.is_null() {
         return;
     }
     // SAFETY: `data` is the Vec passed to enchant_broker_list_dicts below;
     // `tag` a NUL-terminated string Enchant owns for this call
     let out = unsafe { &mut *(data as *mut Vec<String>) };
-    out.push(unsafe { CStr::from_ptr(tag) }.to_string_lossy().into_owned());
+    out.push(
+        unsafe { CStr::from_ptr(tag) }
+            .to_string_lossy()
+            .into_owned(),
+    );
 }
 
 /// A copy of the function `name` (Copy: a function pointer).
@@ -56,7 +67,9 @@ impl Engine {
         // SAFETY: loading Enchant runs no code of ours; the symbols below
         // have the types of enchant.h (Enchant 2)
         unsafe {
-            let lib = Library::new("libenchant-2.so.2").or_else(|_| Library::new("libenchant-2.so")).ok()?;
+            let lib = Library::new("libenchant-2.so.2")
+                .or_else(|_| Library::new("libenchant-2.so"))
+                .ok()?;
             let api = Api {
                 broker_init: sym(&lib, b"enchant_broker_init\0")?,
                 broker_free: sym(&lib, b"enchant_broker_free\0")?,
@@ -73,17 +86,30 @@ impl Engine {
                 return None;
             }
             let mut supported: Vec<String> = Vec::new();
-            (api.list_dicts)(broker, collect, &mut supported as *mut Vec<String> as *mut c_void);
+            (api.list_dicts)(
+                broker,
+                collect,
+                &mut supported as *mut Vec<String> as *mut c_void,
+            );
             supported.sort();
             supported.dedup();
-            Some(Engine { api, broker, supported, dicts: HashMap::new(), _lib: lib })
+            Some(Engine {
+                api,
+                broker,
+                supported,
+                dicts: HashMap::new(),
+                _lib: lib,
+            })
         }
     }
 
     fn dict(&mut self, tag: &str) -> Option<*mut Dict> {
         if !self.dicts.contains_key(tag) {
-            let made = CString::new(tag).ok().map(|t| unsafe { (self.api.request_dict)(self.broker, t.as_ptr()) });
-            self.dicts.insert(tag.to_owned(), made.unwrap_or(std::ptr::null_mut()));
+            let made = CString::new(tag)
+                .ok()
+                .map(|t| unsafe { (self.api.request_dict)(self.broker, t.as_ptr()) });
+            self.dicts
+                .insert(tag.to_owned(), made.unwrap_or(std::ptr::null_mut()));
         }
         self.dicts.get(tag).copied().filter(|d| !d.is_null())
     }
@@ -98,16 +124,24 @@ impl SpellEngine for Engine {
     fn misspelled(&mut self, tag: &str, word: &str) -> Option<bool> {
         let dict = self.dict(tag)?;
         // SAFETY: a live dictionary; `word` with its byte length
-        let found = unsafe { (self.api.check)(dict, word.as_ptr() as *const c_char, word.len() as isize) };
+        let found =
+            unsafe { (self.api.check)(dict, word.as_ptr() as *const c_char, word.len() as isize) };
         (found >= 0).then_some(found > 0)
     }
 
     fn suggest(&mut self, tag: &str, word: &str) -> Vec<String> {
-        let Some(dict) = self.dict(tag) else { return Vec::new() };
+        let Some(dict) = self.dict(tag) else {
+            return Vec::new();
+        };
         let mut n = 0usize;
         // SAFETY: the list holds `n` NUL-terminated strings; freed below
         unsafe {
-            let list = (self.api.suggest)(dict, word.as_ptr() as *const c_char, word.len() as isize, &mut n);
+            let list = (self.api.suggest)(
+                dict,
+                word.as_ptr() as *const c_char,
+                word.len() as isize,
+                &mut n,
+            );
             if list.is_null() {
                 return Vec::new();
             }

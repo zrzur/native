@@ -31,14 +31,20 @@ pub fn preview_size(w: u32, h: u32) -> (u32, u32) {
         return (W, H);
     }
     let scale = (W as f64 / w as f64).min(H as f64 / h as f64).min(1.);
-    (((w as f64 * scale).round() as u32).max(1), ((h as f64 * scale).round() as u32).max(1))
+    (
+        ((w as f64 * scale).round() as u32).max(1),
+        ((h as f64 * scale).round() as u32).max(1),
+    )
 }
 
 /// Watch the call of `channel` (started with the join): while you share,
 /// send stills. Ends when the call does.
 pub fn watch(state: &Entity<AppState>, channel: &str, cx: &mut App) {
     // only a server's voice room (`channel.isVoiceRoom`)
-    let room = matches!(state.read(cx).store.channels.get(channel), Some(v0::Channel::TextChannel { voice: Some(_), .. }));
+    let room = matches!(
+        state.read(cx).store.channels.get(channel),
+        Some(v0::Channel::TextChannel { voice: Some(_), .. })
+    );
     if !room {
         return;
     }
@@ -75,7 +81,9 @@ pub fn watch(state: &Entity<AppState>, channel: &str, cx: &mut App) {
             }
             next = Some(Instant::now() + INTERVAL);
             let Some(picture) = picture else { continue };
-            let Some(bgra) = picture.as_bytes(0).map(|b| b.to_vec()) else { continue };
+            let Some(bgra) = picture.as_bytes(0).map(|b| b.to_vec()) else {
+                continue;
+            };
             let size = picture.size(0);
             let (w, h) = (size.width.0 as u32, size.height.0 as u32);
             let api = cx.update(|cx| state.read(cx).api.clone());
@@ -83,7 +91,9 @@ pub fn watch(state: &Entity<AppState>, channel: &str, cx: &mut App) {
             let channel = channel.clone();
             // a missed still is not worth telling anyone about
             let _ = crate::runtime::run(async move {
-                let Some(image) = encode(&bgra, w, h) else { return };
+                let Some(image) = encode(&bgra, w, h) else {
+                    return;
+                };
                 let _ = api.put_stream_preview(&channel, &image).await;
             })
             .await;
@@ -131,7 +141,9 @@ fn encode(bgra: &[u8], w: u32, h: u32) -> Option<String> {
     for q in QUALITIES {
         let mut out = Vec::new();
         let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, q);
-        if image::ImageEncoder::write_image(encoder, &rgb, tw, th, image::ExtendedColorType::Rgb8).is_err() {
+        if image::ImageEncoder::write_image(encoder, &rgb, tw, th, image::ExtendedColorType::Rgb8)
+            .is_err()
+        {
             return None;
         }
         if out.len() <= MAX_BYTES {
@@ -145,11 +157,21 @@ fn base64(bytes: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut s = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for c in bytes.chunks(3) {
-        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        let n = (c[0] as u32) << 16
+            | (*c.get(1).unwrap_or(&0) as u32) << 8
+            | *c.get(2).unwrap_or(&0) as u32;
         s.push(T[(n >> 18) as usize & 63] as char);
         s.push(T[(n >> 12) as usize & 63] as char);
-        s.push(if c.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
-        s.push(if c.len() > 2 { T[n as usize & 63] as char } else { '=' });
+        s.push(if c.len() > 1 {
+            T[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        s.push(if c.len() > 2 {
+            T[n as usize & 63] as char
+        } else {
+            '='
+        });
     }
     s
 }

@@ -157,7 +157,9 @@ pub fn when(ms: Option<i64>, with_year: bool) -> String {
         (false, true) => "%a %-d %b %Y, %H:%M",
     };
     // the time keeps together on one line
-    locale_fmt(ms, pattern).replace(", ", ",\u{a0}").replace("، ", "،\u{a0}")
+    locale_fmt(ms, pattern)
+        .replace(", ", ",\u{a0}")
+        .replace("، ", "،\u{a0}")
 }
 
 /// `day`: "Fri 20 Nov" (with the year when it is not this year).
@@ -229,17 +231,28 @@ pub fn entry_status(entry: &Value, tournament: &Value, own: bool) -> (String, To
     }
     if status == "Pending" {
         let incomplete = team_size > 1 && (data::strs(entry, "members").len() as i64) < team_size;
-        let approval = tournament.get("eligibility").is_some_and(|e| data::b(e, "approval_required"));
+        let approval = tournament
+            .get("eligibility")
+            .is_some_and(|e| data::b(e, "approval_required"));
         if incomplete && !approval {
-            return (t_ctx("tournament entry", "Team not complete").into_owned(), Tone::Warning);
+            return (
+                t_ctx("tournament entry", "Team not complete").into_owned(),
+                Tone::Warning,
+            );
         }
     }
     let t_status = data::status(tournament);
     if t_status == "Running" && matches!(status, "Registered" | "CheckedIn") {
-        return (t_ctx("tournament entry", "Still in").into_owned(), Tone::Success);
+        return (
+            t_ctx("tournament entry", "Still in").into_owned(),
+            Tone::Success,
+        );
     }
     if t_status == "Finished" && matches!(status, "Registered" | "CheckedIn") {
-        return (t_ctx("tournament entry", "Finished").into_owned(), Tone::Quiet);
+        return (
+            t_ctx("tournament entry", "Finished").into_owned(),
+            Tone::Quiet,
+        );
     }
     if own && status == "CheckedIn" {
         let label = if team_size > 1 {

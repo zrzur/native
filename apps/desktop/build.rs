@@ -32,7 +32,11 @@ fn main() {
         .map(|p| p.parse().unwrap_or(0))
         .collect();
     nums.resize(4, 0);
-    let numeric = nums.iter().map(u16::to_string).collect::<Vec<_>>().join(",");
+    let numeric = nums
+        .iter()
+        .map(u16::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
     let icon_path = icon.to_string_lossy().replace('\\', "/");
     let rc = format!(
         r#"#include <winver.h>
@@ -66,5 +70,7 @@ END
     );
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("zrzur.rc");
     std::fs::write(&out, rc).unwrap();
-    embed_resource::compile(&out, embed_resource::NONE).manifest_optional().unwrap();
+    embed_resource::compile(&out, embed_resource::NONE)
+        .manifest_optional()
+        .unwrap();
 }

@@ -5,7 +5,10 @@
 use std::collections::HashMap;
 
 use gpui::prelude::FluentBuilder as _;
-use gpui::{Context, Entity, IntoElement, ParentElement as _, Render, SharedString, Styled as _, Window, div, px};
+use gpui::{
+    Context, Entity, IntoElement, ParentElement as _, Render, SharedString, Styled as _, Window,
+    div, px,
+};
 use gpui_component::v_flex;
 use gpui_kit_assets::IconName as L;
 use zrzur_core::models::Channel;
@@ -26,7 +29,9 @@ fn has_own(s: &AppState) -> bool {
     if super::dev::on() {
         return true;
     }
-    s.config.as_ref().is_some_and(|c| c.feature("room_activities"))
+    s.config
+        .as_ref()
+        .is_some_and(|c| c.feature("room_activities"))
 }
 
 /// There is something to switch
@@ -47,9 +52,28 @@ pub struct ServerActivities {
 }
 
 /// The rows: what can be started, by name, and what was blocked before
-fn listed(apps: &HashMap<String, RoomAppCard>, blocked: &[String], name_of: impl Fn(&str) -> String) -> Vec<(String, String, String, bool)> {
-    let mut out: Vec<_> = apps.values().map(|a| (a.app_id.clone(), a.name.clone(), a.developer.clone(), !blocked.contains(&a.app_id))).collect();
-    out.extend(blocked.iter().filter(|b| !apps.contains_key(*b)).map(|b| (b.clone(), name_of(b), String::new(), false)));
+fn listed(
+    apps: &HashMap<String, RoomAppCard>,
+    blocked: &[String],
+    name_of: impl Fn(&str) -> String,
+) -> Vec<(String, String, String, bool)> {
+    let mut out: Vec<_> = apps
+        .values()
+        .map(|a| {
+            (
+                a.app_id.clone(),
+                a.name.clone(),
+                a.developer.clone(),
+                !blocked.contains(&a.app_id),
+            )
+        })
+        .collect();
+    out.extend(
+        blocked
+            .iter()
+            .filter(|b| !apps.contains_key(*b))
+            .map(|b| (b.clone(), name_of(b), String::new(), false)),
+    );
     out.sort_by_key(|x| (x.1.to_lowercase(), x.0.clone()));
     out
 }
@@ -59,26 +83,39 @@ impl ServerActivities {
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
         // debug: `room-app-server on|off|block <bot>` (made-up data only)
         #[cfg(debug_assertions)]
-        cx.subscribe(&state, |this: &mut Self, _, ev: &crate::state::StateEvent, cx| {
-            if let crate::state::StateEvent::Dev(cmd) = ev
-                && cmd.name == "room-app-server"
-                && super::dev::on()
-            {
-                let mut now = this.now();
-                match cmd.arg.trim().split_once(' ') {
-                    Some((_, bot)) => now.blocked.push(bot.to_owned()),
-                    None => now.enabled = cmd.arg.trim() == "on",
+        cx.subscribe(
+            &state,
+            |this: &mut Self, _, ev: &crate::state::StateEvent, cx| {
+                if let crate::state::StateEvent::Dev(cmd) = ev
+                    && cmd.name == "room-app-server"
+                    && super::dev::on()
+                {
+                    let mut now = this.now();
+                    match cmd.arg.trim().split_once(' ') {
+                        Some((_, bot)) => now.blocked.push(bot.to_owned()),
+                        None => now.enabled = cmd.arg.trim() == "on",
+                    }
+                    this.fake = Some(now);
+                    cx.notify();
                 }
-                this.fake = Some(now);
-                cx.notify();
-            }
-        })
+            },
+        )
         .detach();
-        Self { state, server, apps: None, asked: false, busy: false, error: None, fake: None }
+        Self {
+            state,
+            server,
+            apps: None,
+            asked: false,
+            busy: false,
+            error: None,
+            fake: None,
+        }
     }
 
     fn now(&self) -> ServerRoomApps {
-        self.fake.clone().unwrap_or_else(|| room_app::of_server(&self.server))
+        self.fake
+            .clone()
+            .unwrap_or_else(|| room_app::of_server(&self.server))
     }
 
     /// What can be started in one of its voice rooms (the same in each)
@@ -92,21 +129,38 @@ impl ServerActivities {
         let room = {
             let s = self.state.read(cx);
             s.store.servers.get(&self.server).and_then(|v| {
-                v.channels.iter().find(|c| matches!(s.store.channels.get(*c), Some(Channel::TextChannel { voice: Some(_), .. }))).cloned()
+                v.channels
+                    .iter()
+                    .find(|c| {
+                        matches!(
+                            s.store.channels.get(*c),
+                            Some(Channel::TextChannel { voice: Some(_), .. })
+                        )
+                    })
+                    .cloned()
             })
         };
         let Some(room) = room else {
             self.apps = Some(HashMap::new());
             return;
         };
-        call(&self.state.clone(), window, cx, move |api| async move { api.room_apps(&room).await }, |this: &mut Self, r, _, cx| {
-            match r {
-                // one blocked a moment ago is not in the answer: it stays
-                Ok(l) => this.apps.get_or_insert_default().extend(l.apps.into_iter().map(|a| (a.app_id.clone(), a))),
-                Err((e, _)) => this.error = Some(e),
-            }
-            cx.notify();
-        });
+        call(
+            &self.state.clone(),
+            window,
+            cx,
+            move |api| async move { api.room_apps(&room).await },
+            |this: &mut Self, r, _, cx| {
+                match r {
+                    // one blocked a moment ago is not in the answer: it stays
+                    Ok(l) => this
+                        .apps
+                        .get_or_insert_default()
+                        .extend(l.apps.into_iter().map(|a| (a.app_id.clone(), a))),
+                    Err((e, _)) => this.error = Some(e),
+                }
+                cx.notify();
+            },
+        );
     }
 
     /// The switch of our own
@@ -120,13 +174,19 @@ impl ServerActivities {
         }
         self.error = None;
         cx.notify();
-        let (server, body) = (self.server.clone(), serde_json::json!({ "activities_enabled": on }));
+        let (server, body) = (
+            self.server.clone(),
+            serde_json::json!({ "activities_enabled": on }),
+        );
         call(
             &self.state.clone(),
             window,
             cx,
             // the answer is the server: its switch is read from it
-            move |api| async move { api.edit_server_as::<serde_json::Value>(&server, &body).await },
+            move |api| async move {
+                api.edit_server_as::<serde_json::Value>(&server, &body)
+                    .await
+            },
             |this: &mut Self, r, _, cx| {
                 this.busy = false;
                 this.error = r.err().map(|e| e.0);
@@ -135,7 +195,13 @@ impl ServerActivities {
         );
     }
 
-    fn set(&mut self, enabled: Option<bool>, blocked: Option<Vec<String>>, window: &Window, cx: &mut Context<Self>) {
+    fn set(
+        &mut self,
+        enabled: Option<bool>,
+        blocked: Option<Vec<String>>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
         #[cfg(debug_assertions)]
         if super::dev::on() {
             let mut now = self.now();
@@ -154,7 +220,10 @@ impl ServerActivities {
             &self.state.clone(),
             window,
             cx,
-            move |api| async move { api.set_server_room_apps(&server, enabled, blocked.as_deref()).await },
+            move |api| async move {
+                api.set_server_room_apps(&server, enabled, blocked.as_deref())
+                    .await
+            },
             move |this: &mut Self, r, _, cx| {
                 this.busy = false;
                 match r {
@@ -221,19 +290,34 @@ impl Render for ServerActivities {
         let list = (on && bots).then(|| {
             let mut sec = parts::section(t("Allowed here").into_owned());
             let Some(apps) = &self.apps else {
-                return sec.row(row("room-apps-loading", t("Loading…").into_owned())).render(&p);
+                return sec
+                    .row(row("room-apps-loading", t("Loading…").into_owned()))
+                    .render(&p);
             };
             let s = self.state.read(cx);
-            let rows = listed(apps, &now.blocked, |b| if s.store.user(b).is_some() { people::name(s, b, None) } else { t("Unknown").into_owned() });
+            let rows = listed(apps, &now.blocked, |b| {
+                if s.store.user(b).is_some() {
+                    people::name(s, b, None)
+                } else {
+                    t("Unknown").into_owned()
+                }
+            });
             if rows.is_empty() {
-                sec = sec.row(row("room-apps-none", t("No activities on this server yet").into_owned()).icon(L::Gamepad2));
+                sec = sec.row(
+                    row(
+                        "room-apps-none",
+                        t("No activities on this server yet").into_owned(),
+                    )
+                    .icon(L::Gamepad2),
+                );
             }
             for (id, name, developer, allowed) in rows {
                 let face = avatar::avatar(avatar::user_avatar(s, &id, None), 24., &p, None);
                 let change = {
                     let (me, blocked, id) = (me.clone(), now.blocked.clone(), id.clone());
                     move |allow: bool, window: &mut Window, cx: &mut gpui::App| {
-                        let mut next: Vec<String> = blocked.iter().filter(|b| **b != id).cloned().collect();
+                        let mut next: Vec<String> =
+                            blocked.iter().filter(|b| **b != id).cloned().collect();
                         if !allow {
                             next.push(id.clone());
                         }
@@ -244,15 +328,26 @@ impl Render for ServerActivities {
                 sec = sec.row(
                     row(SharedString::from(format!("room-apps-{id}")), name)
                         .icon_el(face)
-                        .when(!developer.is_empty(), |r| r.description(made_by(&developer)))
+                        .when(!developer.is_empty(), |r| {
+                            r.description(made_by(&developer))
+                        })
                         .disabled(busy)
                         .on_click(move |window, cx| press(!allowed, window, cx))
-                        .control(parts::toggle(&p, SharedString::from(format!("room-apps-{id}-t")), allowed, change)),
+                        .control(parts::toggle(
+                            &p,
+                            SharedString::from(format!("room-apps-{id}-t")),
+                            allowed,
+                            change,
+                        )),
                 );
             }
             sec.render(&p)
         });
-        v_flex().w_full().gap(px(16.)).child(hrow().w_full().child(div().w_full().child(top.render(&p)))).children(list)
+        v_flex()
+            .w_full()
+            .gap(px(16.))
+            .child(hrow().w_full().child(div().w_full().child(top.render(&p))))
+            .children(list)
     }
 }
 
@@ -262,8 +357,16 @@ mod tests {
 
     #[test]
     fn a_blocked_one_stays_in_the_list() {
-        let card = |id: &str, name: &str| serde_json::from_value::<RoomAppCard>(serde_json::json!({ "app_id": id, "name": name, "developer": "D" })).unwrap();
-        let apps = HashMap::from([("a".to_owned(), card("a", "Zebra")), ("b".to_owned(), card("b", "ants"))]);
+        let card = |id: &str, name: &str| {
+            serde_json::from_value::<RoomAppCard>(
+                serde_json::json!({ "app_id": id, "name": name, "developer": "D" }),
+            )
+            .unwrap()
+        };
+        let apps = HashMap::from([
+            ("a".to_owned(), card("a", "Zebra")),
+            ("b".to_owned(), card("b", "ants")),
+        ]);
         let got = listed(&apps, &["a".into(), "gone".into()], |_| "Middle".into());
         let got: Vec<_> = got.iter().map(|x| (x.0.as_str(), x.3)).collect();
         assert_eq!(got, [("b", true), ("gone", false), ("a", false)]);

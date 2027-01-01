@@ -30,7 +30,12 @@ impl Passkeys {
     }
 
     fn app(&self, cx: &gpui::App) -> String {
-        self.state.read(cx).config.as_ref().map(|c| c.app.clone()).unwrap_or_default()
+        self.state
+            .read(cx)
+            .config
+            .as_ref()
+            .map(|c| c.app.clone())
+            .unwrap_or_default()
     }
 
     /// The web's `passkeysSupported()`
@@ -40,15 +45,23 @@ impl Passkeys {
 
     /// `GET /auth/passkey/`
     fn refetch(&mut self, cx: &mut Context<Self>) {
-        crate::ui::api_call(&self.state, cx, |api| async move { api.passkeys().await }, |this: &mut Self, r, cx| {
-            this.list = Some(r.unwrap_or_default());
-            cx.notify();
-        });
+        crate::ui::api_call(
+            &self.state,
+            cx,
+            |api| async move { api.passkeys().await },
+            |this: &mut Self, r, cx| {
+                this.list = Some(r.unwrap_or_default());
+                cx.notify();
+            },
+        );
     }
 }
 
 fn snackbar(text: String, cx: &mut gpui::App) {
-    crate::ui::kit::snackbar::Snackbars::show(crate::ui::kit::snackbar::SnackbarItem::new(text), cx);
+    crate::ui::kit::snackbar::Snackbars::show(
+        crate::ui::kit::snackbar::SnackbarItem::new(text),
+        cx,
+    );
 }
 
 fn show_error(e: String, window: &mut Window, cx: &mut gpui::App) {
@@ -68,7 +81,9 @@ fn add(page: WeakEntity<Passkeys>, window: &mut Window, cx: &mut gpui::App) {
     let st = state.clone();
     crate::ui::modals::account::open_mfa_flow(window, cx, &state, move |ticket, window, cx| {
         let Some(ticket) = ticket else { return };
-        let Some(api) = st.read(cx).api.clone() else { return };
+        let Some(api) = st.read(cx).api.clone() else {
+            return;
+        };
         let fut = passkey_flow::add_passkey(api, app, hwnd, ticket, passkey_flow::device_name());
         window
             .spawn(cx, async move |cx| {
@@ -79,8 +94,13 @@ fn add(page: WeakEntity<Passkeys>, window: &mut Window, cx: &mut gpui::App) {
                         refresh(&page, cx);
                     }
                     Ok(Err(e)) if e.is_cancelled() => {}
-                    Ok(Err(passkey_flow::PasskeyError::Device(crate::platform::passkey::Failure::Exists))) => {
-                        snackbar(t("This device already has a passkey for your account.").into_owned(), cx);
+                    Ok(Err(passkey_flow::PasskeyError::Device(
+                        crate::platform::passkey::Failure::Exists,
+                    ))) => {
+                        snackbar(
+                            t("This device already has a passkey for your account.").into_owned(),
+                            cx,
+                        );
                     }
                     Ok(Err(e)) => show_error(e.text(), window, cx),
                     Err(e) => show_error(e.to_string(), window, cx),
@@ -97,10 +117,13 @@ fn remove(page: WeakEntity<Passkeys>, id: String, window: &mut Window, cx: &mut 
     let st = state.clone();
     crate::ui::modals::account::open_mfa_flow(window, cx, &state, move |ticket, window, cx| {
         let Some(ticket) = ticket else { return };
-        let Some(api) = st.read(cx).api.clone() else { return };
+        let Some(api) = st.read(cx).api.clone() else {
+            return;
+        };
         window
             .spawn(cx, async move |cx| {
-                let r = crate::runtime::run(async move { api.remove_passkey(&id, &ticket).await }).await;
+                let r = crate::runtime::run(async move { api.remove_passkey(&id, &ticket).await })
+                    .await;
                 let _ = cx.update(|window, cx| match r {
                     Ok(Ok(())) => refresh(&page, cx),
                     Ok(Err(e)) => show_error(crate::errors::error_text(&e), window, cx),
@@ -114,14 +137,23 @@ fn remove(page: WeakEntity<Passkeys>, id: String, window: &mut Window, cx: &mut 
 /// "Added {date}" (`toLocaleDateString()`)
 fn added(created_at: &str) -> String {
     let date = chrono::DateTime::parse_from_rfc3339(created_at)
-        .map(|d| crate::ui::time::timestamp(d.timestamp(), zrzur_markdown::TimestampStyle::ShortDate).trim().to_owned())
+        .map(|d| {
+            crate::ui::time::timestamp(d.timestamp(), zrzur_markdown::TimestampStyle::ShortDate)
+                .trim()
+                .to_owned()
+        })
         .unwrap_or_default();
     crate::ui::tf("Added {0}", &[crate::ui::arg(date)])
 }
 
 /// The rows for the Security section (none where passkeys do not work).
 /// `mfa_loading`: the MFA status is not read yet (the web's `mfa.isLoading`).
-pub fn rows(entity: &Entity<Passkeys>, p: &crate::theme::Palette, mfa_loading: bool, cx: &gpui::App) -> Vec<Row> {
+pub fn rows(
+    entity: &Entity<Passkeys>,
+    p: &crate::theme::Palette,
+    mfa_loading: bool,
+    cx: &gpui::App,
+) -> Vec<Row> {
     let this = entity.read(cx);
     if !this.supported(cx) {
         return Vec::new();
@@ -133,11 +165,15 @@ pub fn rows(entity: &Entity<Passkeys>, p: &crate::theme::Palette, mfa_loading: b
     let mut rows = vec![
         row("acc-passkeys", t("Passkeys"))
             .icon(L::ShieldCheck)
-            .description(t("Sign in with your device's fingerprint, face or PIN instead of your password."))
+            .description(t(
+                "Sign in with your device's fingerprint, face or PIN instead of your password.",
+            ))
             .control(
                 row_button(p, "acc-passkey-add", t("Add"), Variant::Tonal)
                     .when(disabled, |d| d.opacity(0.5))
-                    .when(!disabled, |d| d.on_click(move |_, window, cx| add(add_page.clone(), window, cx))),
+                    .when(!disabled, |d| {
+                        d.on_click(move |_, window, cx| add(add_page.clone(), window, cx))
+                    }),
             ),
     ];
     for (i, passkey) in this.list.iter().flatten().enumerate() {
@@ -148,7 +184,9 @@ pub fn rows(entity: &Entity<Passkeys>, p: &crate::theme::Palette, mfa_loading: b
                 .description(added(&passkey.created_at))
                 .control(
                     row_button(p, ("acc-passkey-remove", i), t("Remove"), Variant::Outlined)
-                        .on_click(move |_, window, cx| remove(page.clone(), id.clone(), window, cx)),
+                        .on_click(move |_, window, cx| {
+                            remove(page.clone(), id.clone(), window, cx)
+                        }),
                 ),
         );
     }

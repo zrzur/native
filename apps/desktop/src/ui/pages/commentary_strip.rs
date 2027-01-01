@@ -12,9 +12,9 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, AppContext as _, Context, Entity, FontWeight, IntoElement, ParentElement, Render, StatefulInteractiveElement,
-    Styled, WeakEntity, Window,
-    div, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext as _, Context, Entity, FontWeight, IntoElement, ParentElement,
+    Render, StatefulInteractiveElement, Styled, WeakEntity, Window, div, prelude::FluentBuilder,
+    px,
 };
 use gpui_component::v_flex;
 use serde_json::Value;
@@ -48,25 +48,49 @@ static MATCH_NEWS: Mutex<(u64, Vec<(u64, Value)>)> = Mutex::new((0, Vec::new()))
 /// The match changes after `seen`, and the number to remember.
 pub fn match_news_since(seen: u64) -> (u64, Vec<Value>) {
     let guard = MATCH_NEWS.lock().unwrap();
-    (guard.0, guard.1.iter().filter(|(n, _)| *n > seen).map(|(_, v)| v.clone()).collect())
+    (
+        guard.0,
+        guard
+            .1
+            .iter()
+            .filter(|(n, _)| *n > seen)
+            .map(|(_, v)| v.clone())
+            .collect(),
+    )
 }
 
 /// (lane tourney) Entry and tournament changes from the gateway, numbered
 /// like [`MATCH_NEWS`]: `("participant" | "tournament", tournament id, value)`.
-static LIVE_NEWS: Mutex<(u64, Vec<(u64, &'static str, String, Value)>)> = Mutex::new((0, Vec::new()));
+static LIVE_NEWS: Mutex<(u64, Vec<(u64, &'static str, String, Value)>)> =
+    Mutex::new((0, Vec::new()));
 
 /// The entry and tournament changes after `seen`, and the number to remember.
 pub fn live_news_since(seen: u64) -> (u64, Vec<(&'static str, String, Value)>) {
     let guard = LIVE_NEWS.lock().unwrap();
-    (guard.0, guard.1.iter().filter(|(n, ..)| *n > seen).map(|(_, k, t, v)| (*k, t.clone(), v.clone())).collect())
+    (
+        guard.0,
+        guard
+            .1
+            .iter()
+            .filter(|(n, ..)| *n > seen)
+            .map(|(_, k, t, v)| (*k, t.clone(), v.clone()))
+            .collect(),
+    )
 }
 
 pub fn on_gateway(event: &EventV1) {
     let live = match event {
-        EventV1::TournamentParticipantUpdate { participant, .. } => serde_json::to_value(participant)
+        EventV1::TournamentParticipantUpdate { participant, .. } => {
+            serde_json::to_value(participant).ok().and_then(|v| {
+                v.get("tournament")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+                    .map(|t| ("participant", t, v))
+            })
+        }
+        EventV1::TournamentUpdate(t) => serde_json::to_value(t)
             .ok()
-            .and_then(|v| v.get("tournament").and_then(Value::as_str).map(str::to_owned).map(|t| ("participant", t, v))),
-        EventV1::TournamentUpdate(t) => serde_json::to_value(t).ok().map(|v| ("tournament", t.id.clone(), v)),
+            .map(|v| ("tournament", t.id.clone(), v)),
         _ => None,
     };
     if let Some((kind, t, v)) = live {
@@ -90,15 +114,19 @@ pub fn on_gateway(event: &EventV1) {
         }
     }
     // Discover's tournament list loads again on any tournament news
-    if matches!(event, EventV1::TournamentUpdate(_) | EventV1::TournamentDelete { .. } | EventV1::TournamentMatchUpdate { .. }) {
+    if matches!(
+        event,
+        EventV1::TournamentUpdate(_)
+            | EventV1::TournamentDelete { .. }
+            | EventV1::TournamentMatchUpdate { .. }
+    ) {
         crate::ui::discover_tournaments::CHANGED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
     // the sidebar's LIVE badge (server_rows.rs) asks again
     match event {
         EventV1::TournamentUpdate(t) => super::server_rows::live_changed(&t.server),
-        EventV1::TournamentMatchUpdate { server, .. } | EventV1::TournamentDelete { server, .. } => {
-            super::server_rows::live_changed(server)
-        }
+        EventV1::TournamentMatchUpdate { server, .. }
+        | EventV1::TournamentDelete { server, .. } => super::server_rows::live_changed(server),
         _ => {}
     }
     let mut guard = HEARD.lock().unwrap();
@@ -107,7 +135,10 @@ pub fn on_gateway(event: &EventV1) {
         EventV1::TournamentCommentaryClosing { id, closes_at, .. } => {
             let ms = serde_json::to_value(closes_at)
                 .ok()
-                .and_then(|v| v.as_str().and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok()))
+                .and_then(|v| {
+                    v.as_str()
+                        .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+                })
                 .map(|d| d.timestamp_millis())
                 .unwrap_or_else(|| data::now_ms() + CLOSING_NOTICE_MS);
             heard.closing.insert(id.clone(), ms);
@@ -123,14 +154,19 @@ pub fn on_gateway(event: &EventV1) {
 
 /// `commentaryChannel`: the commentary voice room, while it exists.
 fn commentary_channel(t: &Value) -> Option<&str> {
-    data::s(t, "commentary_channel").or_else(|| t.get("commentary").and_then(|c| data::s(c, "channel")))
+    data::s(t, "commentary_channel")
+        .or_else(|| t.get("commentary").and_then(|c| data::s(c, "channel")))
 }
 
 /// `clockOf`
 fn clock_of(ms: i64) -> String {
     let total = (ms / 1000).max(0);
     let (h, m, s) = (total / 3600, (total % 3600) / 60, total % 60);
-    if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m}:{s:02}")
+    }
 }
 
 /// `minutesLeft`
@@ -203,13 +239,26 @@ impl gpui::Global for Strips {}
 /// tournament's commentary room. Kept while its room is on screen or you
 /// are in its call (27.0.1: it was kept for every room ever opened, each with
 /// a 1 s clock and a list request a minute).
-pub fn strip(state: &Entity<AppState>, server: &str, channel: &str, cx: &mut App) -> Option<AnyElement> {
+pub fn strip(
+    state: &Entity<AppState>,
+    server: &str,
+    channel: &str,
+    cx: &mut App,
+) -> Option<AnyElement> {
     // `tournamentsOn`
-    let on = state.read(cx).store.servers.get(server).is_some_and(|s| s.tournaments.as_ref().is_some_and(|t| t.enabled));
+    let on = state
+        .read(cx)
+        .store
+        .servers
+        .get(server)
+        .is_some_and(|s| s.tournaments.as_ref().is_some_and(|t| t.enabled));
     if !on {
         return None;
     }
-    let found = cx.try_global::<Strips>().and_then(|g| g.0.get(channel)).cloned();
+    let found = cx
+        .try_global::<Strips>()
+        .and_then(|g| g.0.get(channel))
+        .cloned();
     let view = match found {
         Some(v) => {
             v.update(cx, |v, _| v.drawn = std::time::Instant::now());
@@ -221,7 +270,9 @@ pub fn strip(state: &Entity<AppState>, server: &str, channel: &str, cx: &mut App
             if !cx.has_global::<Strips>() {
                 cx.set_global(Strips(HashMap::new()));
             }
-            cx.global_mut::<Strips>().0.insert(channel.to_owned(), v.clone());
+            cx.global_mut::<Strips>()
+                .0
+                .insert(channel.to_owned(), v.clone());
             v
         }
     };
@@ -229,7 +280,12 @@ pub fn strip(state: &Entity<AppState>, server: &str, channel: &str, cx: &mut App
 }
 
 impl CommentaryStrip {
-    fn new(state: Entity<AppState>, server: String, channel: String, cx: &mut Context<Self>) -> Self {
+    fn new(
+        state: Entity<AppState>,
+        server: String,
+        channel: String,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let mut this = Self {
             state,
             server,
@@ -247,45 +303,58 @@ impl CommentaryStrip {
         };
         this.find(cx);
         let server = this.server.clone();
-        data::fetch(&this.state, cx, move |api| async move { api.server_perks::<Value>(&server).await }, |this: &mut Self, r, cx| {
-            if let Ok(v) = r {
-                this.hours = v.get("tournament_commentary_hours").and_then(Value::as_i64).unwrap_or(0);
-                cx.notify();
-            }
-        });
-        // the clock; the room looked up again now and then
-        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            let mut ticks = 0u32;
-            loop {
-                cx.background_executor().timer(Duration::from_secs(1)).await;
-                ticks += 1;
-                let alive = this.update(cx, |v, cx| {
-                    // not drawn for a while and not your call: let go
-                    if v.drawn.elapsed() > Duration::from_secs(10) && crate::voice::current_channel(cx).as_deref() != Some(v.channel.as_str()) {
-                        let channel = v.channel.clone();
-                        if let Some(g) = cx.try_global::<Strips>()
-                            && g.0.contains_key(&channel)
-                        {
-                            cx.global_mut::<Strips>().0.remove(&channel);
-                        }
-                        return false;
-                    }
-                    v.now = data::now_ms();
-                    v.hear();
-                    v.leave_when_off(cx);
-                    if ticks % 60 == 0 {
-                        v.find(cx);
-                    }
-                    if v.tournament.is_some() {
-                        cx.notify();
-                    }
-                    true
-                });
-                if !matches!(alive, Ok(true)) {
-                    break;
+        data::fetch(
+            &this.state,
+            cx,
+            move |api| async move { api.server_perks::<Value>(&server).await },
+            |this: &mut Self, r, cx| {
+                if let Ok(v) = r {
+                    this.hours = v
+                        .get("tournament_commentary_hours")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(0);
+                    cx.notify();
                 }
-            }
-        })
+            },
+        );
+        // the clock; the room looked up again now and then
+        cx.spawn(
+            async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+                let mut ticks = 0u32;
+                loop {
+                    cx.background_executor().timer(Duration::from_secs(1)).await;
+                    ticks += 1;
+                    let alive = this.update(cx, |v, cx| {
+                        // not drawn for a while and not your call: let go
+                        if v.drawn.elapsed() > Duration::from_secs(10)
+                            && crate::voice::current_channel(cx).as_deref()
+                                != Some(v.channel.as_str())
+                        {
+                            let channel = v.channel.clone();
+                            if let Some(g) = cx.try_global::<Strips>()
+                                && g.0.contains_key(&channel)
+                            {
+                                cx.global_mut::<Strips>().0.remove(&channel);
+                            }
+                            return false;
+                        }
+                        v.now = data::now_ms();
+                        v.hear();
+                        v.leave_when_off(cx);
+                        if ticks % 60 == 0 {
+                            v.find(cx);
+                        }
+                        if v.tournament.is_some() {
+                            cx.notify();
+                        }
+                        true
+                    });
+                    if !matches!(alive, Ok(true)) {
+                        break;
+                    }
+                }
+            },
+        )
         .detach();
         this
     }
@@ -296,10 +365,14 @@ impl CommentaryStrip {
     fn leave_when_off(&mut self, cx: &mut Context<Self>) {
         let off = self.tournament.as_ref().is_some_and(|t| {
             t.pointer("/commentary/enabled").and_then(Value::as_bool) == Some(false)
-                || (t.get("commentary").is_some_and(|c| !c.is_null()) && commentary_channel(t) != Some(self.channel.as_str()))
+                || (t.get("commentary").is_some_and(|c| !c.is_null())
+                    && commentary_channel(t) != Some(self.channel.as_str()))
         });
         let before = self.was_off.replace(off);
-        if off && before == Some(false) && crate::voice::current_channel(cx).as_deref() == Some(self.channel.as_str()) {
+        if off
+            && before == Some(false)
+            && crate::voice::current_channel(cx).as_deref() == Some(self.channel.as_str())
+        {
             cx.defer(crate::voice::leave);
         }
     }
@@ -315,7 +388,12 @@ impl CommentaryStrip {
             }
             if let Some(next) = heard.tournaments.remove(&id) {
                 // a new session (reopened) or a close forgets the announced end
-                let session = |t: &Value| (t.pointer("/commentary/on_air_since").cloned(), t.pointer("/commentary/closed_at").cloned());
+                let session = |t: &Value| {
+                    (
+                        t.pointer("/commentary/on_air_since").cloned(),
+                        t.pointer("/commentary/closed_at").cloned(),
+                    )
+                };
                 if session(cur) != session(&next) {
                     self.announced = None;
                 }
@@ -324,7 +402,10 @@ impl CommentaryStrip {
         } else if let Some(id) = heard
             .tournaments
             .iter()
-            .find(|(_, t)| data::s(t, "server") == Some(self.server.as_str()) && commentary_channel(t) == Some(self.channel.as_str()))
+            .find(|(_, t)| {
+                data::s(t, "server") == Some(self.server.as_str())
+                    && commentary_channel(t) == Some(self.channel.as_str())
+            })
             .map(|(id, _)| id.clone())
         {
             // a room made just now (the tournament started)
@@ -334,7 +415,12 @@ impl CommentaryStrip {
 
     /// `find`: the running tournament whose commentary room this is.
     fn find(&mut self, cx: &mut Context<Self>) {
-        let call = data::TournamentCall::List { server: self.server.clone(), status: Some("Running".into()), before: None, limit: Some(50) };
+        let call = data::TournamentCall::List {
+            server: self.server.clone(),
+            status: Some("Running".into()),
+            before: None,
+            limit: Some(50),
+        };
         data::call(&self.state, cx, call, |this: &mut Self, r, cx| {
             let Ok(v) = r else { return };
             let found = data::list_of(&v, "tournaments").into_iter().find(|t| {
@@ -363,12 +449,17 @@ impl CommentaryStrip {
 
     /// `canReopen`
     fn allowed(&self, cx: &App) -> bool {
-        let Some(t) = &self.tournament else { return false };
-        let Some(me) = self.state.read(cx).store.me.clone() else { return false };
+        let Some(t) = &self.tournament else {
+            return false;
+        };
+        let Some(me) = self.state.read(cx).store.me.clone() else {
+            return false;
+        };
         data::b(&self.view, "organiser")
             || data::b(&self.view, "referee")
             || data::strs(t, "referees").contains(&me)
-            || t.get("commentary").is_some_and(|c| data::strs(c, "commentators").contains(&me))
+            || t.get("commentary")
+                .is_some_and(|c| data::strs(c, "commentators").contains(&me))
     }
 
     fn reopen(&mut self, cx: &mut Context<Self>) {
@@ -401,7 +492,9 @@ impl CommentaryStrip {
 
 impl Render for CommentaryStrip {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let Some(tv) = self.tournament.clone() else { return div().into_any_element() };
+        let Some(tv) = self.tournament.clone() else {
+            return div().into_any_element();
+        };
         let air = on_air_of(&tv, self.now, self.announced);
         if air.since.is_none() && !air.ended {
             return div().into_any_element();
@@ -410,8 +503,21 @@ impl Render for CommentaryStrip {
         let limited = self.hours > 0 || air.limited;
         let level_lock = || parts::level_lock(&self.state, Some(self.server.clone()), 3);
         // `Calm`: muted, no warning colour
-        let calm = || hrow().items_center().flex_wrap().gap(px(6.)).text_size(px(12.)).text_color(tok::fg_muted());
-        let line = || hrow().items_center().flex_wrap().gap(px(8.)).font_weight(FontWeight::SEMIBOLD);
+        let calm = || {
+            hrow()
+                .items_center()
+                .flex_wrap()
+                .gap(px(6.))
+                .text_size(px(12.))
+                .text_color(tok::fg_muted())
+        };
+        let line = || {
+            hrow()
+                .items_center()
+                .flex_wrap()
+                .gap(px(8.))
+                .font_weight(FontWeight::SEMIBOLD)
+        };
         let limit_line = if self.hours > 0 {
             tf(
                 "On free servers the commentary runs up to {0, plural, one {# hour} other {# hours}} a day; Level 3 has no limit.",
@@ -439,10 +545,19 @@ impl Render for CommentaryStrip {
             let mut l = line()
                 .child(div().size(px(8.)).rounded_full().bg(parts::live_red()))
                 .child(icon("microphone", 16., tok::fg_secondary()))
-                .child(crate::ui::home_kit::says(format!("{} \u{2066}{}\u{2069}", t("On air"), clock_of(elapsed))));
+                .child(crate::ui::home_kit::says(format!(
+                    "{} \u{2066}{}\u{2069}",
+                    t("On air"),
+                    clock_of(elapsed)
+                )));
             if limited && let Some(left) = air.left {
-                let words = tf("<0>{0}</0> left today", &[arg(format!("\u{2066}{}\u{2069}", clock_of(left)))]);
-                l = l.child("·").child(crate::ui::home_kit::says(crate::ui::modals::plain(&words)));
+                let words = tf(
+                    "<0>{0}</0> left today",
+                    &[arg(format!("\u{2066}{}\u{2069}", clock_of(left)))],
+                );
+                l = l
+                    .child("·")
+                    .child(crate::ui::home_kit::says(crate::ui::modals::plain(&words)));
             }
             col = col.child(l);
             // `voiceOnly`: this listener gets the voice only
@@ -458,8 +573,15 @@ impl Render for CommentaryStrip {
             if air.closing {
                 let mut c = calm().child(format!(
                     "{}{}",
-                    tf("The commentary closes in {0, plural, one {# minute} other {# minutes}}.", &[minutes_left(air.left.unwrap_or(0)).into()]),
-                    if limited { format!(" {limit_line}") } else { String::new() }
+                    tf(
+                        "The commentary closes in {0, plural, one {# minute} other {# minutes}}.",
+                        &[minutes_left(air.left.unwrap_or(0)).into()]
+                    ),
+                    if limited {
+                        format!(" {limit_line}")
+                    } else {
+                        String::new()
+                    }
                 ));
                 if limited {
                     c = c.child(level_lock());
@@ -467,11 +589,20 @@ impl Render for CommentaryStrip {
                 col = col.child(c);
             }
         } else {
-            let reason = closed_reason(limited, self.refusal.as_deref(), tv.pointer("/commentary/closed_reason").and_then(Value::as_str));
+            let reason = closed_reason(
+                limited,
+                self.refusal.as_deref(),
+                tv.pointer("/commentary/closed_reason")
+                    .and_then(Value::as_str),
+            );
             col = col.child(
                 line()
                     .child(icon("microphone-slash", 16., tok::fg_secondary()))
-                    .child(div().text_color(tok::fg_primary()).child(t("The commentary has closed").into_owned())),
+                    .child(
+                        div()
+                            .text_color(tok::fg_primary())
+                            .child(t("The commentary has closed").into_owned()),
+                    ),
             );
             col = col.child(match reason {
                 "daily_limit" => calm()
@@ -484,15 +615,24 @@ impl Render for CommentaryStrip {
             if self.allowed(cx) && matches!(reason, "daily_limit" | "instance_busy") {
                 let this = cx.entity().downgrade();
                 col = col.child(
-                    sp::button(&p, "commentary-reopen", t("Reopen the commentary").into_owned(), Variant::Tonal)
-                        .when(self.pending, |d| d.opacity(0.5))
-                        .on_click(move |_, _, cx| {
-                            let _ = this.update(cx, |v, cx| v.reopen(cx));
-                        }),
+                    sp::button(
+                        &p,
+                        "commentary-reopen",
+                        t("Reopen the commentary").into_owned(),
+                        Variant::Tonal,
+                    )
+                    .when(self.pending, |d| d.opacity(0.5))
+                    .on_click(move |_, _, cx| {
+                        let _ = this.update(cx, |v, cx| v.reopen(cx));
+                    }),
                 );
             }
             if let Some(e) = &self.error {
-                col = col.child(div().text_size(px(12.)).child(parts::error_line(&self.state, e, Some(self.server.clone()))));
+                col = col.child(div().text_size(px(12.)).child(parts::error_line(
+                    &self.state,
+                    e,
+                    Some(self.server.clone()),
+                )));
             }
         }
         col.into_any_element()

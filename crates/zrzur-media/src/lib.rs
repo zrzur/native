@@ -24,12 +24,12 @@ mod fetch;
 mod gst;
 #[cfg(windows)]
 mod mf;
+/// (lane media) Ogg/WebM Opus read here and decoded by libopus (voice notes)
+pub mod opus;
 pub mod output;
 #[cfg(windows)]
 mod player;
 mod stream;
-/// (lane media) Ogg/WebM Opus read here and decoded by libopus (voice notes)
-pub mod opus;
 // (lane verify) the test binary links libwebrtc (and its libopus) as the app does
 #[cfg(all(test, feature = "libopus"))]
 use webrtc_sys as _;

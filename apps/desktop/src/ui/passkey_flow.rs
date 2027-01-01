@@ -5,7 +5,9 @@
 //! `settings/passkeys.rs`. Nothing here logs a challenge, a credential id
 //! or a signature.
 
-use zrzur_core::routes_passkey::{self as routes, DataPasskeyRegister, PasskeyAssertion, PasskeyChallenge};
+use zrzur_core::routes_passkey::{
+    self as routes, DataPasskeyRegister, PasskeyAssertion, PasskeyChallenge,
+};
 use zrzur_core::{Api, ApiError};
 use zrzur_i18n::t;
 use zrzur_logic::client::passkeys as logic;
@@ -63,7 +65,10 @@ fn logic_challenge(c: &PasskeyChallenge) -> logic::Challenge {
     logic::Challenge {
         challenge: c.challenge.clone(),
         rp_id: c.rp_id.clone(),
-        user: c.user.as_ref().map(|u| logic::ChallengeUser { id: u.id.clone(), name: u.name.clone() }),
+        user: c.user.as_ref().map(|u| logic::ChallengeUser {
+            id: u.id.clone(),
+            name: u.name.clone(),
+        }),
         exclude: Some(c.exclude.clone()),
     }
 }
@@ -71,11 +76,15 @@ fn logic_challenge(c: &PasskeyChallenge) -> logic::Challenge {
 /// The origin the server checks in the client data, from the instance's
 /// `app` address.
 fn origin_of(app: &str) -> Result<String, PasskeyError> {
-    routes::relying_party(app).map(|(_, origin)| origin).ok_or(PasskeyError::Device(Failure::Unsupported))
+    routes::relying_party(app)
+        .map(|(_, origin)| origin)
+        .ok_or(PasskeyError::Device(Failure::Unsupported))
 }
 
 /// Runs a blocking system call off the async runtime's workers.
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, Failure> + Send + 'static) -> Result<T, PasskeyError> {
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, Failure> + Send + 'static,
+) -> Result<T, PasskeyError> {
     tokio::task::spawn_blocking(f)
         .await
         .map_err(|_| PasskeyError::Device(Failure::Failed("task".into())))?
@@ -85,9 +94,16 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, Failure> + Se
 /// `getPasskeyAssertion`: a sign-in challenge from the server (no session
 /// needed), signed by a passkey the person picks in the system dialog.
 /// Run on the core runtime (`crate::runtime::run`).
-pub async fn sign_in_assertion(api: Api, app: String, hwnd: isize) -> Result<PasskeyAssertion, PasskeyError> {
+pub async fn sign_in_assertion(
+    api: Api,
+    app: String,
+    hwnd: isize,
+) -> Result<PasskeyAssertion, PasskeyError> {
     let origin = origin_of(&app)?;
-    let challenge = api.passkey_sign_in_challenge().await.map_err(PasskeyError::Api)?;
+    let challenge = api
+        .passkey_sign_in_challenge()
+        .await
+        .map_err(PasskeyError::Api)?;
     // (secfix) only this instance's own relying party
     if !routes::rp_matches(&challenge.rp_id, &app, api.base()) {
         return Err(PasskeyError::Device(Failure::Unsupported));
@@ -96,7 +112,12 @@ pub async fn sign_in_assertion(api: Api, app: String, hwnd: isize) -> Result<Pas
         .ok_or(PasskeyError::Device(Failure::Failed("challenge".into())))?;
     let sent = challenge.challenge.clone();
     let answer = blocking(move || device::get_assertion(hwnd, &options, &sent, &origin)).await?;
-    let a = logic::assertion(&answer.raw_id, &answer.client_data_json, &answer.authenticator_data, &answer.signature);
+    let a = logic::assertion(
+        &answer.raw_id,
+        &answer.client_data_json,
+        &answer.authenticator_data,
+        &answer.signature,
+    );
     Ok(PasskeyAssertion {
         id: a.id,
         client_data_json: a.client_data_json,
@@ -107,9 +128,18 @@ pub async fn sign_in_assertion(api: Api, app: String, hwnd: isize) -> Result<Pas
 
 /// `createPasskey`: a register challenge (with the MFA ticket), the system
 /// dialog makes the passkey, the server keeps it under `name`.
-pub async fn add_passkey(api: Api, app: String, hwnd: isize, ticket: String, name: String) -> Result<routes::PasskeyInfo, PasskeyError> {
+pub async fn add_passkey(
+    api: Api,
+    app: String,
+    hwnd: isize,
+    ticket: String,
+    name: String,
+) -> Result<routes::PasskeyInfo, PasskeyError> {
     let origin = origin_of(&app)?;
-    let challenge = api.passkey_register_challenge(&ticket).await.map_err(PasskeyError::Api)?;
+    let challenge = api
+        .passkey_register_challenge(&ticket)
+        .await
+        .map_err(PasskeyError::Api)?;
     // (secfix) only this instance's own relying party
     if !routes::rp_matches(&challenge.rp_id, &app, api.base()) {
         return Err(PasskeyError::Device(Failure::Unsupported));
@@ -121,8 +151,14 @@ pub async fn add_passkey(api: Api, app: String, hwnd: isize, ticket: String, nam
     let body = logic::register_body(&name, &made.client_data_json, &made.authenticator_data);
     let data = DataPasskeyRegister {
         name,
-        client_data_json: body["client_data_json"].as_str().unwrap_or_default().to_owned(),
-        authenticator_data: body["authenticator_data"].as_str().unwrap_or_default().to_owned(),
+        client_data_json: body["client_data_json"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned(),
+        authenticator_data: body["authenticator_data"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned(),
     };
     api.passkey_register(&data).await.map_err(PasskeyError::Api)
 }

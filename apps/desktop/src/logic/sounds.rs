@@ -21,7 +21,9 @@ fn asset(key: SoundKey) -> &'static [u8] {
         SoundKey::StreamEnd => include_bytes!("../../assets/sounds/stream_end.wav"),
         SoundKey::StreamStart => include_bytes!("../../assets/sounds/stream_start.wav"),
         SoundKey::StreamViewerJoin => include_bytes!("../../assets/sounds/stream_viewer_join.wav"),
-        SoundKey::StreamViewerLeave => include_bytes!("../../assets/sounds/stream_viewer_leave.wav"),
+        SoundKey::StreamViewerLeave => {
+            include_bytes!("../../assets/sounds/stream_viewer_leave.wav")
+        }
         SoundKey::Undeafen => include_bytes!("../../assets/sounds/undeafen.wav"),
         SoundKey::Unmute => include_bytes!("../../assets/sounds/unmute.wav"),
         SoundKey::UserJoinVoice => include_bytes!("../../assets/sounds/user_join_voice.wav"),
@@ -38,7 +40,8 @@ fn clip(key: SoundKey) -> Option<Arc<Clip>> {
         return Some(c.clone());
     }
     let bytes = asset(key);
-    let decoded = zrzur_voice::sound::decode_wav(bytes).or_else(|| zrzur_voice::sound::decode(bytes.to_vec()).ok())?;
+    let decoded = zrzur_voice::sound::decode_wav(bytes)
+        .or_else(|| zrzur_voice::sound::decode(bytes.to_vec()).ok())?;
     let c = Arc::new(decoded);
     cache.push((key, c.clone()));
     Some(c)

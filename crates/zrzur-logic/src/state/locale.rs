@@ -14,10 +14,11 @@ use super::store::{StoreKind, read};
 
 /// Every key of `Languages`, in the web's order.
 pub const LANGUAGES: &[&str] = &[
-    "en", "en-US", "ar", "as", "az", "be", "bg", "bn", "br", "ca", "ceb", "ckb", "cs", "da", "de", "el", "es", "et",
-    "fi", "fil", "fr", "ga", "hi", "hr", "hu", "hy", "id", "is", "it", "ja", "ko", "lb", "lt", "lv", "mk", "ms",
-    "nb-NO", "nl", "fa", "pl", "pt-BR", "pt-PT", "ro", "ru", "sk", "sl", "sq", "sr", "si", "sv", "ta", "th", "tr",
-    "ur", "uk", "vec", "vi", "zh-Hans", "zh-Hant",
+    "en", "en-US", "ar", "as", "az", "be", "bg", "bn", "br", "ca", "ceb", "ckb", "cs", "da", "de",
+    "el", "es", "et", "fi", "fil", "fr", "ga", "hi", "hr", "hu", "hy", "id", "is", "it", "ja",
+    "ko", "lb", "lt", "lv", "mk", "ms", "nb-NO", "nl", "fa", "pl", "pt-BR", "pt-PT", "ro", "ru",
+    "sk", "sl", "sq", "sr", "si", "sv", "ta", "th", "tr", "ur", "uk", "vec", "vi", "zh-Hans",
+    "zh-Hant",
 ];
 
 /// `OFFERED_LANGUAGES`: the seven languages Zrzur offers.
@@ -36,15 +37,25 @@ pub fn is_language(id: &str) -> bool {
 /// `/^zh(-(CN|SG|Hans(-.*)?))?$/i`: a Chinese device's report of Simplified.
 fn is_simplified_chinese(lang: &str) -> bool {
     let l = lang.to_ascii_lowercase();
-    let Some(rest) = l.strip_prefix("zh") else { return false };
-    rest.is_empty() || rest == "-cn" || rest == "-sg" || rest == "-hans" || rest.strip_prefix("-hans-").is_some()
+    let Some(rest) = l.strip_prefix("zh") else {
+        return false;
+    };
+    rest.is_empty()
+        || rest == "-cn"
+        || rest == "-sg"
+        || rest == "-hans"
+        || rest.strip_prefix("-hans-").is_some()
 }
 
 /// `browserPreferredLanguage()` for the device's languages (`navigator.languages`,
 /// most wanted first): an exact match among the detectable languages, then
 /// a match of the base language, else "en".
 pub fn browser_preferred_language(reported: &[impl AsRef<str>]) -> String {
-    let languages: Vec<&str> = LANGUAGES.iter().copied().filter(|l| detectable_language(l)).collect();
+    let languages: Vec<&str> = LANGUAGES
+        .iter()
+        .copied()
+        .filter(|l| detectable_language(l))
+        .collect();
     let reported: Vec<String> = reported
         .iter()
         .map(|l| {

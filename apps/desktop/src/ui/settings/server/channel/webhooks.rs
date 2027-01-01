@@ -57,7 +57,10 @@ fn day(ms: i64) -> String {
     chrono::DateTime::from_timestamp_millis(ms)
         .map(|d| {
             d.with_timezone(&chrono::Local)
-                .format_localized(&crate::ui::time::intl_pattern("%e %b %Y"), crate::ui::modals::events::chrono_locale())
+                .format_localized(
+                    &crate::ui::time::intl_pattern("%e %b %Y"),
+                    crate::ui::modals::events::chrono_locale(),
+                )
                 .to_string()
                 .trim()
                 .to_owned()
@@ -246,7 +249,9 @@ impl WebhooksPanel {
 
     /// What this channel follows (one channel's page only).
     fn refresh_follows(&mut self, cx: &mut Context<Self>) {
-        let Some(channel) = self.channel.clone() else { return };
+        let Some(channel) = self.channel.clone() else {
+            return;
+        };
         if !crate::ui::modals::thread_follow::known(self.state.read(cx)) {
             return;
         }
@@ -265,7 +270,9 @@ impl WebhooksPanel {
     }
 
     fn open_unfollow(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(channel) = self.channel.clone() else { return };
+        let Some(channel) = self.channel.clone() else {
+            return;
+        };
         let weak = cx.entity().downgrade();
         let state = self.state.clone();
         layout::confirm(
@@ -383,9 +390,7 @@ impl WebhooksPanel {
         api_call(
             &self.state,
             cx,
-            move |api| async move {
-                api.test_webhook(&id, &content).await
-            },
+            move |api| async move { api.test_webhook(&id, &content).await },
             move |this: &mut Self, r, cx| {
                 this.testing = None;
                 match r {
@@ -488,7 +493,8 @@ impl WebhooksPanel {
         window.open_dialog(cx, move |dialog, _, cx| {
             let dialog = dialog.entrance(motion_entrance);
             // (lane kit, review item 2) the web Dialog surface, in the theme in effect
-            crate::ui::modals::frame::shell(dialog.w(px(474.)).p_0().close_button(false), cx).child(view.clone())
+            crate::ui::modals::frame::shell(dialog.w(px(474.)).p_0().close_button(false), cx)
+                .child(view.clone())
         });
     }
 }
@@ -501,7 +507,8 @@ fn open_fresh(window: &mut Window, cx: &mut gpui::App, name: String, url: String
     window.open_dialog(cx, move |dialog, _, cx| {
         let dialog = dialog.entrance(motion_entrance);
         // (lane kit, review item 2) the web Dialog surface, in the theme in effect
-        crate::ui::modals::frame::shell(dialog.w(px(474.)).p_0().close_button(false), cx).child(view.clone())
+        crate::ui::modals::frame::shell(dialog.w(px(474.)).p_0().close_button(false), cx)
+            .child(view.clone())
     });
 }
 
@@ -853,7 +860,13 @@ impl Render for WebhooksPanel {
         if !self.follows.is_empty() {
             let mut sec = parts::section(t("Followed channels").into_owned());
             for follow in &self.follows {
-                let get = |key: &str| follow.get(key).and_then(|v| v.as_str()).unwrap_or_default().to_owned();
+                let get = |key: &str| {
+                    follow
+                        .get(key)
+                        .and_then(|v| v.as_str())
+                        .unwrap_or_default()
+                        .to_owned()
+                };
                 let (id, server) = (get("_id"), get("origin_server_name"));
                 let icon = follow
                     .get("origin_server_icon")
@@ -862,27 +875,33 @@ impl Render for WebhooksPanel {
                 let w = weak.clone();
                 let one = id.clone();
                 sec = sec.row(
-                    row(SharedString::from(format!("follow-{id}")), channel_label(&get("origin_name")))
-                        .icon_el(
-                            crate::ui::kit::avatar::Avatar::new(
-                                Some(icon.unwrap_or_else(|| crate::ui::avatar::default_avatar_for(&id))),
-                                server.clone(),
-                                32.,
-                            )
-                            .into_any_element(),
+                    row(
+                        SharedString::from(format!("follow-{id}")),
+                        channel_label(&get("origin_name")),
+                    )
+                    .icon_el(
+                        crate::ui::kit::avatar::Avatar::new(
+                            Some(
+                                icon.unwrap_or_else(|| crate::ui::avatar::default_avatar_for(&id)),
+                            ),
+                            server.clone(),
+                            32.,
                         )
-                        .description(server)
-                        .control(
-                            parts::button(
-                                &p,
-                                SharedString::from(format!("unfollow-{id}")),
-                                t("Unfollow").into_owned(),
-                                Variant::Text,
-                            )
-                            .on_click(move |_, window, cx| {
-                                let _ = w.update(cx, |this, cx| this.open_unfollow(one.clone(), window, cx));
-                            }),
-                        ),
+                        .into_any_element(),
+                    )
+                    .description(server)
+                    .control(
+                        parts::button(
+                            &p,
+                            SharedString::from(format!("unfollow-{id}")),
+                            t("Unfollow").into_owned(),
+                            Variant::Text,
+                        )
+                        .on_click(move |_, window, cx| {
+                            let _ = w
+                                .update(cx, |this, cx| this.open_unfollow(one.clone(), window, cx));
+                        }),
+                    ),
                 );
             }
             col = col.child(sec.render(&p));
@@ -1088,15 +1107,18 @@ impl Render for WebhooksPanel {
                         parts::section(channel_label(if n.is_empty() { &channel } else { &n }))
                     };
                     for hook in list {
-                        let mut description = div().child(zrzur_ui_kit::dir_text::says(Self::facts(s, hook)));
+                        let mut description =
+                            div().child(zrzur_ui_kit::dir_text::says(Self::facts(s, hook)));
                         if Self::made_by_bot(s, &hook.creator_id) {
                             // (lane badges) ServerWebhooks.tsx: `BotLabel` of the creator
                             let u = s.store.users.get(&hook.creator_id);
-                            description = description.child(div().from_start().mt(px(4.)).child(crate::ui::profile::bot_label(
-                                u.is_some_and(|u| u.official_bot),
-                                u.and_then(|u| u.bot.as_ref()).is_some_and(|b| b.verified),
-                                &hook.id,
-                            )));
+                            description = description.child(div().from_start().mt(px(4.)).child(
+                                crate::ui::profile::bot_label(
+                                    u.is_some_and(|u| u.official_bot),
+                                    u.and_then(|u| u.bot.as_ref()).is_some_and(|b| b.verified),
+                                    &hook.id,
+                                ),
+                            ));
                         }
                         let url = hook
                             .avatar
@@ -1122,7 +1144,10 @@ impl Render for WebhooksPanel {
                                     let _ = w.update(cx, |this, cx| f(this, window, cx));
                                 })
                         };
-                        let mut actions = hrow().gap(px(4.)).flex_wrap().map(crate::ui::kit::justify_row_end);
+                        let mut actions = hrow()
+                            .gap(px(4.))
+                            .flex_wrap()
+                            .map(crate::ui::kit::justify_row_end);
                         if let Some(u) = hook.url.clone() {
                             actions = actions.child(tool(
                                 "copy",
@@ -1156,15 +1181,13 @@ impl Render for WebhooksPanel {
                                     this.open_renew(i3.clone(), window, cx)
                                 }),
                             ))
-                            .child(
-                                tool(
-                                    "delete",
-                                    L::Trash,
-                                    Box::new(move |this, window, cx| {
-                                        this.open_remove(i4.clone(), window, cx)
-                                    }),
-                                ),
-                            );
+                            .child(tool(
+                                "delete",
+                                L::Trash,
+                                Box::new(move |this, window, cx| {
+                                    this.open_remove(i4.clone(), window, cx)
+                                }),
+                            ));
                         sec = sec.row(
                             row(
                                 SharedString::from(format!("webhook-{id}")),
@@ -1174,7 +1197,9 @@ impl Render for WebhooksPanel {
                             // else the same default face its messages show (was: an empty circle)
                             .icon_el(
                                 crate::ui::kit::avatar::Avatar::new(
-                                    Some(url.unwrap_or_else(|| crate::ui::avatar::default_avatar_for(&hook.id))),
+                                    Some(url.unwrap_or_else(|| {
+                                        crate::ui::avatar::default_avatar_for(&hook.id)
+                                    })),
                                     hook.name.clone(),
                                     32.,
                                 )

@@ -10,6 +10,7 @@ Every version of Zrzur Desktop, newest first. The files of each version are on i
 
 ### Changed
 
+- Name styles show from the start, as in the web app: the font, colours and effect somebody chose, or those of their role. They now show in every list: replies, forum posts, threads, pins and search, the people in a voice room and on the tiles of a call, and friends on the home page. Whoever wants plain names switches them off under Advanced.
 - Beside a name: a small bell for a message sent without a notification, and a clock for somebody in a timeout (only for those who may give timeouts), as in the web app.
 - The list of devices says "Windows": 10 and 11 cannot be told apart there.
 - Icons: trying again, turning back, syncing, history, zooming in and out, light and dark, and "opens elsewhere" are drawn anew with whole lines; the old ones broke into dashes at small sizes.
@@ -17,6 +18,9 @@ Every version of Zrzur Desktop, newest first. The files of each version are on i
 
 ### Fixed
 
+- A bot's card in a small room, such as the chat beside a call, uses the whole width: the picture stands beside the title only, the fields go beside each other as far as there is room, and the progress bar stays inside. Five emoji buttons stay on one line.
+- The reactions of a call no longer stick out of their box.
+- A message with `@everyone`, `@online` or one of your roles is marked as one for you, not only a message with your name.
 - Zrzur's own account has the logo as its picture, as on the web.
 - Somebody who is offline: the picture no longer shows through the mark at its corner.
 - The soundboard and games buttons of the small voice panel are filled like the ones beside them.

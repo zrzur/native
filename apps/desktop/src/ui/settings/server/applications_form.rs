@@ -413,7 +413,8 @@ impl ApplicationFormPage {
             t("Staff application").into_owned(),
         );
         let description = cx.new(|cx| {
-            TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker())
+            TextareaState::new(window, cx)
+                .spell_checker(crate::ui::spellcheck::checker())
                 .auto_grow(3, 12)
                 .placeholder(t("What this is for and what you expect.").into_owned())
         });
@@ -956,7 +957,10 @@ impl ApplicationFormPage {
                         apps::server_forms(&st, &sv, true, cx);
                         // (lane motion) the app's one toast
                         let _ = &handle;
-                        crate::ui::kit::snackbar::notify(t("The panel was posted.").into_owned(), cx);
+                        crate::ui::kit::snackbar::notify(
+                            t("The panel was posted.").into_owned(),
+                            cx,
+                        );
                     }
                     Err(e) => this.error = Some(e),
                 }
@@ -1557,9 +1561,8 @@ impl Render for ApplicationFormPage {
             move |mut menu, _, _| {
                 for k in KINDS {
                     let f = add.clone();
-                    menu = menu.item(
-                        SelectItem::new(kind_label(k)).on_click(move |_, w, cx| f(k, w, cx)),
-                    );
+                    menu = menu
+                        .item(SelectItem::new(kind_label(k)).on_click(move |_, w, cx| f(k, w, cx)));
                 }
                 menu
             },
@@ -1581,7 +1584,13 @@ impl Render for ApplicationFormPage {
         );
         // the builder counts the questions; this only offers more
         // (`<Show when={questionLimit().raised}><LimitHint …>`)
-        let qs = qs.children(super::wings_limit_hint(&self.state, &self.server, "application_questions", true, cx));
+        let qs = qs.children(super::wings_limit_hint(
+            &self.state,
+            &self.server,
+            "application_questions",
+            true,
+            cx,
+        ));
         main = main.child(anchor(
             &p,
             "questions",
@@ -1597,7 +1606,8 @@ impl Render for ApplicationFormPage {
         ));
 
         // When accepted, reviewers, who can apply
-        let roles_hint = super::wings_limit_hint(&self.state, &self.server, "application_roles", false, cx);
+        let roles_hint =
+            super::wings_limit_hint(&self.state, &self.server, "application_roles", false, cx);
         let s_ = self.state.read(cx);
         let rank = if is_owner(s_, &self.server) {
             None

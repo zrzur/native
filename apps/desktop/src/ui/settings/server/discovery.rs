@@ -18,8 +18,8 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
-use zrzur_i18n::{t, t_args};
-use zrzur_core::routes_ui::Op; // (lane infra) the core picks the verb
+use zrzur_core::routes_ui::Op;
+use zrzur_i18n::{t, t_args}; // (lane infra) the core picks the verb
 
 use super::super::layout::{
     SaveBar, anchor, box_bg, error_text, is_owner, page_stack, read_only_note, start, success,
@@ -568,7 +568,13 @@ impl Render for DiscoveryPage {
             }
         }
         // `PromoteCta`: the way into paid promotion once the listing is approved
-        let listed = self.state.read(cx).store.servers.get(&self.server).is_some_and(|sv| sv.discoverable);
+        let listed = self
+            .state
+            .read(cx)
+            .store
+            .servers
+            .get(&self.server)
+            .is_some_and(|sv| sv.discoverable);
         if crate::ui::modals::plus::billing_available(cx) && listed {
             let (state, server) = (self.state.clone(), self.server.clone());
             base = base.child(crate::ui::pages::promote_cta(move |window, cx| {
@@ -805,7 +811,9 @@ impl DiscoveryPage {
                         .flex_none(),
                 )
                 .child(start(
-                    text(s, 13., 19., FontWeight::NORMAL, p.fg_muted).flex_1().min_w_0(),
+                    text(s, 13., 19., FontWeight::NORMAL, p.fg_muted)
+                        .flex_1()
+                        .min_w_0(),
                 ))
         };
 
@@ -963,7 +971,9 @@ impl DiscoveryPage {
         let count = sv.map(|v| v.approximate_member_count).unwrap_or(0);
         // the server's real mark: Zrzur's own for an official server, the
         // seal for a verified one, nothing for the rest
-        let mark = sv.and_then(|v| crate::ui::profile::server_status_badges(v.flags as u32, 16., "discovery-preview"));
+        let mark = sv.and_then(|v| {
+            crate::ui::profile::server_status_badges(v.flags as u32, 16., "discovery-preview")
+        });
         let ring = p.bg_sidebar;
         let picture = div()
             .relative()
@@ -994,7 +1004,13 @@ impl DiscoveryPage {
                     .absolute()
                     .top(px(70.))
                     // on the start side, as Discover's own card
-                    .map(|d| if crate::ui::is_rtl() { d.right(px(14.)) } else { d.left(px(14.)) })
+                    .map(|d| {
+                        if crate::ui::is_rtl() {
+                            d.right(px(14.))
+                        } else {
+                            d.left(px(14.))
+                        }
+                    })
                     .size(px(60.))
                     // the server's rounded square, the ring 4 px of the card colour
                     .rounded(crate::ui::frame::server_radius(52.) + px(4.))
@@ -1040,12 +1056,20 @@ impl DiscoveryPage {
                         hrow()
                             .gap(px(6.))
                             .items_center()
-                            .child(text(crate::ui::dir_text::auto_line(&name), 16., 22., FontWeight::BOLD, p.fg_primary)) // (lane sweep) dir="auto"
+                            .child(text(
+                                crate::ui::dir_text::auto_line(&name),
+                                16.,
+                                22.,
+                                FontWeight::BOLD,
+                                p.fg_primary,
+                            )) // (lane sweep) dir="auto"
                             .children(mark),
                     )
                     .child(match description {
                         Some(d) => start(
-                            text(d, 13., 18., FontWeight::NORMAL, p.fg_secondary).text_ellipsis().line_clamp(3),
+                            text(d, 13., 18., FontWeight::NORMAL, p.fg_secondary)
+                                .text_ellipsis()
+                                .line_clamp(3),
                         ),
                         None => start(text(
                             t("No description yet.").into_owned(),

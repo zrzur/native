@@ -199,9 +199,9 @@ pub const RETIRED_DEFAULTS: &[RetiredDefault] = &[
 /// test: somewhere in `s` a `#` followed by at least three hex digits.
 pub fn contains_hex_colour(s: &str) -> bool {
     let b = s.as_bytes();
-    b.iter()
-        .enumerate()
-        .any(|(i, &c)| c == b'#' && b.len() > i + 3 && b[i + 1..i + 4].iter().all(u8::is_ascii_hexdigit))
+    b.iter().enumerate().any(|(i, &c)| {
+        c == b'#' && b.len() > i + 3 && b[i + 1..i + 4].iter().all(u8::is_ascii_hexdigit)
+    })
 }
 
 /// `same(a, b)` of `clean()`: both set and equal ignoring case.
@@ -301,7 +301,8 @@ impl StoreKind for Theme {
         }
         // product icons are Outline (Kontur) only
         data.icon_style = "outline".into();
-        if let Some(d) = s("density").filter(|d| ["compact", "comfortable", "spacious"].contains(d)) {
+        if let Some(d) = s("density").filter(|d| ["compact", "comfortable", "spacious"].contains(d))
+        {
             data.density = d.into();
         }
         if let Some(n) = num("m3Contrast") {
@@ -347,10 +348,16 @@ impl StoreKind for Theme {
         if let Some(p) = s("appearancePreset") {
             data.appearance_preset = p.into();
         }
-        if let Some(obj) = input.get("surfaces").filter(|v| v.is_object() || v.is_array()) {
+        if let Some(obj) = input
+            .get("surfaces")
+            .filter(|v| v.is_object() || v.is_array())
+        {
             let mut next = data.surfaces.clone().unwrap_or_default();
             for key in SURFACE_KEYS {
-                if let Some(v) = obj.get(key).and_then(Value::as_str).filter(|v| contains_hex_colour(v))
+                if let Some(v) = obj
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .filter(|v| contains_hex_colour(v))
                     && let Some(slot) = next.slot(key)
                 {
                     *slot = Some(v.into());
@@ -361,7 +368,11 @@ impl StoreKind for Theme {
 
         // still on an earlier default palette? move to the current one
         for retired in RETIRED_DEFAULTS {
-            if retired.accents.iter().any(|a| same(Some(&data.m3_accent), Some(a))) {
+            if retired
+                .accents
+                .iter()
+                .any(|a| same(Some(&data.m3_accent), Some(a)))
+            {
                 data.m3_accent = ACCENT_DEFAULT.into();
             }
             if retired
@@ -377,7 +388,12 @@ impl StoreKind for Theme {
                 .iter()
                 .enumerate()
                 .filter(|(_, k)| **k != "bgRail")
-                .all(|(i, k)| same(data.surfaces.as_ref().and_then(|s| s.get(k)), Some(retired.surfaces[i])));
+                .all(|(i, k)| {
+                    same(
+                        data.surfaces.as_ref().and_then(|s| s.get(k)),
+                        Some(retired.surfaces[i]),
+                    )
+                });
             if all_same {
                 data.surfaces = Self::default_value().surfaces;
             }
@@ -388,9 +404,12 @@ impl StoreKind for Theme {
         let defaults = Surfaces::unified_dark();
         if data.interface_font == "Plus Jakarta Sans Variable"
             && data.appearance_preset == "signature-dark"
-            && SURFACE_KEYS
-                .iter()
-                .all(|k| same(data.surfaces.as_ref().and_then(|s| s.get(k)), defaults.get(k)))
+            && SURFACE_KEYS.iter().all(|k| {
+                same(
+                    data.surfaces.as_ref().and_then(|s| s.get(k)),
+                    defaults.get(k),
+                )
+            })
         {
             data.interface_font = DEFAULT_FONT.into();
         }
@@ -513,7 +532,11 @@ pub fn parse_theme_snapshot(input: &Value) -> Result<ThemeSnapshot, String> {
     }
     fn hex(v: Option<&Value>, f: &str) -> Result<String, String> {
         match v.and_then(Value::as_str) {
-            Some(s) if s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit()) => {
+            Some(s)
+                if s.len() == 7
+                    && s.starts_with('#')
+                    && s[1..].bytes().all(|b| b.is_ascii_hexdigit()) =>
+            {
                 Ok(s.to_owned())
             }
             _ => fail(f),
@@ -525,9 +548,17 @@ pub fn parse_theme_snapshot(input: &Value) -> Result<ThemeSnapshot, String> {
             _ => fail(f),
         }
     }
-    fn number(v: Option<&Value>, min: f64, max: f64, f: &str, integer: bool) -> Result<f64, String> {
+    fn number(
+        v: Option<&Value>,
+        min: f64,
+        max: f64,
+        f: &str,
+        integer: bool,
+    ) -> Result<f64, String> {
         match v.and_then(Value::as_f64) {
-            Some(n) if n.is_finite() && n >= min && n <= max && (!integer || n.fract() == 0.0) => Ok(n),
+            Some(n) if n.is_finite() && n >= min && n <= max && (!integer || n.fract() == 0.0) => {
+                Ok(n)
+            }
             _ => fail(f),
         }
     }
@@ -544,18 +575,32 @@ pub fn parse_theme_snapshot(input: &Value) -> Result<ThemeSnapshot, String> {
         mode: one_of(g("mode"), &["dark", "light", "system"], "mode")?,
         m3_accent: hex(g("m3Accent"), "m3Accent")?,
         icon_accent: hex(g("iconAccent"), "iconAccent")?,
-        icon_style: one_of(g("iconStyle"), &["outline", "filled", "expressive"], "iconStyle")?,
+        icon_style: one_of(
+            g("iconStyle"),
+            &["outline", "filled", "expressive"],
+            "iconStyle",
+        )?,
         icon_size: number(g("iconSize"), 12.0, 32.0, "iconSize", true)?,
         icon_fill: number(g("iconFill"), 0.0, 1.0, "iconFill", false)?,
         radius: number(g("radius"), 0.0, 24.0, "radius", false)?,
         rail_width: number(g("railWidth"), 48.0, 100.0, "railWidth", false)?,
         sidebar_width: number(g("sidebarWidth"), 180.0, 360.0, "sidebarWidth", false)?,
-        density: one_of(g("density"), &["compact", "comfortable", "spacious"], "density")?,
+        density: one_of(
+            g("density"),
+            &["compact", "comfortable", "spacious"],
+            "density",
+        )?,
         blur,
         interface_font: one_of(g("interfaceFont"), FONT_KEYS, "interfaceFont")?,
         monospace_font: one_of(g("monospaceFont"), MONOSPACE_FONT_KEYS, "monospaceFont")?,
         message_size: number(g("messageSize"), 12.0, 24.0, "messageSize", false)?,
-        message_group_spacing: number(g("messageGroupSpacing"), 0.0, 64.0, "messageGroupSpacing", false)?,
+        message_group_spacing: number(
+            g("messageGroupSpacing"),
+            0.0,
+            64.0,
+            "messageGroupSpacing",
+            false,
+        )?,
         surfaces: None,
     };
     if let Some(sv) = g("surfaces") {
@@ -697,8 +742,14 @@ mod tests {
     // Theme.font.dom.test.tsx
     #[test]
     fn font_is_ibm_plex_until_picked() {
-        assert_eq!(Theme::default_value().interface_font, "IBM Plex Sans Variable");
-        assert_eq!(Theme::clean(&json!({})).interface_font, "IBM Plex Sans Variable");
+        assert_eq!(
+            Theme::default_value().interface_font,
+            "IBM Plex Sans Variable"
+        );
+        assert_eq!(
+            Theme::clean(&json!({})).interface_font,
+            "IBM Plex Sans Variable"
+        );
         assert_eq!(Theme::clean(&json!({})).monospace_font, "IBM Plex Mono");
     }
 
@@ -722,12 +773,16 @@ mod tests {
 
     #[test]
     fn legacy_ids_and_forced_outline() {
-        let t = Theme::clean(&json!({"preset": "zarzour", "colourEngine": "zarzour", "iconStyle": "filled"}));
+        let t = Theme::clean(
+            &json!({"preset": "zarzour", "colourEngine": "zarzour", "iconStyle": "filled"}),
+        );
         assert_eq!(t.preset, "zrzur");
         assert_eq!(t.colour_engine, "zrzur");
         assert_eq!(t.icon_style, "outline");
         assert_eq!(
-            Theme::clean(&json!({"preset": "neutral"})).active_theme(false).preset,
+            Theme::clean(&json!({"preset": "neutral"}))
+                .active_theme(false)
+                .preset,
             "zrzur"
         );
     }
@@ -743,7 +798,10 @@ mod tests {
         assert_eq!(t.icon_accent, ICON_DEFAULT);
         assert_eq!(t.surfaces, Some(Surfaces::unified_dark()));
         // a hand-picked colour stays
-        assert_eq!(Theme::clean(&json!({"m3Accent": "#123456"})).m3_accent, "#123456");
+        assert_eq!(
+            Theme::clean(&json!({"m3Accent": "#123456"})).m3_accent,
+            "#123456"
+        );
     }
 
     #[test]
@@ -752,7 +810,9 @@ mod tests {
             Theme::clean(&json!({"interfaceFont": "Plus Jakarta Sans Variable"})).interface_font,
             DEFAULT_FONT
         );
-        let t = Theme::clean(&json!({"interfaceFont": "Plus Jakarta Sans Variable", "appearancePreset": "custom"}));
+        let t = Theme::clean(
+            &json!({"interfaceFont": "Plus Jakarta Sans Variable", "appearancePreset": "custom"}),
+        );
         assert_eq!(t.interface_font, "Plus Jakarta Sans Variable");
     }
 
@@ -804,7 +864,10 @@ mod tests {
         t.set_rail_width(10.0);
         t.set_sidebar_width(999.0);
         t.set_icon_size(40.0);
-        assert_eq!((t.rail_width, t.sidebar_width, t.icon_size), (56.0, 360.0, 32.0));
+        assert_eq!(
+            (t.rail_width, t.sidebar_width, t.icon_size),
+            (56.0, 360.0, 32.0)
+        );
         let sw = ["#000000", "#070708", "#0E0E10", "#18181C"].map(String::from);
         let p = AppearancePresetInput {
             id: "amoled".into(),
@@ -816,7 +879,10 @@ mod tests {
             density: None,
         };
         t.apply_appearance_preset(&p);
-        assert_eq!(t.surfaces.as_ref().unwrap().bg_rail.as_deref(), Some("#000000"));
+        assert_eq!(
+            t.surfaces.as_ref().unwrap().bg_rail.as_deref(),
+            Some("#000000")
+        );
         assert_eq!(t.appearance_preset, "amoled");
     }
 }

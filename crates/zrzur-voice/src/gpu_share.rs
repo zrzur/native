@@ -7,7 +7,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use livekit::webrtc::native::yuv_helper;
-use livekit::webrtc::video_frame::{EncodedFrameType, EncodedVideoCodec, EncodedVideoFrame, I420Buffer, VideoBuffer};
+use livekit::webrtc::video_frame::{
+    EncodedFrameType, EncodedVideoCodec, EncodedVideoFrame, I420Buffer, VideoBuffer,
+};
 use livekit::webrtc::video_source::VideoResolution;
 use livekit::webrtc::video_source::native::NativeVideoSource;
 use parking_lot::{Condvar, Mutex};
@@ -51,7 +53,13 @@ impl Pace {
     const CALM: u32 = 6;
 
     fn new() -> Pace {
-        Pace { one_in: 1, count: 0, given: 0, late: 0, calm: 0 }
+        Pace {
+            one_in: 1,
+            count: 0,
+            given: 0,
+            late: 0,
+            calm: 0,
+        }
     }
 
     /// Does this picture go to the card?
@@ -74,7 +82,10 @@ impl Pace {
                 }
             }
             if before != self.one_in {
-                log::info!("screen share: one picture in {} goes to the graphics card", self.one_in);
+                log::info!(
+                    "screen share: one picture in {} goes to the graphics card",
+                    self.one_in
+                );
             }
             (self.given, self.late) = (0, 0);
         }
@@ -96,21 +107,38 @@ impl GpuShare {
         if BROKEN.load(Ordering::Relaxed) || std::env::var_os("ZRZUR_SHARE_SOFTWARE").is_some() {
             return None;
         }
-        let source = NativeVideoSource::new_encoded(VideoResolution { width: limit.width, height: limit.height });
+        let source = NativeVideoSource::new_encoded(VideoResolution {
+            width: limit.width,
+            height: limit.height,
+        });
         let slot = Arc::new((Mutex::new(Slot::default()), Condvar::new()));
         let (tx, rx) = std::sync::mpsc::channel();
-        let share = GpuShare { slot: slot.clone(), pace: Mutex::new(Pace::new()), source: source.clone() };
+        let share = GpuShare {
+            slot: slot.clone(),
+            pace: Mutex::new(Pace::new()),
+            source: source.clone(),
+        };
         std::thread::Builder::new()
             .name("share-gpu".into())
-            .spawn(move || match Encoder::new(limit.width & !1, limit.height & !1, limit.fps, limit.bitrate() as u32) {
-                Ok(encoder) => {
-                    log::info!("screen share: compressed by the graphics card ({})", encoder.name);
-                    let _ = tx.send(true);
-                    run(encoder, limit, &source, &slot, &stop);
-                }
-                Err(why) => {
-                    log::info!("screen share: compressed by the processor ({why})");
-                    let _ = tx.send(false);
+            .spawn(move || {
+                match Encoder::new(
+                    limit.width & !1,
+                    limit.height & !1,
+                    limit.fps,
+                    limit.bitrate() as u32,
+                ) {
+                    Ok(encoder) => {
+                        log::info!(
+                            "screen share: compressed by the graphics card ({})",
+                            encoder.name
+                        );
+                        let _ = tx.send(true);
+                        run(encoder, limit, &source, &slot, &stop);
+                    }
+                    Err(why) => {
+                        log::info!("screen share: compressed by the processor ({why})");
+                        let _ = tx.send(false);
+                    }
                 }
             })
             .ok()?;
@@ -133,9 +161,27 @@ impl GpuShare {
         let (sy, su, sv) = buffer.strides();
         let (y, u, v) = buffer.data();
         let (to_y, to_uv) = nv12.split_at_mut(luma);
-        yuv_helper::i420_to_nv12(y, sy, u, su, v, sv, to_y, width, to_uv, width, width as i32, height as i32);
+        yuv_helper::i420_to_nv12(
+            y,
+            sy,
+            u,
+            su,
+            v,
+            sv,
+            to_y,
+            width,
+            to_uv,
+            width,
+            width as i32,
+            height as i32,
+        );
         let mut slot = self.slot.0.lock();
-        if let Some(late) = slot.next.replace(Picture { width, height, nv12, timestamp_us }) {
+        if let Some(late) = slot.next.replace(Picture {
+            width,
+            height,
+            nv12,
+            timestamp_us,
+        }) {
             slot.spare = Some(late.nv12);
             self.pace.lock().late += 1;
         }
@@ -167,7 +213,9 @@ fn worth_telling(old: u32, new: u32) -> bool {
 /// first.
 #[cfg(windows)]
 fn go_first() {
-    use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL};
+    use windows::Win32::System::Threading::{
+        GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL,
+    };
     // SAFETY: the handle names the calling thread and needs no closing
     let done = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL) };
     if let Err(why) = done {
@@ -178,7 +226,13 @@ fn go_first() {
 #[cfg(not(windows))]
 fn go_first() {}
 
-fn run(encoder: Encoder, limit: Limit, source: &NativeVideoSource, slot: &(Mutex<Slot>, Condvar), stop: &AtomicBool) {
+fn run(
+    encoder: Encoder,
+    limit: Limit,
+    source: &NativeVideoSource,
+    slot: &(Mutex<Slot>, Condvar),
+    stop: &AtomicBool,
+) {
     go_first();
     let mut encoder = Some(encoder);
     let mut size = (limit.width & !1, limit.height & !1);
@@ -231,8 +285,15 @@ fn run(encoder: Encoder, limit: Limit, source: &NativeVideoSource, slot: &(Mutex
                             codec: EncodedVideoCodec::H264,
                             payload: &p.data,
                             timestamp_us: p.timestamp_us,
-                            frame_type: if p.key { EncodedFrameType::Key } else { EncodedFrameType::Delta },
-                            resolution: VideoResolution { width: size.0, height: size.1 },
+                            frame_type: if p.key {
+                                EncodedFrameType::Key
+                            } else {
+                                EncodedFrameType::Delta
+                            },
+                            resolution: VideoResolution {
+                                width: size.0,
+                                height: size.1,
+                            },
                             frame_metadata: None,
                         });
                     }
@@ -263,7 +324,11 @@ fn run(encoder: Encoder, limit: Limit, source: &NativeVideoSource, slot: &(Mutex
 mod tests {
     use super::*;
 
-    const HD: Limit = Limit { width: 1920, height: 1080, fps: 60 };
+    const HD: Limit = Limit {
+        width: 1920,
+        height: 1080,
+        fps: 60,
+    };
 
     #[test]
     fn the_bitrate_stays_inside_the_share_s_own() {

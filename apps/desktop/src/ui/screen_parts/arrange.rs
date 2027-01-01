@@ -13,8 +13,9 @@ use std::cell::{Cell, RefCell};
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, BoxShadow, DispatchPhase, Entity, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, point, prelude::FluentBuilder, px,
+    AnyElement, App, BoxShadow, DispatchPhase, Entity, FontWeight, InteractiveElement, IntoElement,
+    MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, Window, canvas, div, point, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 use zrzur_i18n::t;
@@ -140,22 +141,39 @@ fn undo(cx: &mut App) {
 
 /// The parts to draw: as saved, or as the carried part has them
 pub fn shown(parts: Vec<Part>) -> Vec<Part> {
-    DRAG.with(|d| d.borrow().as_ref().map(|d| d.parts.clone())).unwrap_or(parts)
+    DRAG.with(|d| d.borrow().as_ref().map(|d| d.parts.clone()))
+        .unwrap_or(parts)
 }
 
 /// The size a part has in the hand: a widget nearly as it is, a large part
 /// as a card with its name
 pub fn in_hand(kind: &str, w: f32, h: f32) -> (f32, f32) {
-    if grid::is_widget(kind) { (w.min(440.), h.min(240.)) } else { (w.min(300.), h.min(64.)) }
+    if grid::is_widget(kind) {
+        (w.min(440.), h.min(240.))
+    } else {
+        (w.min(300.), h.min(64.))
+    }
 }
 
 fn held_at(d: &Drag) -> Rect {
-    let t = if presence::css_still() { 1. } else { d.at.elapsed().as_secs_f32() * 1000. / motion::slow(LIFT_MS) as f32 };
+    let t = if presence::css_still() {
+        1.
+    } else {
+        d.at.elapsed().as_secs_f32() * 1000. / motion::slow(LIFT_MS) as f32
+    };
     let t = motion::cubic_bezier(0.2, 0., 0., 1.)(t.clamp(0., 1.));
     let (tw, th) = in_hand(&d.kind, d.from.w, d.from.h);
-    let (w, h) = (d.from.w + (tw - d.from.w) * t, d.from.h + (th - d.from.h) * t);
+    let (w, h) = (
+        d.from.w + (tw - d.from.w) * t,
+        d.from.h + (th - d.from.h) * t,
+    );
     let a = board::area();
-    Rect { x: d.hand.0 - a.x - d.hold.0 * w, y: d.hand.1 - a.y - d.hold.1 * h, w, h }
+    Rect {
+        x: d.hand.0 - a.x - d.hold.0 * w,
+        y: d.hand.1 - a.y - d.hold.1 * h,
+        w,
+        h,
+    }
 }
 
 /// The carried part and where it is; finds its open place on the way
@@ -165,9 +183,17 @@ pub fn carried(window: &mut Window) -> Option<(String, Rect)> {
         let d = d.as_mut()?;
         let a = board::area();
         let rtl = crate::ui::is_rtl();
-        let spot = grid::spot_at(&d.parts, &d.id, d.hand.0 - a.x, d.hand.1 - a.y, a.w, a.h, rtl)
-            .map(|s| (s, grid::put(&d.parts, &d.id, s)))
-            .filter(|(_, next)| grid::shape(next) != grid::shape(&d.parts));
+        let spot = grid::spot_at(
+            &d.parts,
+            &d.id,
+            d.hand.0 - a.x,
+            d.hand.1 - a.y,
+            a.w,
+            a.h,
+            rtl,
+        )
+        .map(|s| (s, grid::put(&d.parts, &d.id, s)))
+        .filter(|(_, next)| grid::shape(next) != grid::shape(&d.parts));
         match spot {
             None => d.wish = None,
             Some((spot, next)) => {
@@ -176,7 +202,11 @@ pub fn carried(window: &mut Window) -> Option<(String, Rect)> {
                     _ => Instant::now(),
                 };
                 d.wish = Some((spot, since));
-                let wait = if matches!(spot, Spot::Row(_)) { ROW_WAIT } else { BESIDE_WAIT };
+                let wait = if matches!(spot, Spot::Row(_)) {
+                    ROW_WAIT
+                } else {
+                    BESIDE_WAIT
+                };
                 if since.elapsed() >= wait && d.changed.elapsed() >= REST {
                     d.parts = next;
                     d.changed = Instant::now();
@@ -196,7 +226,9 @@ pub fn carried(window: &mut Window) -> Option<(String, Rect)> {
 fn hand_at(x: f32, y: f32, cx: &mut App) {
     let moving = DRAG.with(|d| d.borrow_mut().as_mut().map(|d| d.hand = (x, y)).is_some());
     if !moving {
-        let Some((id, x0, y0)) = PRESS.with(|p| p.borrow().clone()) else { return };
+        let Some((id, x0, y0)) = PRESS.with(|p| p.borrow().clone()) else {
+            return;
+        };
         if (x - x0).abs().max((y - y0).abs()) < START {
             return;
         }
@@ -204,11 +236,19 @@ fn hand_at(x: f32, y: f32, cx: &mut App) {
         let a = board::area();
         let parts = store::get().parts;
         let from = grid::places(&parts, a.w, a.h, crate::ui::is_rtl()).of(&id);
-        let (Some(from), Some(kind)) = (from, parts.iter().find(|p| p.id == id).map(|p| p.kind.clone())) else { return };
+        let (Some(from), Some(kind)) = (
+            from,
+            parts.iter().find(|p| p.id == id).map(|p| p.kind.clone()),
+        ) else {
+            return;
+        };
         let share = |v: f32, size: f32| (v / size.max(1.)).clamp(0.05, 0.95);
         DRAG.with(|d| {
             *d.borrow_mut() = Some(Drag {
-                hold: (share(x0 - a.x - from.x, from.w), share(y0 - a.y - from.y, from.h)),
+                hold: (
+                    share(x0 - a.x - from.x, from.w),
+                    share(y0 - a.y - from.y, from.h),
+                ),
                 id,
                 kind,
                 parts,
@@ -225,7 +265,9 @@ fn hand_at(x: f32, y: f32, cx: &mut App) {
 
 fn release(keep: bool, cx: &mut App) {
     PRESS.with(|p| p.borrow_mut().take());
-    let Some(d) = DRAG.with(|d| d.borrow_mut().take()) else { return };
+    let Some(d) = DRAG.with(|d| d.borrow_mut().take()) else {
+        return;
+    };
     // from the hand to its place
     board::from(&d.id, held_at(&d));
     let now = store::get().parts;
@@ -254,7 +296,10 @@ pub fn follow() -> Option<AnyElement> {
                     hand_at(f32::from(ev.position.x), f32::from(ev.position.y), cx);
                 });
                 window.on_mouse_event(|ev: &MouseUpEvent, phase, _, cx| {
-                    if phase == DispatchPhase::Capture && ev.button == MouseButton::Left && !DEV.with(Cell::get) {
+                    if phase == DispatchPhase::Capture
+                        && ev.button == MouseButton::Left
+                        && !DEV.with(Cell::get)
+                    {
                         release(true, cx);
                     }
                 });
@@ -296,11 +341,24 @@ pub fn card(name: String, glyph: &'static str) -> AnyElement {
         .gap(px(10.))
         .bg(tok::bg_raised())
         .child(icon(glyph, 20., tok::fg_secondary()))
-        .child(div().min_w_0().truncate().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(crate::ui::dir_text::auto_one(&name)))
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .text_size(px(15.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(tok::fg_primary())
+                .child(crate::ui::dir_text::auto_one(&name)),
+        )
         .into_any_element()
 }
 
-fn tool(id: SharedString, glyph: &'static str, tip: String, color: gpui::Hsla) -> gpui::Stateful<gpui::Div> {
+fn tool(
+    id: SharedString,
+    glyph: &'static str,
+    tip: String,
+    color: gpui::Hsla,
+) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .flex_none()
@@ -321,7 +379,13 @@ fn tool(id: SharedString, glyph: &'static str, tip: String, color: gpui::Hsla) -
 }
 
 /// The cover of a part while arranging
-pub fn cover(state: &Entity<AppState>, part: &Part, at: Rect, name: String, glyph: &'static str) -> AnyElement {
+pub fn cover(
+    state: &Entity<AppState>,
+    part: &Part,
+    at: Rect,
+    name: String,
+    glyph: &'static str,
+) -> AnyElement {
     let (pid, kid, rid) = (part.id.clone(), part.id.clone(), part.id.clone());
     let low = at.h < 60.;
     let widget = grid::is_widget(&part.kind);
@@ -338,15 +402,33 @@ pub fn cover(state: &Entity<AppState>, part: &Part, at: Rect, name: String, glyp
         .border_1()
         .border_color(tok::border_strong())
         .child(icon(glyph, 15., tok::fg_secondary()))
-        .child(div().min_w_0().truncate().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(crate::ui::dir_text::auto_one(&name)));
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .text_size(px(13.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(tok::fg_primary())
+                .child(crate::ui::dir_text::auto_one(&name)),
+        );
     let options = matches!(part.kind.as_str(), "picture" | "shortcuts" | "place").then(|| {
         let (st, p) = (state.clone(), part.clone());
-        tool(SharedString::from(format!("arrange-set-{}", part.id)), "pencil-simple", t("Change").into_owned(), tok::fg_secondary())
-            .on_click(move |_, window, cx| super::change_content(&st, &p, window, cx))
+        tool(
+            SharedString::from(format!("arrange-set-{}", part.id)),
+            "pencil-simple",
+            t("Change").into_owned(),
+            tok::fg_secondary(),
+        )
+        .on_click(move |_, window, cx| super::change_content(&st, &p, window, cx))
     });
     let bin = (part.kind != "here").then(|| {
-        tool(SharedString::from(format!("arrange-remove-{}", part.id)), "trash", t("Remove the part").into_owned(), tok::danger())
-            .on_click(move |_, _, cx| commit(grid::remove(&store::get().parts, &rid), cx))
+        tool(
+            SharedString::from(format!("arrange-remove-{}", part.id)),
+            "trash",
+            t("Remove the part").into_owned(),
+            tok::danger(),
+        )
+        .on_click(move |_, _, cx| commit(grid::remove(&store::get().parts, &rid), cx))
     });
     div()
         .id("arrange-cover")
@@ -365,7 +447,12 @@ pub fn cover(state: &Entity<AppState>, part: &Part, at: Rect, name: String, glyp
             press(&pid, ev.position, cx);
         })
         .on_key_down(move |ev, _, cx| {
-            if key(&kid, ev.keystroke.key.as_str(), ev.keystroke.modifiers.shift, cx) {
+            if key(
+                &kid,
+                ev.keystroke.key.as_str(),
+                ev.keystroke.modifiers.shift,
+                cx,
+            ) {
                 cx.stop_propagation();
             }
         })
@@ -392,10 +479,26 @@ fn key(id: &str, key: &str, shift: bool, cx: &mut App) -> bool {
         "delete" | "backspace" => grid::remove(&parts, id),
         "up" if shift => grid::grow(&parts, id, 0., -40., a.w, a.h),
         "down" if shift => grid::grow(&parts, id, 0., 40., a.w, a.h),
-        "left" | "right" if shift => grid::grow(&parts, id, if (key == "right") != rtl { 40. } else { -40. }, 0., a.w, a.h),
+        "left" | "right" if shift => grid::grow(
+            &parts,
+            id,
+            if (key == "right") != rtl { 40. } else { -40. },
+            0.,
+            a.w,
+            a.h,
+        ),
         "up" => grid::step(&parts, id, Dir::Up, a.w),
         "down" => grid::step(&parts, id, Dir::Down, a.w),
-        "left" | "right" => grid::step(&parts, id, if (key == "right") != rtl { Dir::End } else { Dir::Start }, a.w),
+        "left" | "right" => grid::step(
+            &parts,
+            id,
+            if (key == "right") != rtl {
+                Dir::End
+            } else {
+                Dir::Start
+            },
+            a.w,
+        ),
         _ => return false,
     };
     commit(next, cx);
@@ -409,8 +512,15 @@ pub fn bar(state: &Entity<AppState>, window: &Window) -> AnyElement {
     let empty = PAST.with(|p| p.borrow().is_empty());
     let (st, st2) = (state.clone(), state.clone());
     let button = |id: &'static str, glyph: &'static str, label: String| {
-        let b = Button::new(id).size(ButtonSize::Md).variant(ButtonVariant::Tonal).icon(glyph);
-        if roomy { b.label(label) } else { b.aria_label(label) }
+        let b = Button::new(id)
+            .size(ButtonSize::Md)
+            .variant(ButtonVariant::Tonal)
+            .icon(glyph);
+        if roomy {
+            b.label(label)
+        } else {
+            b.aria_label(label)
+        }
     };
     hrow()
         .id("arrange-bar")
@@ -425,7 +535,16 @@ pub fn bar(state: &Entity<AppState>, window: &Window) -> AnyElement {
                 .flex_1()
                 .min_w_0()
                 .when(crate::ui::is_rtl(), |d| d.items_end())
-                .child(div().max_w_full().truncate().text_size(px(16.)).line_height(px(22.)).font_weight(FontWeight::BOLD).text_color(tok::fg_primary()).child(t("Arrange Zrzur").into_owned()))
+                .child(
+                    div()
+                        .max_w_full()
+                        .truncate()
+                        .text_size(px(16.))
+                        .line_height(px(22.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(tok::fg_primary())
+                        .child(t("Arrange Zrzur").into_owned()),
+                )
                 .when(width >= 860., |d| {
                     d.child(
                         div()
@@ -434,12 +553,21 @@ pub fn bar(state: &Entity<AppState>, window: &Window) -> AnyElement {
                             .text_size(px(12.))
                             .line_height(px(16.))
                             .text_color(tok::fg_muted())
-                            .child(crate::ui::dir_text::says_line(t("Drag a part to move it, drag the lines to resize.").into_owned())),
+                            .child(crate::ui::dir_text::says_line(
+                                t("Drag a part to move it, drag the lines to resize.").into_owned(),
+                            )),
                     )
                 }),
         )
-        .child(button("arrange-undo", "arrow-u-up-left", t("Undo").into_owned()).disabled(empty).on_click(|_, _, cx| undo(cx)))
-        .child(button("arrange-add", "plus", t("Add").into_owned()).on_click(move |_, window, cx| super::gallery::open(&st, window, cx)))
+        .child(
+            button("arrange-undo", "arrow-u-up-left", t("Undo").into_owned())
+                .disabled(empty)
+                .on_click(|_, _, cx| undo(cx)),
+        )
+        .child(
+            button("arrange-add", "plus", t("Add").into_owned())
+                .on_click(move |_, window, cx| super::gallery::open(&st, window, cx)),
+        )
         .child(
             div()
                 .id("arrange-more")
@@ -458,7 +586,12 @@ pub fn bar(state: &Entity<AppState>, window: &Window) -> AnyElement {
                 })
                 .child(icon("dots-three", 20., tok::fg_secondary())),
         )
-        .child(Button::new("arrange-done").size(ButtonSize::Md).label(t("Done").into_owned()).on_click(|_, _, cx| stop(cx)))
+        .child(
+            Button::new("arrange-done")
+                .size(ButtonSize::Md)
+                .label(t("Done").into_owned())
+                .on_click(|_, _, cx| stop(cx)),
+        )
         .into_any_element()
 }
 
@@ -468,23 +601,46 @@ fn more(state: &Entity<AppState>) -> crate::ui::menus::Build {
     std::rc::Rc::new(move |_, _| {
         let now = store::get().arrangement;
         let mut e = vec![Entry::Heading(t("Ready arrangement").into_owned().into())];
-        for id in store::ARRANGEMENTS.into_iter().filter(|id| *id != store::TOWER) {
-            e.push(Entry::Item(Item::new(SharedString::from(format!("arrange-{id}")), store::arrangement_name(id)).selected(now == id).on(move |_, cx| {
-                let screen = super::current_screen();
-                store::change(|l| store::pick(l, id, screen.as_deref()));
-                PAST.with(|p| p.borrow_mut().clear());
-                cx.refresh_windows();
-            })));
+        for id in store::ARRANGEMENTS
+            .into_iter()
+            .filter(|id| *id != store::TOWER)
+        {
+            e.push(Entry::Item(
+                Item::new(
+                    SharedString::from(format!("arrange-{id}")),
+                    store::arrangement_name(id),
+                )
+                .selected(now == id)
+                .on(move |_, cx| {
+                    let screen = super::current_screen();
+                    store::change(|l| store::pick(l, id, screen.as_deref()));
+                    PAST.with(|p| p.borrow_mut().clear());
+                    cx.refresh_windows();
+                }),
+            ));
         }
         e.push(Entry::Divider);
-        e.push(Entry::Item(Item::new("arrange-again", t("Start this one again").into_owned()).icon("arrow-counter-clockwise").on(|_, cx| {
-            commit(store::fresh(&store::get().arrangement), cx);
-        })));
+        e.push(Entry::Item(
+            Item::new("arrange-again", t("Start this one again").into_owned())
+                .icon("arrow-counter-clockwise")
+                .on(|_, cx| {
+                    commit(store::fresh(&store::get().arrangement), cx);
+                }),
+        ));
         let st = st.clone();
-        e.push(Entry::Item(Item::new("arrange-settings", t("Screen layout settings").into_owned()).icon("sliders-horizontal").on(move |_, cx| {
-            stop(cx);
-            st.update(cx, |s, cx| s.open_settings(crate::state::SettingsTarget::User("screen-layout".into()), cx));
-        })));
+        e.push(Entry::Item(
+            Item::new("arrange-settings", t("Screen layout settings").into_owned())
+                .icon("sliders-horizontal")
+                .on(move |_, cx| {
+                    stop(cx);
+                    st.update(cx, |s, cx| {
+                        s.open_settings(
+                            crate::state::SettingsTarget::User("screen-layout".into()),
+                            cx,
+                        )
+                    });
+                }),
+        ));
         let mut menu = Menu::new(e);
         menu.min_w = 230.;
         menu
@@ -495,14 +651,20 @@ fn more(state: &Entity<AppState>) -> crate::ui::menus::Build {
 #[cfg(debug_assertions)]
 pub fn dev(cmd: &str, a: &str, b: Option<&str>, c: Option<&str>, cx: &mut App) {
     let parts = store::get().parts;
-    let nth = |n: &str| parts.get(n.parse::<usize>().unwrap_or(0)).map(|p| p.id.clone());
+    let nth = |n: &str| {
+        parts
+            .get(n.parse::<usize>().unwrap_or(0))
+            .map(|p| p.id.clone())
+    };
     match cmd {
         "arrange" if a == "off" => stop(cx),
         "arrange" => start(cx),
         "lift" => {
             let Some(id) = nth(a) else { return };
             let r = board::area();
-            let Some(at) = grid::places(&parts, r.w, r.h, crate::ui::is_rtl()).of(&id) else { return };
+            let Some(at) = grid::places(&parts, r.w, r.h, crate::ui::is_rtl()).of(&id) else {
+                return;
+            };
             DEV.with(|d| d.set(true));
             let (x, y) = (r.x + at.x + at.w / 2., r.y + at.y + (at.h / 2.).min(30.));
             PRESS.with(|p| *p.borrow_mut() = Some((id, x, y)));

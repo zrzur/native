@@ -4,8 +4,8 @@
 //! are not drawn here yet; the words and numbers are all here.
 
 use gpui::{
-    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
+    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    SharedString, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 use gpui_kit_assets::IconName as L;
@@ -49,7 +49,12 @@ fn n(v: u32) -> Arg<'static> {
 /// `downloadFrameKit`: the kit is served by the web app under
 /// `frame-kit/`; the system browser saves it.
 fn download(state: &Entity<AppState>, file: &str, cx: &mut App) {
-    let base = state.read(cx).config.as_ref().map(|c| c.app.trim_end_matches('/').to_owned()).unwrap_or_default();
+    let base = state
+        .read(cx)
+        .config
+        .as_ref()
+        .map(|c| c.app.trim_end_matches('/').to_owned())
+        .unwrap_or_default();
     if base.starts_with("https://") || base.starts_with("http://") {
         cx.open_url(&format!("{base}/frame-kit/{file}"));
     }
@@ -58,7 +63,12 @@ fn download(state: &Entity<AppState>, file: &str, cx: &mut App) {
 fn para(text: impl Into<String>) -> gpui::Div {
     // `says`: a wrapped Arabic sentence with numbers keeps its order
     let text: String = text.into();
-    kit::start(div()).w_full().text_size(px(15.)).line_height(px(24.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says(text))
+    kit::start(div())
+        .w_full()
+        .text_size(px(15.))
+        .line_height(px(24.))
+        .text_color(tok::fg_secondary())
+        .child(crate::ui::dir_text::says(text))
 }
 
 fn section(title: String, body: Vec<AnyElement>) -> AnyElement {
@@ -68,23 +78,71 @@ fn section(title: String, body: Vec<AnyElement>) -> AnyElement {
 /// `Section` with its picture: beside the words from 900 px (`minmax(0, 1fr)
 /// minmax(0, 360px)`), under them below
 fn section_art(title: String, body: Vec<AnyElement>, art: Option<AnyElement>) -> AnyElement {
-    let Some(art) = art else { return section_box(title, body, None) };
-    section_box(title, body, Some(div().flex().items_center().justify_center().min_w_0().child(art).into_any_element()))
+    let Some(art) = art else {
+        return section_box(title, body, None);
+    };
+    section_box(
+        title,
+        body,
+        Some(
+            div()
+                .flex()
+                .items_center()
+                .justify_center()
+                .min_w_0()
+                .child(art)
+                .into_any_element(),
+        ),
+    )
 }
 
 fn section_box(title: String, body: Vec<AnyElement>, figure: Option<AnyElement>) -> AnyElement {
-    let words = v_flex().flex_1().min_w_0().gap(px(12.)).child(kit::start(div()).text_size(px(18.)).line_height(px(26.)).font_weight(FontWeight::BOLD).text_color(tok::fg_primary()).child(title)).children(body);
+    let words = v_flex()
+        .flex_1()
+        .min_w_0()
+        .gap(px(12.))
+        .child(
+            kit::start(div())
+                .text_size(px(18.))
+                .line_height(px(26.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(tok::fg_primary())
+                .child(title),
+        )
+        .children(body);
     let phone = crate::ui::screens::phone();
     let wide = crate::ui::screens::width() >= 900.;
     let inner: AnyElement = match figure {
-        Some(f) if wide => hrow().w_full().items_start().gap(px(24.)).child(words).child(div().w(px(360.)).flex_none().flex().justify_center().child(f)).into_any_element(),
-        Some(f) => v_flex().w_full().gap(px(if phone { 16. } else { 24. })).child(words).child(f).into_any_element(),
+        Some(f) if wide => hrow()
+            .w_full()
+            .items_start()
+            .gap(px(24.))
+            .child(words)
+            .child(
+                div()
+                    .w(px(360.))
+                    .flex_none()
+                    .flex()
+                    .justify_center()
+                    .child(f),
+            )
+            .into_any_element(),
+        Some(f) => v_flex()
+            .w_full()
+            .gap(px(if phone { 16. } else { 24. }))
+            .child(words)
+            .child(f)
+            .into_any_element(),
         None => words.into_any_element(),
     };
     v_flex()
         .w_full()
         .gap(px(12.))
-        .p(px(if crate::ui::screens::phone() { 16. } else { 24. }))
+        .p(px(if crate::ui::screens::phone() {
+            16.
+        } else {
+            24.
+        }))
         .rounded(px(14.))
         .bg(tok::box_bg())
         .border_1()
@@ -96,18 +154,38 @@ fn section_box(title: String, body: Vec<AnyElement>, figure: Option<AnyElement>)
 /// `Facts`: a grid of small cards (`minmax(200px, 1fr)`), the label over the value.
 fn facts(rows: Vec<(String, String)>) -> AnyElement {
     let phone = crate::ui::screens::phone();
-    let mut list = div().w_full().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(8.));
+    let mut list = div()
+        .w_full()
+        .flex()
+        .flex_wrap()
+        .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
+        .gap(px(8.));
     for (label, value) in rows {
         list = list.child(
             v_flex()
-                .when(!phone, |d| d.flex_grow(1.).flex_basis(px(200.)).min_w(px(200.)))
+                .when(!phone, |d| {
+                    d.flex_grow(1.).flex_basis(px(200.)).min_w(px(200.))
+                })
                 .when(phone, |d| d.w_full())
                 .gap(px(4.))
                 .p(px(12.))
                 .rounded(px(10.))
                 .bg(tok::bg_raised())
-                .child(kit::start(div()).text_size(px(12.)).line_height(px(18.)).text_color(tok::fg_muted()).child(label))
-                .child(kit::start(div()).text_size(px(15.)).line_height(px(22.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(value)),
+                .child(
+                    kit::start(div())
+                        .text_size(px(12.))
+                        .line_height(px(18.))
+                        .text_color(tok::fg_muted())
+                        .child(label),
+                )
+                .child(
+                    kit::start(div())
+                        .text_size(px(15.))
+                        .line_height(px(22.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(tok::fg_primary())
+                        .child(value),
+                ),
         );
     }
     list.into_any_element()
@@ -117,17 +195,42 @@ fn bullets(items: Vec<String>, numbered: bool, good: Option<&[bool]>) -> AnyElem
     let mut list = v_flex().w_full().gap(px(8.));
     for (i, text) in items.into_iter().enumerate() {
         let mark: AnyElement = match good {
-            Some(g) => div().mt(px(9.)).size(px(6.)).rounded_full().bg(if g[i] { tok::success() } else { tok::danger() }).into_any_element(),
-            None if numbered => div().w(px(20.)).text_color(tok::fg_muted()).child(format!("{}.", i + 1)).into_any_element(),
-            None => div().mt(px(9.)).size(px(5.)).rounded_full().bg(tok::fg_muted()).into_any_element(),
+            Some(g) => div()
+                .mt(px(9.))
+                .size(px(6.))
+                .rounded_full()
+                .bg(if g[i] { tok::success() } else { tok::danger() })
+                .into_any_element(),
+            None if numbered => div()
+                .w(px(20.))
+                .text_color(tok::fg_muted())
+                .child(format!("{}.", i + 1))
+                .into_any_element(),
+            None => div()
+                .mt(px(9.))
+                .size(px(5.))
+                .rounded_full()
+                .bg(tok::fg_muted())
+                .into_any_element(),
         };
-        list = list.child(hrow().gap(px(10.)).items_start().child(div().flex_none().child(mark)).child(para(text).flex_1().min_w_0()));
+        list = list.child(
+            hrow()
+                .gap(px(10.))
+                .items_start()
+                .child(div().flex_none().child(mark))
+                .child(para(text).flex_1().min_w_0()),
+        );
     }
     list.into_any_element()
 }
 
 /// The guide, in a column at most 880 wide.
-pub fn render(state: &Entity<AppState>, upload: Option<Box<dyn Fn(&mut gpui::Window, &mut App)>>, back: impl Fn(&mut App) + 'static, cx: &App) -> AnyElement {
+pub fn render(
+    state: &Entity<AppState>,
+    upload: Option<Box<dyn Fn(&mut gpui::Window, &mut App)>>,
+    back: impl Fn(&mut App) + 'static,
+    cx: &App,
+) -> AnyElement {
     let p = crate::ui::colors(cx);
     let back = std::rc::Rc::new(back);
     let crumbs = hrow()
@@ -138,7 +241,11 @@ pub fn render(state: &Entity<AppState>, upload: Option<Box<dyn Fn(&mut gpui::Win
         .child(
             div()
                 .id("guide-back")
-                .min_h(px(if crate::ui::screens::phone() { 44. } else { 32. }))
+                .min_h(px(if crate::ui::screens::phone() {
+                    44.
+                } else {
+                    32.
+                }))
                 .px(px(4.))
                 .flex()
                 .items_center()
@@ -153,17 +260,34 @@ pub fn render(state: &Entity<AppState>, upload: Option<Box<dyn Fn(&mut gpui::Win
                 .child(t("Designs").into_owned()),
         )
         .child("/")
-        .child(div().font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(t("Frame guide").into_owned()));
+        .child(
+            div()
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(tok::fg_primary())
+                .child(t("Frame guide").into_owned()),
+        );
 
     let st = state.clone();
     let mut actions = hrow().gap(px(12.)).mt(px(4.)).flex_wrap().child(
-        parts::icon_button(&p, "frame-guide-kit", L::Download, t("Download the frame kit").into_owned(), Variant::Filled)
-            .on_click(move |_, _, cx| download(&st, KIT[0].1, cx)),
+        parts::icon_button(
+            &p,
+            "frame-guide-kit",
+            L::Download,
+            t("Download the frame kit").into_owned(),
+            Variant::Filled,
+        )
+        .on_click(move |_, _, cx| download(&st, KIT[0].1, cx)),
     );
     if let Some(up) = upload {
         actions = actions.child(
-            parts::icon_button(&p, "frame-guide-upload", L::Upload, t("Upload a frame").into_owned(), Variant::Tonal)
-                .on_click(move |_, window, cx| up(window, cx)),
+            parts::icon_button(
+                &p,
+                "frame-guide-upload",
+                L::Upload,
+                t("Upload a frame").into_owned(),
+                Variant::Tonal,
+            )
+            .on_click(move |_, window, cx| up(window, cx)),
         );
     }
     let phone = crate::ui::screens::phone();
@@ -262,22 +386,49 @@ pub fn render(state: &Entity<AppState>, upload: Option<Box<dyn Fn(&mut gpui::Win
     sections.push(section(
         t("Do and don't").into_owned(),
         vec![guide_art::examples(vec![
-            (Kind::Corners, true, t("Details in the corners and on top").into_owned()),
-            (Kind::Outline, true, t("A clear outline, whole 4 px blocks").into_owned()),
-            (Kind::Plain, true, t("Plain sides that can stretch").into_owned()),
-            (Kind::Over, false, t("Art over the name or the text").into_owned()),
-            (Kind::Letters, false, t("Words, letters or logos").into_owned()),
-            (Kind::Specks, false, t("Single-pixel details: they blur").into_owned()),
+            (
+                Kind::Corners,
+                true,
+                t("Details in the corners and on top").into_owned(),
+            ),
+            (
+                Kind::Outline,
+                true,
+                t("A clear outline, whole 4 px blocks").into_owned(),
+            ),
+            (
+                Kind::Plain,
+                true,
+                t("Plain sides that can stretch").into_owned(),
+            ),
+            (
+                Kind::Over,
+                false,
+                t("Art over the name or the text").into_owned(),
+            ),
+            (
+                Kind::Letters,
+                false,
+                t("Words, letters or logos").into_owned(),
+            ),
+            (
+                Kind::Specks,
+                false,
+                t("Single-pixel details: they blur").into_owned(),
+            ),
         ])],
     ));
-    let terms = kit::plain(&t("Reviewers take down a frame that breaks these rules. The <0>Creator Terms</0> apply to every design."));
+    let terms = kit::plain(&t(
+        "Reviewers take down a frame that breaks these rules. The <0>Creator Terms</0> apply to every design.",
+    ));
     sections.push(section(
         t("Review rules").into_owned(),
         vec![
             bullets(
                 vec![
                     t("Your own work, or work you hold a clear licence to share.").into_owned(),
-                    t("No copied art, including frames and stickers from other apps and games.").into_owned(),
+                    t("No copied art, including frames and stickers from other apps and games.")
+                        .into_owned(),
                     t("No logos, brand marks or watermarks.").into_owned(),
                     t("No text or letters in any language.").into_owned(),
                     t("No hate: no slurs, hateful symbols or attacks on anyone.").into_owned(),
@@ -333,20 +484,37 @@ pub fn render(state: &Entity<AppState>, upload: Option<Box<dyn Fn(&mut gpui::Win
                         .flex_1()
                         .min_w_0()
                         .gap(px(2.))
-                        .child(kit::start(div()).text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(*name))
-                        .child(kit::start(div()).text_size(px(13.)).line_height(px(20.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says(kit_texts[i].clone()))),
+                        .child(
+                            kit::start(div())
+                                .text_size(px(15.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(tok::fg_primary())
+                                .child(*name),
+                        )
+                        .child(
+                            kit::start(div())
+                                .text_size(px(13.))
+                                .line_height(px(20.))
+                                .text_color(tok::fg_secondary())
+                                .child(crate::ui::dir_text::says(kit_texts[i].clone())),
+                        ),
                 )
                 .child(
-                    crate::ui::kit::button::Button::new(SharedString::from(format!("frame-kit-{i}")))
-                        .icon_sized("download-simple", 16.)
-                        .label(t("Download").into_owned())
-                        .size(crate::ui::kit::button::ButtonSize::Sm)
-                        .variant(crate::ui::kit::button::ButtonVariant::Tonal)
-                        .on_click(move |_, _, cx| download(&st, name, cx)),
+                    crate::ui::kit::button::Button::new(SharedString::from(format!(
+                        "frame-kit-{i}"
+                    )))
+                    .icon_sized("download-simple", 16.)
+                    .label(t("Download").into_owned())
+                    .size(crate::ui::kit::button::ButtonSize::Sm)
+                    .variant(crate::ui::kit::button::ButtonVariant::Tonal)
+                    .on_click(move |_, _, cx| download(&st, name, cx)),
                 ),
         );
     }
-    sections.push(section(t("What is in the kit").into_owned(), vec![files.into_any_element()]));
+    sections.push(section(
+        t("What is in the kit").into_owned(),
+        vec![files.into_any_element()],
+    ));
 
     v_flex()
         .w_full()

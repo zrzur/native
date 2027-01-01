@@ -73,8 +73,17 @@ mod tests {
         let _turn = ONE_AT_A_TIME.lock();
         load(["secret".to_owned()]);
         let plain = serde_json::json!({ "content": "hello" });
-        assert_eq!(check("secret", &plain).unwrap_err().kind().as_deref(), Some(REQUIRED));
-        assert!(check("secret", &serde_json::json!({ "content": "hello", "e2ee": null })).is_err());
+        assert_eq!(
+            check("secret", &plain).unwrap_err().kind().as_deref(),
+            Some(REQUIRED)
+        );
+        assert!(
+            check(
+                "secret",
+                &serde_json::json!({ "content": "hello", "e2ee": null })
+            )
+            .is_err()
+        );
         assert!(check("secret", &serde_json::json!({ "e2ee": { "epoch": 1 } })).is_ok());
         assert!(check("open", &plain).is_ok());
         clear();

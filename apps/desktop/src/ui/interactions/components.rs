@@ -110,7 +110,13 @@ struct Menus {
 /// their own order ([`crate::ui::dir_text::auto_line`]).
 fn text_row(_text: &str) -> (gpui::Div, bool) {
     let r = rtl();
-    (div().flex().when(r, |d| d.flex_row_reverse()).when(!r, |d| d.flex_row()), r)
+    (
+        div()
+            .flex()
+            .when(r, |d| d.flex_row_reverse())
+            .when(!r, |d| d.flex_row()),
+        r,
+    )
 }
 
 /// One choice of a select menu, as Discord draws it: an emoji, a member's
@@ -138,7 +144,12 @@ pub(super) enum Mark {
 
 impl Opt {
     pub fn plain(value: String, label: String, description: Option<String>) -> Self {
-        Opt { value, label, description, mark: Mark::None }
+        Opt {
+            value,
+            label,
+            description,
+            mark: Mark::None,
+        }
     }
 }
 
@@ -151,7 +162,12 @@ pub(crate) fn emoji_element(e: &str, size: f32) -> Option<AnyElement> {
     }
     if e.len() == 26 && e.chars().all(|c| c.is_ascii_alphanumeric()) {
         let url = crate::ui::markdown::custom_emoji_url(e)?;
-        return Some(gpui::StyledImage::object_fit(img(SharedString::from(url)), gpui::ObjectFit::Contain).size(px(size)).flex_none().into_any_element());
+        return Some(
+            gpui::StyledImage::object_fit(img(SharedString::from(url)), gpui::ObjectFit::Contain)
+                .size(px(size))
+                .flex_none()
+                .into_any_element(),
+        );
     }
     // a square of `size`: labels after emoji of other widths line up
     Some(crate::ui::emoji_box::unicode(e, size))
@@ -239,7 +255,14 @@ pub fn message_components(
             .gap(px(8.))
             .mt(px(4.))
             .children(with_dir(rtl, || {
-                blocks(state, &message.channel, &message.id, list, server.as_deref(), cx)
+                blocks(
+                    state,
+                    &message.channel,
+                    &message.id,
+                    list,
+                    server.as_deref(),
+                    cx,
+                )
             }))
             .into_any_element(),
     )
@@ -276,9 +299,16 @@ fn block(
                 div()
                     .flex()
                     .flex_row() // ltr-ok: a game board reads the same in every language
-                    .flex_wrap()
+                    .min_w_0()
+                    // all emoji: one line that gives way, never a button alone
+                    // on a line of its own (beside a call)
+                    .when(!components.iter().all(is_square), |d| d.flex_wrap())
                     .gap(px(8.))
-                    .children(components.iter().map(|c| component(state, channel, message, c, server, cx))),
+                    .children(
+                        components
+                            .iter()
+                            .map(|c| component(state, channel, message, c, server, cx)),
+                    ),
             )
             .into_any_element(),
         v0::ComponentBlock::ActionRow { components } => row()
@@ -313,7 +343,12 @@ fn block(
             )
             .children(thumbnail.as_ref().map(|m| {
                 // `ThumbBox`: an 84 px square at the section's end
-                div().flex_none().size(px(84.)).rounded(px(8.)).overflow_hidden().child(media(state, channel, message, m, cx))
+                div()
+                    .flex_none()
+                    .size(px(84.))
+                    .rounded(px(8.))
+                    .overflow_hidden()
+                    .child(media(state, channel, message, m, cx))
             }))
             .into_any_element(),
         v0::ComponentBlock::Gallery { items } => gallery(state, channel, message, items, cx),
@@ -335,7 +370,9 @@ fn block(
                 .into_any_element()
         }
         v0::ComponentBlock::Container {
-            components, accent, spoiler,
+            components,
+            accent,
+            spoiler,
         } => {
             let colour = accent
                 .as_deref()
@@ -353,7 +390,9 @@ fn block(
                 .bg(z::box_bg())
                 .border_1()
                 .border_color(z::box_border())
-                .child(crate::ui::kit::shape::start_stripe_dir(4., colour, 7., 0., rtl))
+                .child(crate::ui::kit::shape::start_stripe_dir(
+                    4., colour, 7., 0., rtl,
+                ))
                 .child(veil(
                     *spoiler,
                     || format!("{message}:card:{}", hash_of(b)),
@@ -401,7 +440,10 @@ fn text(state: &Entity<AppState>, content: &str, server: Option<&str>, cx: &App)
     };
     // a bot's words start on the message's side, each line in its own order
     let el = crate::ui::markdown::with_start_side(rtl(), || crate::ui::markdown::render(&ctx, &d));
-    at_start(div()).max_w(px(INNER)).child(el).into_any_element()
+    at_start(div())
+        .max_w(px(INNER))
+        .child(el)
+        .into_any_element()
 }
 
 fn file_of(state: &Entity<AppState>, message: &str, id: &str, cx: &App) -> Option<v0::File> {
@@ -491,8 +533,14 @@ pub fn hidden_files(blocks: &[v0::ComponentBlock]) -> std::collections::HashSet<
     blocks
         .iter()
         .flat_map(|b| match b {
-            v0::ComponentBlock::File { attachment, spoiler, .. } if *spoiler => vec![attachment.clone()],
-            v0::ComponentBlock::Container { components, .. } => hidden_files(components).into_iter().collect(),
+            v0::ComponentBlock::File {
+                attachment,
+                spoiler,
+                ..
+            } if *spoiler => vec![attachment.clone()],
+            v0::ComponentBlock::Container { components, .. } => {
+                hidden_files(components).into_iter().collect()
+            }
             _ => vec![],
         })
         .collect()
@@ -505,8 +553,12 @@ pub fn placed_pictures(blocks: &[v0::ComponentBlock]) -> std::collections::HashS
     fn visit(blocks: &[v0::ComponentBlock], ids: &mut std::collections::HashSet<String>) {
         for b in blocks {
             match b {
-                v0::ComponentBlock::Gallery { items } => ids.extend(items.iter().filter_map(|i| i.attachment.clone())),
-                v0::ComponentBlock::Section { thumbnail: Some(t), .. } => ids.extend(t.attachment.clone()),
+                v0::ComponentBlock::Gallery { items } => {
+                    ids.extend(items.iter().filter_map(|i| i.attachment.clone()))
+                }
+                v0::ComponentBlock::Section {
+                    thumbnail: Some(t), ..
+                } => ids.extend(t.attachment.clone()),
                 v0::ComponentBlock::Container { components, .. } => visit(components, ids),
                 _ => {}
             }
@@ -519,10 +571,27 @@ pub fn placed_pictures(blocks: &[v0::ComponentBlock]) -> std::collections::HashS
 /// `Gallery`: one to ten pictures. One fills the width, two sit side by
 /// side, three put the first one large, four make a square, more fill rows
 /// of three.
-fn gallery(state: &Entity<AppState>, channel: &str, message: &str, items: &[v0::MediaItem], cx: &App) -> AnyElement {
+fn gallery(
+    state: &Entity<AppState>,
+    channel: &str,
+    message: &str,
+    items: &[v0::MediaItem],
+    cx: &App,
+) -> AnyElement {
     const W: f32 = INNER;
-    let cell = |m: &v0::MediaItem, h: f32| div().flex_1().min_w_0().h(px(h)).child(media(state, channel, message, m, cx));
-    let grid = v_flex().w_full().max_w(px(W)).gap(px(4.)).rounded(px(8.)).overflow_hidden();
+    let cell = |m: &v0::MediaItem, h: f32| {
+        div()
+            .flex_1()
+            .min_w_0()
+            .h(px(h))
+            .child(media(state, channel, message, m, cx))
+    };
+    let grid = v_flex()
+        .w_full()
+        .max_w(px(W))
+        .gap(px(4.))
+        .rounded(px(8.))
+        .overflow_hidden();
     let body = match items {
         [] => return div().into_any_element(),
         [one] => {
@@ -532,7 +601,9 @@ fn gallery(state: &Entity<AppState>, channel: &str, message: &str, items: &[v0::
                 .as_ref()
                 .and_then(|a| file_of(state, message, a, cx))
                 .and_then(|f| match f.metadata {
-                    v0::Metadata::Image { width, height, .. } if width > 0 => Some((W * height as f32 / width as f32).min(360.)),
+                    v0::Metadata::Image { width, height, .. } if width > 0 => {
+                        Some((W * height as f32 / width as f32).min(360.))
+                    }
                     _ => None,
                 })
                 .unwrap_or(280.);
@@ -543,11 +614,25 @@ fn gallery(state: &Entity<AppState>, channel: &str, message: &str, items: &[v0::
             row()
                 .gap(px(4.))
                 // `2fr 1fr`: the first one twice as wide, both rows tall
-                .child(div().flex_basis(px(0.)).min_w_0().h(px(264.)).child(media(state, channel, message, a, cx)).map(|mut d| {
-                    d.style().flex_grow = Some(2.);
-                    d
-                }))
-                .child(v_flex().flex_1().min_w_0().gap(px(4.)).child(cell(b, 130.)).child(cell(c, 130.))),
+                .child(
+                    div()
+                        .flex_basis(px(0.))
+                        .min_w_0()
+                        .h(px(264.))
+                        .child(media(state, channel, message, a, cx))
+                        .map(|mut d| {
+                            d.style().flex_grow = Some(2.);
+                            d
+                        }),
+                )
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap(px(4.))
+                        .child(cell(b, 130.))
+                        .child(cell(c, 130.)),
+                ),
         ),
         [a, b, c, d] => grid
             .child(row().gap(px(4.)).child(cell(a, 150.)).child(cell(b, 150.)))
@@ -566,20 +651,40 @@ fn gallery(state: &Entity<AppState>, channel: &str, message: &str, items: &[v0::
 /// A picture of a gallery or section (`MediaImage` in its `Veil`): a file of
 /// the same message (opens in the viewer), or an outside picture through
 /// the media proxy only. Fills the box it is put in.
-fn media(state: &Entity<AppState>, channel: &str, message: &str, m: &v0::MediaItem, cx: &App) -> AnyElement {
+fn media(
+    state: &Entity<AppState>,
+    channel: &str,
+    message: &str,
+    m: &v0::MediaItem,
+    cx: &App,
+) -> AnyElement {
     let s = state.read(cx);
-    let file = m.attachment.as_ref().and_then(|a| file_of(state, message, a, cx));
+    let file = m
+        .attachment
+        .as_ref()
+        .and_then(|a| file_of(state, message, a, cx));
     let url = match (&m.url, &file) {
         (_, Some(f)) => crate::ui::avatar::file_url(s, f),
         // (privacy lane) a bot's outside picture only through the media proxy
-        (Some(u), None) if u.to_ascii_lowercase().starts_with("https://") || u.to_ascii_lowercase().starts_with("http://") => {
+        (Some(u), None)
+            if u.to_ascii_lowercase().starts_with("https://")
+                || u.to_ascii_lowercase().starts_with("http://") =>
+        {
             crate::ui::avatar::proxy_file(s, u).filter(|p| p != u)
         }
         _ => None,
     };
-    let key = format!("{message}:{}", m.attachment.clone().or(m.url.clone()).unwrap_or_default());
+    let key = format!(
+        "{message}:{}",
+        m.attachment.clone().or(m.url.clone()).unwrap_or_default()
+    );
     let veiled = m.spoiler && !SHOWN.with(|x| x.borrow().contains(&key));
-    let frame = div().id(SharedString::from(format!("media-{key}"))).relative().size_full().overflow_hidden().bg(z::bg_input());
+    let frame = div()
+        .id(SharedString::from(format!("media-{key}")))
+        .relative()
+        .size_full()
+        .overflow_hidden()
+        .bg(z::bg_input());
     let Some(u) = url else {
         return frame
             .flex()
@@ -592,9 +697,16 @@ fn media(state: &Entity<AppState>, channel: &str, message: &str, m: &v0::MediaIt
             .child(t("Image not available").into_owned())
             .into_any_element();
     };
-    let view = file.as_ref().and_then(|f| crate::ui::image_viewer::Viewer::file(s, f, Some(channel)));
+    let view = file
+        .as_ref()
+        .and_then(|f| crate::ui::image_viewer::Viewer::file(s, f, Some(channel)));
     frame
-        .when(!veiled, |d| d.child(gpui::StyledImage::object_fit(img(SharedString::from(u)).size_full(), gpui::ObjectFit::Cover)))
+        .when(!veiled, |d| {
+            d.child(gpui::StyledImage::object_fit(
+                img(SharedString::from(u)).size_full(),
+                gpui::ObjectFit::Cover,
+            ))
+        })
         .when(!veiled && view.is_some(), move |d| {
             d.cursor_pointer().on_click(move |_, window, cx| {
                 if let (Some(v), Some(open)) = (view.clone(), viewer()) {
@@ -604,24 +716,28 @@ fn media(state: &Entity<AppState>, channel: &str, message: &str, m: &v0::MediaIt
         })
         // `VeilButton`: "Spoiler" over the hidden picture; a click shows it
         .when(veiled, move |d| {
-            d.flex().items_center().justify_center().cursor_pointer().child(
-                div()
-                    .px(px(14.))
-                    .min_h(px(32.))
-                    .flex()
-                    .items_center()
-                    .rounded_full()
-                    .bg(gpui::black().opacity(0.72))
-                    .hover(|s| s.bg(gpui::black().opacity(0.85)))
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(gpui::white())
-                    .child(t("Spoiler").into_owned()),
-            )
-            .on_click(move |_, _, cx| {
-                SHOWN.with(|x| x.borrow_mut().insert(key.clone()));
-                cx.refresh_windows();
-            })
+            d.flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .child(
+                    div()
+                        .px(px(14.))
+                        .min_h(px(32.))
+                        .flex()
+                        .items_center()
+                        .rounded_full()
+                        .bg(gpui::black().opacity(0.72))
+                        .hover(|s| s.bg(gpui::black().opacity(0.85)))
+                        .text_size(px(13.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(gpui::white())
+                        .child(t("Spoiler").into_owned()),
+                )
+                .on_click(move |_, _, cx| {
+                    SHOWN.with(|x| x.borrow_mut().insert(key.clone()));
+                    cx.refresh_windows();
+                })
         })
         .into_any_element()
 }
@@ -631,7 +747,12 @@ fn media(state: &Entity<AppState>, channel: &str, message: &str, m: &v0::MediaIt
 fn secondary_bg() -> gpui::Hsla {
     let (a, b) = (z::fg_primary(), z::bg_raised());
     let (a, b, w) = (gpui::Rgba::from(a), gpui::Rgba::from(b), 0.12);
-    gpui::Hsla::from(gpui::Rgba { r: a.r * w + b.r * (1. - w), g: a.g * w + b.g * (1. - w), b: a.b * w + b.b * (1. - w), a: 1. })
+    gpui::Hsla::from(gpui::Rgba {
+        r: a.r * w + b.r * (1. - w),
+        g: a.g * w + b.g * (1. - w),
+        b: a.b * w + b.b * (1. - w),
+        a: 1.,
+    })
 }
 
 /// `data-square`: a button with no words (spaces and zero-width marks aside)
@@ -693,20 +814,28 @@ fn component(
             );
             // `isNative`: the server's own panel (written by the system
             // author); its `za:apply[:<form>]` opens the form, no bot asked
-            let native_server = server.filter(|_| {
-                s.store
-                    .messages
-                    .get(channel)
-                    .and_then(|l| l.by_id.get(message))
-                    .is_some_and(|m| m.author == super::tickets::SYSTEM_AUTHOR)
-            })
-            .map(str::to_owned);
+            let native_server = server
+                .filter(|_| {
+                    s.store
+                        .messages
+                        .get(channel)
+                        .and_then(|l| l.by_id.get(message))
+                        .is_some_and(|m| m.author == super::tickets::SYSTEM_AUTHOR)
+                })
+                .map(str::to_owned);
             let button = row()
                 .id(id)
                 .h(px(32.))
-                .min_w(px(60.))
-                .when(square, |d| d.w(px(60.)).justify_center().text_size(px(20.)))
-                .when(!square, |d| d.px(px(11.)).text_size(px(14.)))
+                // emoji only: five always fit beside each other, smaller in a
+                // narrow chat
+                .when(square, |d| {
+                    d.w(px(60.))
+                        .min_w(px(32.))
+                        .flex_shrink(1.)
+                        .justify_center()
+                        .text_size(px(20.))
+                })
+                .when(!square, |d| d.min_w(px(60.)).px(px(11.)).text_size(px(14.)))
                 .py(px(3.))
                 .gap(px(6.))
                 .items_center()
@@ -721,7 +850,11 @@ fn component(
                 .when(off, |d| d.opacity(0.5).cursor_not_allowed())
                 .when(!off, |d| d.cursor_pointer().hover(|s| s.opacity(0.92)))
                 // `notForYou`: why it does nothing for this person
-                .when(!ok, |d| d.tooltip(crate::ui::kit::tooltip::tooltip(t("Only some people can use this.").into_owned())))
+                .when(!ok, |d| {
+                    d.tooltip(crate::ui::kit::tooltip::tooltip(
+                        t("Only some people can use this.").into_owned(),
+                    ))
+                })
                 .child(
                     // waiting for the bot: the spinner over the label, the
                     // width kept (`aria-busy`)
@@ -730,7 +863,11 @@ fn component(
                         .items_center()
                         .when(busy, |d| d.opacity(0.))
                         // a custom emoji shows its picture, as Discord
-                        .children(emoji.as_deref().and_then(|e| emoji_element(e, if square { 22. } else { 18. })))
+                        .children(
+                            emoji
+                                .as_deref()
+                                .and_then(|e| emoji_element(e, if square { 22. } else { 18. })),
+                        )
                         .children(label.clone())
                         .when(link.is_some(), |d| {
                             d.child(icon("arrow-square-out", 16., fg)) // (lane icons) LinkButton: 16
@@ -744,7 +881,13 @@ fn component(
                             .flex()
                             .items_center()
                             .justify_center()
-                            .child(crate::ui::modals::frame::spinner(fg, SharedString::from(format!("busy-{message}-{}", custom_id.clone().unwrap_or_default())))),
+                            .child(crate::ui::modals::frame::spinner(
+                                fg,
+                                SharedString::from(format!(
+                                    "busy-{message}-{}",
+                                    custom_id.clone().unwrap_or_default()
+                                )),
+                            )),
                     )
                 })
                 .when(!off, move |d| {
@@ -753,9 +896,19 @@ fn component(
                         None => {
                             if let Some(cid) = &cid {
                                 match native_server.as_deref() {
-                                    Some(srv) if cid == "za:apply" || cid.starts_with("za:apply:") => {
-                                        let form = cid.strip_prefix("za:apply:").filter(|f| !f.is_empty());
-                                        crate::ui::pages::applications::apply::apply(&st2, srv, form, Some(&ch), window, cx);
+                                    Some(srv)
+                                        if cid == "za:apply" || cid.starts_with("za:apply:") =>
+                                    {
+                                        let form =
+                                            cid.strip_prefix("za:apply:").filter(|f| !f.is_empty());
+                                        crate::ui::pages::applications::apply::apply(
+                                            &st2,
+                                            srv,
+                                            form,
+                                            Some(&ch),
+                                            window,
+                                            cx,
+                                        );
                                     }
                                     // (B5) ticket actions run in the app (`ticketActions.ts`)
                                     _ if super::tickets::run(&st2, &ch, cid, None, window, cx) => {}
@@ -789,7 +942,11 @@ fn component(
             restrict,
         } => {
             // `initial`: the options the bot marked default
-            let initial: Vec<String> = options.iter().filter(|o| o.default).map(|o| o.value.clone()).collect();
+            let initial: Vec<String> = options
+                .iter()
+                .filter(|o| o.default)
+                .map(|o| o.value.clone())
+                .collect();
             let opts: Vec<Opt> = options
                 .iter()
                 .map(|o| Opt {
@@ -813,10 +970,43 @@ fn component(
                 cx,
             )
         }
-        v0::Component::UserSelect { custom_id, placeholder, min_values, max_values, default_values, disabled, restrict }
-        | v0::Component::MentionableSelect { custom_id, placeholder, min_values, max_values, default_values, disabled, restrict }
-        | v0::Component::RoleSelect { custom_id, placeholder, min_values, max_values, default_values, disabled, restrict }
-        | v0::Component::ChannelSelect { custom_id, placeholder, min_values, max_values, default_values, disabled, restrict, .. } => select(
+        v0::Component::UserSelect {
+            custom_id,
+            placeholder,
+            min_values,
+            max_values,
+            default_values,
+            disabled,
+            restrict,
+        }
+        | v0::Component::MentionableSelect {
+            custom_id,
+            placeholder,
+            min_values,
+            max_values,
+            default_values,
+            disabled,
+            restrict,
+        }
+        | v0::Component::RoleSelect {
+            custom_id,
+            placeholder,
+            min_values,
+            max_values,
+            default_values,
+            disabled,
+            restrict,
+        }
+        | v0::Component::ChannelSelect {
+            custom_id,
+            placeholder,
+            min_values,
+            max_values,
+            default_values,
+            disabled,
+            restrict,
+            ..
+        } => select(
             state,
             channel,
             message,
@@ -841,32 +1031,51 @@ pub(super) fn entity_options(s: &AppState, server: Option<&str>, c: &v0::Compone
     match c {
         v0::Component::MentionableSelect { custom_id, .. } => {
             // members and roles (`MessageComponents.tsx`: both lists)
-            let users = v0::Component::UserSelect { custom_id: custom_id.clone(), placeholder: None, min_values: None, max_values: None, disabled: false, restrict: None, default_values: vec![] };
-            let roles = v0::Component::RoleSelect { custom_id: custom_id.clone(), placeholder: None, min_values: None, max_values: None, disabled: false, restrict: None, default_values: vec![] };
+            let users = v0::Component::UserSelect {
+                custom_id: custom_id.clone(),
+                placeholder: None,
+                min_values: None,
+                max_values: None,
+                disabled: false,
+                restrict: None,
+                default_values: vec![],
+            };
+            let roles = v0::Component::RoleSelect {
+                custom_id: custom_id.clone(),
+                placeholder: None,
+                min_values: None,
+                max_values: None,
+                disabled: false,
+                restrict: None,
+                default_values: vec![],
+            };
             let mut all = entity_options(s, server, &users);
             all.extend(entity_options(s, server, &roles));
             all
         }
         v0::Component::UserSelect { .. } => server
             .map(|sv| {
-                let mut v: Vec<Opt> = s
-                    .store
-                    .members
-                    .keys()
-                    .filter(|(x, _)| x == sv)
-                    .map(|(_, u)| Opt {
-                        value: u.clone(),
-                        label: crate::ui::people::name_in(&s.store, u, Some(sv)),
-                        // the username under the name, when it says something else
-                        description: s
-                            .store
-                            .users
-                            .get(u)
-                            .map(|x| x.username.clone())
-                            .filter(|n| !n.eq_ignore_ascii_case(&crate::ui::people::name_in(&s.store, u, Some(sv)))),
-                        mark: Mark::Picture(crate::ui::avatar::user_avatar(s, u, Some(sv))),
-                    })
-                    .collect();
+                let mut v: Vec<Opt> =
+                    s.store
+                        .members
+                        .keys()
+                        .filter(|(x, _)| x == sv)
+                        .map(|(_, u)| Opt {
+                            value: u.clone(),
+                            label: crate::ui::people::name_in(&s.store, u, Some(sv)),
+                            // the username under the name, when it says something else
+                            description: s.store.users.get(u).map(|x| x.username.clone()).filter(
+                                |n| {
+                                    !n.eq_ignore_ascii_case(&crate::ui::people::name_in(
+                                        &s.store,
+                                        u,
+                                        Some(sv),
+                                    ))
+                                },
+                            ),
+                            mark: Mark::Picture(crate::ui::avatar::user_avatar(s, u, Some(sv))),
+                        })
+                        .collect();
                 v.sort_by(|a, b| a.label.to_lowercase().cmp(&b.label.to_lowercase()));
                 v
             })
@@ -879,7 +1088,15 @@ pub(super) fn entity_options(s: &AppState, server: Option<&str>, c: &v0::Compone
                         .iter()
                         .map(|(id, r)| {
                             let colour = r.colour.as_deref().and_then(crate::ui::chat::css_colour);
-                            (r.rank, Opt { value: id.clone(), label: r.name.clone(), description: None, mark: Mark::Colour(colour) })
+                            (
+                                r.rank,
+                                Opt {
+                                    value: id.clone(),
+                                    label: r.name.clone(),
+                                    description: None,
+                                    mark: Mark::Colour(colour),
+                                },
+                            )
                         })
                         .collect()
                 })
@@ -895,12 +1112,26 @@ pub(super) fn entity_options(s: &AppState, server: Option<&str>, c: &v0::Compone
                 let kinds = channel_types.as_deref().unwrap_or_default();
                 srv.channels
                     .iter()
-                    .filter(|c| zrzur_core::permissions::can(&s.store, c, zrzur_core::permissions::Permission::ViewChannel))
+                    .filter(|c| {
+                        zrzur_core::permissions::can(
+                            &s.store,
+                            c,
+                            zrzur_core::permissions::Permission::ViewChannel,
+                        )
+                    })
                     .filter_map(|c| match s.store.channels.get(c) {
                         Some(v0::Channel::TextChannel { name, voice, .. }) => {
-                            let kind = if voice.is_some() { v0::CommandChannelType::Voice } else { v0::CommandChannelType::Text };
-                            (kinds.is_empty() || kinds.contains(&kind))
-                                .then(|| Opt { value: c.clone(), label: name.clone(), description: None, mark: Mark::Channel })
+                            let kind = if voice.is_some() {
+                                v0::CommandChannelType::Voice
+                            } else {
+                                v0::CommandChannelType::Text
+                            };
+                            (kinds.is_empty() || kinds.contains(&kind)).then(|| Opt {
+                                value: c.clone(),
+                                label: name.clone(),
+                                description: None,
+                                mark: Mark::Channel,
+                            })
                         }
                         _ => None,
                     })
@@ -931,7 +1162,10 @@ impl Pick {
     fn toggle(&self, v: &str, window: &mut gpui::Window, cx: &mut App) {
         let m = menus(cx);
         if self.multi {
-            let list = m.picked.entry(self.key.clone()).or_insert_with(|| self.now.clone());
+            let list = m
+                .picked
+                .entry(self.key.clone())
+                .or_insert_with(|| self.now.clone());
             if let Some(at) = list.iter().position(|x| x == v) {
                 list.remove(at);
             } else if list.len() < self.max as usize {
@@ -949,7 +1183,11 @@ impl Pick {
     /// Confirm (several choices): sends when at least `min` are ticked
     fn confirm(&self, window: &mut gpui::Window, cx: &mut App) {
         let m = menus(cx);
-        let values: Vec<String> = m.picked.get(&self.key).cloned().unwrap_or_else(|| self.now.clone());
+        let values: Vec<String> = m
+            .picked
+            .get(&self.key)
+            .cloned()
+            .unwrap_or_else(|| self.now.clone());
         if values.len() < self.min as usize || values.len() > self.max as usize {
             return;
         }
@@ -960,8 +1198,22 @@ impl Pick {
     }
 
     fn send(&self, values: Vec<String>, window: &mut gpui::Window, cx: &mut App) {
-        if !super::tickets::run(&self.state, &self.channel, &self.custom_id, Some(&values), window, cx) {
-            use_component(&self.state, &self.channel, &self.message, &self.custom_id, Some(values), cx);
+        if !super::tickets::run(
+            &self.state,
+            &self.channel,
+            &self.custom_id,
+            Some(&values),
+            window,
+            cx,
+        ) {
+            use_component(
+                &self.state,
+                &self.channel,
+                &self.message,
+                &self.custom_id,
+                Some(values),
+                cx,
+            );
         }
     }
 }
@@ -989,8 +1241,12 @@ fn select(
     // what is picked now, else what was sent, else the bot's defaults
     // (picks for a menu the bot has since changed do not count)
     let kept = m.filter(|m| m.made_for.get(&key).is_none_or(|h| *h == made));
-    let committed: Vec<String> = kept.and_then(|m| m.committed.get(&key).cloned()).unwrap_or_else(|| initial.clone());
-    let picked: Vec<String> = kept.and_then(|m| m.picked.get(&key).cloned()).unwrap_or_else(|| committed.clone());
+    let committed: Vec<String> = kept
+        .and_then(|m| m.committed.get(&key).cloned())
+        .unwrap_or_else(|| initial.clone());
+    let picked: Vec<String> = kept
+        .and_then(|m| m.picked.get(&key).cloned())
+        .unwrap_or_else(|| committed.clone());
     let full = max > 1 && picked.len() >= max as usize;
     let busy = store(cx).is_some_and(|x| x.busy.contains(&key));
     let error = store(cx).and_then(|x| x.component_errors.get(&key).cloned());
@@ -998,7 +1254,10 @@ fn select(
     let multi = max > 1;
 
     // the field: what is chosen (with its mark), or the placeholder
-    let chosen: Vec<&Opt> = picked.iter().filter_map(|v| options.iter().find(|o| o.value == *v)).collect();
+    let chosen: Vec<&Opt> = picked
+        .iter()
+        .filter_map(|v| options.iter().find(|o| o.value == *v))
+        .collect();
     let shown: AnyElement = match chosen.as_slice() {
         [] => div()
             .min_w_0()
@@ -1011,13 +1270,24 @@ fn select(
             .gap(px(8.))
             .items_center()
             .children(mark_element(&one.mark))
-            .child(div().min_w_0().truncate().text_color(z::fg_primary()).child(one.label.clone()))
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(z::fg_primary())
+                    .child(one.label.clone()),
+            )
             .into_any_element(),
         many => div()
             .min_w_0()
             .truncate()
             .text_color(z::fg_primary())
-            .child(many.iter().map(|o| o.label.as_str()).collect::<Vec<_>>().join(", "))
+            .child(
+                many.iter()
+                    .map(|o| o.label.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            )
             .into_any_element(),
     };
     let k1 = key.clone();
@@ -1036,16 +1306,21 @@ fn select(
         .bg(z::bg_input())
         .text_size(px(14.))
         .when(off, |d| d.opacity(0.5).cursor_not_allowed())
-        .when(!off && !open, |d| d.hover(|s| s.border_color(z::border_strong())))
+        .when(!off && !open, |d| {
+            d.hover(|s| s.border_color(z::border_strong()))
+        })
         .when(!off, |d| {
             d.cursor_pointer().on_click(move |_, window, cx| {
                 let m = menus(cx);
                 // the click that closed it from outside is not a new one
-                let just_closed = m
-                    .closed_at
-                    .take()
-                    .is_some_and(|(k, at)| k == k1 && at.elapsed() < std::time::Duration::from_millis(300));
-                m.open = if just_closed || m.open.as_deref() == Some(k1.as_str()) { None } else { Some(k1.clone()) };
+                let just_closed = m.closed_at.take().is_some_and(|(k, at)| {
+                    k == k1 && at.elapsed() < std::time::Duration::from_millis(300)
+                });
+                m.open = if just_closed || m.open.as_deref() == Some(k1.as_str()) {
+                    None
+                } else {
+                    Some(k1.clone())
+                };
                 if m.open.is_some() {
                     m.query.clear();
                     m.active = 0;
@@ -1070,7 +1345,10 @@ fn select(
                 move |bounds, window, cx| {
                     let room = window.viewport_size().height - bounds.bottom();
                     let m = menus(cx);
-                    if m.made_for.insert(kr.clone(), made).is_some_and(|before| before != made) {
+                    if m.made_for
+                        .insert(kr.clone(), made)
+                        .is_some_and(|before| before != made)
+                    {
                         m.picked.remove(&kr);
                         m.committed.remove(&kr);
                     }
@@ -1102,10 +1380,15 @@ fn select(
             .filter(|o| {
                 q.is_empty()
                     || o.label.to_lowercase().contains(&q)
-                    || o.description.as_deref().is_some_and(|d| d.to_lowercase().contains(&q))
+                    || o.description
+                        .as_deref()
+                        .is_some_and(|d| d.to_lowercase().contains(&q))
             })
             .collect();
-        let active = mm.map(|m| m.active).unwrap_or(0).min(shown_opts.len().saturating_sub(1));
+        let active = mm
+            .map(|m| m.active)
+            .unwrap_or(0)
+            .min(shown_opts.len().saturating_sub(1));
         let scroll = mm.map(|m| m.scroll.clone()).unwrap_or_default();
         let focus = mm.and_then(|m| m.focus.clone());
         let pick = Pick {
@@ -1126,15 +1409,18 @@ fn select(
             let lit = ix == active;
             let (pk, v) = (pick.clone(), o.value.clone());
             let (line, r) = text_row(&o.label);
-            line
-                .id(SharedString::from(format!("option-{key}-{}", o.value)))
+            line.id(SharedString::from(format!("option-{key}-{}", o.value)))
                 .items_center()
                 .gap(px(10.))
                 .px(px(10.))
                 .py(px(8.))
                 .rounded(px(6.))
                 .border_1()
-                .border_color(if on { z::accent() } else { gpui::transparent_black() })
+                .border_color(if on {
+                    z::accent()
+                } else {
+                    gpui::transparent_black()
+                })
                 .when(on, |d| d.bg(z::accent_muted()))
                 // the row the keys are on (`data-active`), also under the mouse
                 .when(!on && lit && !waits, |d| d.bg(z::float_hover()))
@@ -1162,12 +1448,21 @@ fn select(
                                 .child(crate::ui::dir_text::name_one(&o.label)),
                         )
                         .children(o.description.clone().map(|d| {
-                            div().truncate().text_size(px(12.)).text_color(z::fg_muted()).child(crate::ui::dir_text::name_one(&d))
+                            div()
+                                .truncate()
+                                .text_size(px(12.))
+                                .text_color(z::fg_muted())
+                                .child(crate::ui::dir_text::name_one(&d))
                         })),
                 )
         });
         let empty = shown_opts.is_empty().then(|| {
-            div().px(px(10.)).py(px(8.)).text_size(px(14.)).text_color(z::fg_muted()).child(t("Nothing found").into_owned())
+            div()
+                .px(px(10.))
+                .py(px(8.))
+                .text_size(px(14.))
+                .text_color(z::fg_muted())
+                .child(t("Nothing found").into_owned())
         });
         // `SearchInput` over a list of more than six: what is typed goes here
         let search = searchable.then(|| {
@@ -1184,7 +1479,11 @@ fn select(
                 .text_size(px(14.))
                 .child(icon("magnifying-glass", 16., z::icon_muted()))
                 .child(if query.is_empty() {
-                    div().flex_1().min_w_0().text_color(z::fg_muted()).child(t("Search").into_owned())
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_color(z::fg_muted())
+                        .child(t("Search").into_owned())
                 } else {
                     div()
                         .flex_1()
@@ -1203,15 +1502,15 @@ fn select(
                 .items_center()
                 .pt(px(4.))
                 .px(px(6.))
-                .child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(z::fg_muted())
-                        .child(crate::ui::dir_text::says_line(super::tf(
-                            "{0} of {1} selected",
-                            &[super::arg(picked.len().to_string()), super::arg(max.to_string())],
-                        ))),
-                )
+                .child(div().text_size(px(12.)).text_color(z::fg_muted()).child(
+                    crate::ui::dir_text::says_line(super::tf(
+                        "{0} of {1} selected",
+                        &[
+                            super::arg(picked.len().to_string()),
+                            super::arg(max.to_string()),
+                        ],
+                    )),
+                ))
                 .child(panels::button(
                     SharedString::from(format!("select-done-{key}")),
                     panels::Variant::Filled,
@@ -1224,7 +1523,10 @@ fn select(
         // the keys (`onKeyDown`): arrows, Home/End, Page up/down, Space ticks
         // (multi), Enter picks (Ctrl+Enter confirms), Escape closes; typing
         // searches a long list
-        let values: Vec<(String, bool)> = shown_opts.iter().map(|o| (o.value.clone(), full && !picked.contains(&o.value))).collect();
+        let values: Vec<(String, bool)> = shown_opts
+            .iter()
+            .map(|o| (o.value.clone(), full && !picked.contains(&o.value)))
+            .collect();
         let (pk, sc, kk) = (pick.clone(), scroll.clone(), key.clone());
         let on_key = move |ev: &gpui::KeyDownEvent, window: &mut gpui::Window, cx: &mut App| {
             let ks = &ev.keystroke;
@@ -1264,7 +1566,9 @@ fn select(
                     m.active = 0;
                 }
                 _ => {
-                    let typed = ks.key_char.as_deref().filter(|_| !ks.modifiers.control && !ks.modifiers.alt && !ks.modifiers.platform);
+                    let typed = ks.key_char.as_deref().filter(|_| {
+                        !ks.modifiers.control && !ks.modifiers.alt && !ks.modifiers.platform
+                    });
                     match typed {
                         Some(c) if searchable && !c.chars().any(char::is_control) => {
                             m.query.push_str(c);
@@ -1279,7 +1583,10 @@ fn select(
             cx.refresh_windows();
         };
         // about how tall the list is: a row is 38 px, 54 with a description
-        let tall = (shown_opts.iter().map(|o| if o.description.is_some() { 56. } else { 40. }).sum::<f32>()
+        let tall = (shown_opts
+            .iter()
+            .map(|o| if o.description.is_some() { 56. } else { 40. })
+            .sum::<f32>()
             + if multi { 40. } else { 0. }
             + if searchable { 36. } else { 0. }
             + 10.)
@@ -1292,55 +1599,65 @@ fn select(
             // under the 40 px field, or above it when the window ends first
             gpui::anchored()
                 .position_mode(gpui::AnchoredPositionMode::Local)
-                .when(up, |a| a.anchor(gpui::Anchor::BottomLeft).position(gpui::point(px(0.), px(0.))))
+                .when(up, |a| {
+                    a.anchor(gpui::Anchor::BottomLeft)
+                        .position(gpui::point(px(0.), px(0.)))
+                })
                 .when(!up, |a| a.position(gpui::point(px(0.), px(40.))))
                 .snap_to_window_with_margin(px(8.))
                 .child(
-                v_flex()
-                    .id(SharedString::from(format!("select-list-{key}")))
-                    .occlude()
-                    .w(px(WIDTH))
-                    .when(up, |d| d.mb(px(4.)))
-                    .when(!up, |d| d.mt(px(4.)))
-                    .p(px(4.))
-                    .rounded(px(8.))
-                    .border_1()
-                    .border_color(z::popover_border())
-                    .bg(z::popover_bg())
-                    .shadow_lg()
-                    .when_some(focus, |d, h| d.track_focus(&h))
-                    .on_key_down(on_key)
-                    .on_mouse_down_out(move |_, _, cx| {
-                        let m = menus(cx);
-                        if m.open.as_deref() == Some(k_out.as_str()) {
-                            m.open = None;
-                            m.picked.remove(&k_out);
-                            m.closed_at = Some((k_out.clone(), std::time::Instant::now()));
-                            cx.refresh_windows();
-                        }
-                    })
-                    .children(search)
-                    .child(
-                        v_flex()
-                            .id(SharedString::from(format!("select-rows-{key}")))
-                            .max_h(px(280.))
-                            .overflow_y_scroll()
-                            .track_scroll(&scroll)
-                            .gap(px(2.))
-                            .children(rows)
-                            .children(empty),
-                    )
-                    .children(done),
-            ),
+                    v_flex()
+                        .id(SharedString::from(format!("select-list-{key}")))
+                        .occlude()
+                        .w(px(WIDTH))
+                        .when(up, |d| d.mb(px(4.)))
+                        .when(!up, |d| d.mt(px(4.)))
+                        .p(px(4.))
+                        .rounded(px(8.))
+                        .border_1()
+                        .border_color(z::popover_border())
+                        .bg(z::popover_bg())
+                        .shadow_lg()
+                        .when_some(focus, |d, h| d.track_focus(&h))
+                        .on_key_down(on_key)
+                        .on_mouse_down_out(move |_, _, cx| {
+                            let m = menus(cx);
+                            if m.open.as_deref() == Some(k_out.as_str()) {
+                                m.open = None;
+                                m.picked.remove(&k_out);
+                                m.closed_at = Some((k_out.clone(), std::time::Instant::now()));
+                                cx.refresh_windows();
+                            }
+                        })
+                        .children(search)
+                        .child(
+                            v_flex()
+                                .id(SharedString::from(format!("select-rows-{key}")))
+                                .max_h(px(280.))
+                                .overflow_y_scroll()
+                                .track_scroll(&scroll)
+                                .gap(px(2.))
+                                .children(rows)
+                                .children(empty),
+                        )
+                        .children(done),
+                ),
         )
         // over a dialog (its surface is a deferred layer at 100) and under menus (200):
         // at 1 the list opened beneath the dialog, unseen (Maher 2026-12-20, invite dialog)
         .with_priority(150)
-    });    v_flex()
+    });
+    v_flex()
         .w(px(WIDTH))
         .max_w_full()
         .child(trigger)
         .children(list)
-        .children(error.map(|e| div().mt(px(4.)).text_size(px(12.)).text_color(z::danger()).child(super::error_text(Some(&e)))))
+        .children(error.map(|e| {
+            div()
+                .mt(px(4.))
+                .text_size(px(12.))
+                .text_color(z::danger())
+                .child(super::error_text(Some(&e)))
+        }))
         .into_any_element()
 }

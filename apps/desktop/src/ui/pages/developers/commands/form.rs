@@ -135,7 +135,11 @@ pub fn chars(s: &str) -> usize {
 
 /// `clip`
 pub fn clip(s: &str, max: usize) -> String {
-    if chars(s) > max { s.chars().take(max).collect() } else { s.to_owned() }
+    if chars(s) > max {
+        s.chars().take(max).collect()
+    } else {
+        s.to_owned()
+    }
 }
 
 /// `rustTrim`: Unicode White_Space only (Rust's own `trim`).
@@ -147,8 +151,9 @@ pub fn rust_trim(s: &str) -> &str {
 /// not capitals, marks, digits, `_` and `-`.
 fn is_command_name(s: &str) -> bool {
     !s.is_empty()
-        && s.chars()
-            .all(|c| c == '_' || c == '-' || c.is_numeric() || (c.is_alphabetic() && !c.is_uppercase()))
+        && s.chars().all(|c| {
+            c == '_' || c == '-' || c.is_numeric() || (c.is_alphabetic() && !c.is_uppercase())
+        })
 }
 
 /// `RE_LOCALE`: `^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$`
@@ -158,7 +163,8 @@ fn is_locale(s: &str) -> bool {
         None => (s, None),
     };
     let lang_ok = (2..=3).contains(&lang.len()) && lang.bytes().all(|b| b.is_ascii_lowercase());
-    let rest_ok = rest.is_none_or(|r| (2..=8).contains(&r.len()) && r.bytes().all(|b| b.is_ascii_alphanumeric()));
+    let rest_ok = rest
+        .is_none_or(|r| (2..=8).contains(&r.len()) && r.bytes().all(|b| b.is_ascii_alphanumeric()));
     lang_ok && rest_ok
 }
 
@@ -202,10 +208,22 @@ fn check_choice_name(path: &str, text: &str, out: &mut Vec<Problem>) {
     }
 }
 
-fn check_localizations(path: &str, map: Option<&Value>, check: Check, out: &mut Vec<Problem>) -> usize {
-    let Some(Value::Object(map)) = map else { return 0 };
+fn check_localizations(
+    path: &str,
+    map: Option<&Value>,
+    check: Check,
+    out: &mut Vec<Problem>,
+) -> usize {
+    let Some(Value::Object(map)) = map else {
+        return 0;
+    };
     if map.len() > L::LOCALIZATIONS {
-        push(out, path, Rule::TooManyLocalizations, Some(L::LOCALIZATIONS));
+        push(
+            out,
+            path,
+            Rule::TooManyLocalizations,
+            Some(L::LOCALIZATIONS),
+        );
     }
     let mut total = 0;
     for (locale, value) in map {
@@ -247,7 +265,10 @@ fn flag(o: &Value, key: &str) -> bool {
     o.get(key).and_then(Value::as_bool).unwrap_or(false)
 }
 fn list<'a>(o: &'a Value, key: &str) -> &'a [Value] {
-    o.get(key).and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[])
+    o.get(key)
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
 }
 
 fn validate_option(option: &Value, path: &str, depth: usize, out: &mut Vec<Problem>) -> usize {
@@ -272,9 +293,16 @@ fn validate_option(option: &Value, path: &str, depth: usize, out: &mut Vec<Probl
     let ty = s(option, "type");
     if is_subcommand(ty) {
         if flag(option, "required")
-            || ["choices", "channel_types", "min_value", "max_value", "min_length", "max_length"]
-                .iter()
-                .any(|k| given(option, k).is_some())
+            || [
+                "choices",
+                "channel_types",
+                "min_value",
+                "max_value",
+                "min_length",
+                "max_length",
+            ]
+            .iter()
+            .any(|k| given(option, k).is_some())
             || flag(option, "autocomplete")
         {
             push(out, path, Rule::SubcommandExtras, None);
@@ -302,7 +330,12 @@ fn validate_option(option: &Value, path: &str, depth: usize, out: &mut Vec<Probl
     }
 
     if given(option, "options").is_some() {
-        push(out, format!("{path}.options"), Rule::OptionsOnlyForSubcommands, None);
+        push(
+            out,
+            format!("{path}.options"),
+            Rule::OptionsOnlyForSubcommands,
+            None,
+        );
     }
 
     if let Some(choices) = given(option, "choices") {
@@ -337,14 +370,22 @@ fn validate_option(option: &Value, path: &str, depth: usize, out: &mut Vec<Probl
                     match value {
                         Value::String(v) => {
                             if chars(v) == 0 || chars(v) > L::CHOICE_VALUE {
-                                push(out, format!("{at}.value"), Rule::ChoiceValueLength, Some(L::CHOICE_VALUE));
+                                push(
+                                    out,
+                                    format!("{at}.value"),
+                                    Rule::ChoiceValueLength,
+                                    Some(L::CHOICE_VALUE),
+                                );
                             }
                         }
                         _ => push(out, format!("{at}.value"), Rule::ChoiceValueType, None),
                     }
                 } else {
                     match num(value) {
-                        Some(n) if !n.is_nan() && (ty != "Integer" || (n.is_finite() && n.fract() == 0.)) => {
+                        Some(n)
+                            if !n.is_nan()
+                                && (ty != "Integer" || (n.is_finite() && n.fract() == 0.)) =>
+                        {
                             check_bound(&format!("{at}.value"), n, false, out)
                         }
                         _ => push(out, format!("{at}.value"), Rule::ChoiceValueType, None),
@@ -355,7 +396,12 @@ fn validate_option(option: &Value, path: &str, depth: usize, out: &mut Vec<Probl
     }
 
     if flag(option, "autocomplete") && !takes_choices(ty) {
-        push(out, format!("{path}.autocomplete"), Rule::AutocompleteNotAllowed, None);
+        push(
+            out,
+            format!("{path}.autocomplete"),
+            Rule::AutocompleteNotAllowed,
+            None,
+        );
     }
 
     let (min_v, max_v) = (given(option, "min_value"), given(option, "max_value"));
@@ -386,10 +432,23 @@ fn validate_option(option: &Value, path: &str, depth: usize, out: &mut Vec<Probl
             push(out, path, Rule::LengthType, None);
         } else {
             let min = min_l.map(|v| num(v).unwrap_or(f64::NAN)).unwrap_or(0.);
-            let max = max_l.map(|v| num(v).unwrap_or(f64::NAN)).unwrap_or(L::STRING_LENGTH as f64);
+            let max = max_l
+                .map(|v| num(v).unwrap_or(f64::NAN))
+                .unwrap_or(L::STRING_LENGTH as f64);
             let whole = |n: f64| n.is_finite() && n.fract() == 0.;
-            if !whole(min) || !whole(max) || min < 0. || max == 0. || max > L::STRING_LENGTH as f64 || min > max {
-                push(out, format!("{path}.max_length"), Rule::LengthRange, Some(L::STRING_LENGTH));
+            if !whole(min)
+                || !whole(max)
+                || min < 0.
+                || max == 0.
+                || max > L::STRING_LENGTH as f64
+                || min > max
+            {
+                push(
+                    out,
+                    format!("{path}.max_length"),
+                    Rule::LengthRange,
+                    Some(L::STRING_LENGTH),
+                );
             }
         }
     }
@@ -401,18 +460,30 @@ fn validate_option(option: &Value, path: &str, depth: usize, out: &mut Vec<Probl
             let types = types.as_array().map(Vec::as_slice).unwrap_or(&[]);
             let unique: HashSet<String> = types.iter().map(|t| t.to_string()).collect();
             if types.is_empty() || unique.len() != types.len() {
-                push(out, format!("{path}.channel_types"), Rule::ChannelTypes, None);
+                push(
+                    out,
+                    format!("{path}.channel_types"),
+                    Rule::ChannelTypes,
+                    None,
+                );
             }
         }
     }
     total
 }
 
-fn validate_option_list(options: &[Value], path: &str, depth: usize, out: &mut Vec<Problem>) -> usize {
+fn validate_option_list(
+    options: &[Value],
+    path: &str,
+    depth: usize,
+    out: &mut Vec<Problem>,
+) -> usize {
     if options.len() > L::OPTIONS {
         push(out, path, Rule::TooManyOptions, Some(L::OPTIONS));
     }
-    if options.iter().any(|o| is_subcommand(s(o, "type"))) && options.iter().any(|o| !is_subcommand(s(o, "type"))) {
+    if options.iter().any(|o| is_subcommand(s(o, "type")))
+        && options.iter().any(|o| !is_subcommand(s(o, "type")))
+    {
         push(out, path, Rule::MixedSubcommands, None);
     }
     let mut total = 0;
@@ -426,7 +497,12 @@ fn validate_option_list(options: &[Value], path: &str, depth: usize, out: &mut V
         if !is_subcommand(s(option, "type")) {
             let required = flag(option, "required");
             if required && seen_optional {
-                push(out, format!("{at}.required"), Rule::RequiredAfterOptional, None);
+                push(
+                    out,
+                    format!("{at}.required"),
+                    Rule::RequiredAfterOptional,
+                    None,
+                );
             }
             seen_optional |= !required;
         }
@@ -439,13 +515,21 @@ fn validate_option_list(options: &[Value], path: &str, depth: usize, out: &mut V
 pub fn validate_command(command: &Value) -> Vec<Problem> {
     let mut out = vec![];
     let mut total = 0;
-    let ty = command.get("type").and_then(Value::as_str).unwrap_or("ChatInput");
+    let ty = command
+        .get("type")
+        .and_then(Value::as_str)
+        .unwrap_or("ChatInput");
     let description = s(command, "description");
     let name = s(command, "name");
     if ty == "ChatInput" {
         check_chat_name("name", name, &mut out);
         check_description("description", description, &mut out);
-        total += check_localizations("name_localizations", command.get("name_localizations"), check_chat_name, &mut out);
+        total += check_localizations(
+            "name_localizations",
+            command.get("name_localizations"),
+            check_chat_name,
+            &mut out,
+        );
         total += check_localizations(
             "description_localizations",
             command.get("description_localizations"),
@@ -455,7 +539,12 @@ pub fn validate_command(command: &Value) -> Vec<Problem> {
         total += validate_option_list(list(command, "options"), "options", 0, &mut out);
     } else {
         check_menu_name("name", name, &mut out);
-        total += check_localizations("name_localizations", command.get("name_localizations"), check_menu_name, &mut out);
+        total += check_localizations(
+            "name_localizations",
+            command.get("name_localizations"),
+            check_menu_name,
+            &mut out,
+        );
         if !description.is_empty() || given(command, "description_localizations").is_some() {
             push(&mut out, "description", Rule::MenuNoDescription, None);
         }
@@ -465,10 +554,25 @@ pub fn validate_command(command: &Value) -> Vec<Problem> {
     }
     total += chars(name) + chars(description);
     if total > L::TOTAL_CHARACTERS {
-        push(&mut out, "", Rule::TotalCharacters, Some(L::TOTAL_CHARACTERS));
+        push(
+            &mut out,
+            "",
+            Rule::TotalCharacters,
+            Some(L::TOTAL_CHARACTERS),
+        );
     }
-    if command.get("default_member_permissions").and_then(Value::as_f64).unwrap_or(0.) < 0. {
-        push(&mut out, "default_member_permissions", Rule::NegativePermissions, None);
+    if command
+        .get("default_member_permissions")
+        .and_then(Value::as_f64)
+        .unwrap_or(0.)
+        < 0.
+    {
+        push(
+            &mut out,
+            "default_member_permissions",
+            Rule::NegativePermissions,
+            None,
+        );
     }
     out
 }
@@ -489,15 +593,29 @@ pub fn validate_command_set(commands: &[Value]) -> Vec<Problem> {
                 ..p
             });
         }
-        let ty = command.get("type").and_then(Value::as_str).unwrap_or("ChatInput").to_owned();
+        let ty = command
+            .get("type")
+            .and_then(Value::as_str)
+            .unwrap_or("ChatInput")
+            .to_owned();
         let key = format!("{ty}\u{0}{}", s(command, "name"));
         if !seen.insert(key) {
-            push(&mut out, format!("{index}.name"), Rule::DuplicateCommand, None);
+            push(
+                &mut out,
+                format!("{index}.name"),
+                Rule::DuplicateCommand,
+                None,
+            );
         }
         let n = counts.entry(ty.clone()).or_default();
         *n += 1;
         if *n == limit_of(&ty) + 1 {
-            push(&mut out, index.to_string(), Rule::TooManyCommands, Some(limit_of(&ty)));
+            push(
+                &mut out,
+                index.to_string(),
+                Rule::TooManyCommands,
+                Some(limit_of(&ty)),
+            );
         }
     }
     out
@@ -512,7 +630,8 @@ fn optional(v: Option<&Value>, check: impl Fn(&Value) -> bool) -> bool {
     }
 }
 fn is_text_map(v: &Value) -> bool {
-    v.as_object().is_some_and(|m| m.values().all(Value::is_string))
+    v.as_object()
+        .is_some_and(|m| m.values().all(Value::is_string))
 }
 fn is_number(v: &Value) -> bool {
     num(v).is_some()
@@ -521,13 +640,16 @@ fn is_number(v: &Value) -> bool {
 fn is_choice_shape(v: &Value) -> bool {
     v.is_object()
         && v.get("name").is_some_and(Value::is_string)
-        && v.get("value").is_some_and(|x| x.is_string() || x.is_number())
+        && v.get("value")
+            .is_some_and(|x| x.is_string() || x.is_number())
         && optional(v.get("name_localizations"), is_text_map)
 }
 
 fn is_option_shape(v: &Value) -> bool {
     v.is_object()
-        && ["type", "name", "description"].iter().all(|k| v.get(*k).is_some_and(Value::is_string))
+        && ["type", "name", "description"]
+            .iter()
+            .all(|k| v.get(*k).is_some_and(Value::is_string))
         && optional(v.get("name_localizations"), is_text_map)
         && optional(v.get("description_localizations"), is_text_map)
         && optional(v.get("required"), Value::is_boolean)
@@ -535,9 +657,15 @@ fn is_option_shape(v: &Value) -> bool {
         && ["min_value", "max_value", "min_length", "max_length"]
             .iter()
             .all(|k| optional(v.get(*k), is_number))
-        && optional(v.get("choices"), |l| l.as_array().is_some_and(|a| a.iter().all(is_choice_shape)))
-        && optional(v.get("channel_types"), |l| l.as_array().is_some_and(|a| a.iter().all(Value::is_string)))
-        && optional(v.get("options"), |l| l.as_array().is_some_and(|a| a.iter().all(is_option_shape)))
+        && optional(v.get("choices"), |l| {
+            l.as_array().is_some_and(|a| a.iter().all(is_choice_shape))
+        })
+        && optional(v.get("channel_types"), |l| {
+            l.as_array().is_some_and(|a| a.iter().all(Value::is_string))
+        })
+        && optional(v.get("options"), |l| {
+            l.as_array().is_some_and(|a| a.iter().all(is_option_shape))
+        })
 }
 
 /// `isCommandShape`
@@ -550,7 +678,9 @@ pub fn is_command_shape(v: &Value) -> bool {
         && optional(v.get("description_localizations"), is_text_map)
         && optional(v.get("default_member_permissions"), Value::is_number)
         && optional(v.get("nsfw"), Value::is_boolean)
-        && optional(v.get("options"), |l| l.as_array().is_some_and(|a| a.iter().all(is_option_shape)))
+        && optional(v.get("options"), |l| {
+            l.as_array().is_some_and(|a| a.iter().all(is_option_shape))
+        })
 }
 
 pub enum ParseFail {
@@ -563,8 +693,13 @@ pub enum ParseFail {
 /// `parseCommandList`
 pub fn parse_command_list(source: &str) -> Result<Vec<Value>, ParseFail> {
     let value: Value = serde_json::from_str(source).map_err(|_| ParseFail::NotJson)?;
-    let Value::Array(items) = value else { return Err(ParseFail::NotList) };
-    if !items.iter().all(|i| i.is_object() && i.get("name").is_some_and(Value::is_string)) {
+    let Value::Array(items) = value else {
+        return Err(ParseFail::NotList);
+    };
+    if !items
+        .iter()
+        .all(|i| i.is_object() && i.get("name").is_some_and(Value::is_string))
+    {
         return Err(ParseFail::NotCommand);
     }
     if let Some(i) = items.iter().position(|i| !is_command_shape(i)) {
@@ -637,7 +772,11 @@ pub fn command_type(t: &str) -> &'static str {
 }
 
 pub fn option_type(t: &str) -> &'static str {
-    OPTION_TYPES.iter().copied().find(|x| *x == t).unwrap_or("String")
+    OPTION_TYPES
+        .iter()
+        .copied()
+        .find(|x| *x == t)
+        .unwrap_or("String")
 }
 
 /// `blankCommand`
@@ -688,7 +827,11 @@ pub fn blank_choice() -> ChoiceDraft {
 
 fn locs(v: Option<&Value>) -> Localizations {
     v.and_then(Value::as_object)
-        .map(|m| m.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_owned())).collect())
+        .map(|m| {
+            m.iter()
+                .map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_owned()))
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -752,7 +895,10 @@ pub fn from_command(c: &Value) -> CommandDraft {
         name_localizations: locs(c.get("name_localizations")),
         description_localizations: locs(c.get("description_localizations")),
         options: list(c, "options").iter().map(option_draft).collect(),
-        default_member_permissions: c.get("default_member_permissions").and_then(Value::as_i64).filter(|v| *v != 0),
+        default_member_permissions: c
+            .get("default_member_permissions")
+            .and_then(Value::as_i64)
+            .filter(|v| *v != 0),
         nsfw: flag(c, "nsfw"),
     }
 }
@@ -798,7 +944,10 @@ fn option_data(d: &OptionDraft) -> Value {
         m.insert("description_localizations".into(), v);
     }
     if is_subcommand(d.ty) {
-        m.insert("options".into(), Value::Array(d.options.iter().map(option_data).collect()));
+        m.insert(
+            "options".into(),
+            Value::Array(d.options.iter().map(option_data).collect()),
+        );
         return Value::Object(m);
     }
     if d.required {
@@ -865,7 +1014,10 @@ pub fn to_data(d: &CommandDraft) -> Value {
             m.insert("description_localizations".into(), v);
         }
         if !d.options.is_empty() {
-            m.insert("options".into(), Value::Array(d.options.iter().map(option_data).collect()));
+            m.insert(
+                "options".into(),
+                Value::Array(d.options.iter().map(option_data).collect()),
+            );
         }
     }
     if let Some(p) = d.default_member_permissions.filter(|p| *p != 0) {
@@ -910,7 +1062,10 @@ pub fn signature_of(commands: &[Value]) -> String {
                 "{}:{}",
                 s(c, "_id"),
                 c.get("version")
-                    .map(|v| v.as_str().map(str::to_owned).unwrap_or_else(|| v.to_string()))
+                    .map(|v| v
+                        .as_str()
+                        .map(str::to_owned)
+                        .unwrap_or_else(|| v.to_string()))
                     .unwrap_or_default()
             )
         })
@@ -958,7 +1113,10 @@ pub fn find_choice<'a>(list: &'a mut [OptionDraft], key: u64) -> Option<&'a mut 
 }
 
 /// The list an option sits in (`listAt`): the top level for `None`.
-pub fn list_of<'a>(d: &'a mut CommandDraft, parent: Option<u64>) -> Option<&'a mut Vec<OptionDraft>> {
+pub fn list_of<'a>(
+    d: &'a mut CommandDraft,
+    parent: Option<u64>,
+) -> Option<&'a mut Vec<OptionDraft>> {
     match parent {
         None => Some(&mut d.options),
         Some(k) => find_option(&mut d.options, k).map(|o| &mut o.options),
@@ -983,7 +1141,10 @@ mod tests {
     fn rules() {
         let c = json!({"type":"ChatInput","name":"","description":""});
         let p = validate_command(&c);
-        assert!(p.iter().any(|p| p.rule == Rule::NameLength && p.path == "name"));
+        assert!(
+            p.iter()
+                .any(|p| p.rule == Rule::NameLength && p.path == "name")
+        );
         let mut d = blank_command();
         d.name = "hi".into();
         d.description = "says hi".into();

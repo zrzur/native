@@ -3,7 +3,9 @@
 //! app: no push row, the desktop wording) and `notifications/Sounds.tsx`
 //! (Alert sounds: [icon] [label] … [preview] [switch]).
 
-use gpui::{StatefulInteractiveElement, Context, IntoElement, ParentElement, Render, SharedString, Window};
+use gpui::{
+    Context, IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Window,
+};
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::t;
 
@@ -28,7 +30,9 @@ impl Render for NotificationsPage {
             .row(
                 row("nt-desktop", t("Desktop notifications"))
                     .icon(L::Bell)
-                    .description(t("Show notifications while the app is open or in the background."))
+                    .description(t(
+                        "Show notifications while the app is open or in the background.",
+                    ))
                     .on_click(move |_, cx| {
                         crate::notify::set_enabled(!crate::notify::enabled());
                         page.update(cx, |_, cx| cx.notify());
@@ -55,10 +59,19 @@ impl Render for NotificationsPage {
                     }))
             })
             .row(
-                row("nt-test", t("Test notification")).icon(L::Send).description(t("Send one to this device now.")).control(
-                    row_button(&p, "nt-test-send", t("Send"), Variant::Tonal)
-                        .on_click(|_, _, _| crate::notify::show("Zrzur".into(), t("Test notification sent.").into_owned())),
-                ),
+                row("nt-test", t("Test notification"))
+                    .icon(L::Send)
+                    .description(t("Send one to this device now."))
+                    .control(
+                        row_button(&p, "nt-test-send", t("Send"), Variant::Tonal).on_click(
+                            |_, _, _| {
+                                crate::notify::show(
+                                    "Zrzur".into(),
+                                    t("Test notification sent.").into_owned(),
+                                )
+                            },
+                        ),
+                    ),
             );
         parts::page().child(alerts.render(&p))
     }
@@ -92,20 +105,37 @@ pub fn sounds(p: &crate::theme::Palette) -> gpui::Div {
             .icon(icon)
             .on_click(move |_, cx| flip(cx))
             .secondary(
-                parts::toolbar_button(p, SharedString::from(format!("snd-{key}-play")), L::Play, 16.)
-                    .tooltip({
-                        // `previewLabel`
-                        let tip = zrzur_i18n::t_args("Preview: {0}", &[("0", crate::ui::arg(t(label).into_owned()))]);
-                        move |w, cx| crate::ui::kit::tooltip::tooltip(tip.clone())(w, cx)
-                    })
-                    .on_click(move |_, _, cx| {
-                        crate::logic::sounds::preview(sound, cx);
-                    }),
+                parts::toolbar_button(
+                    p,
+                    SharedString::from(format!("snd-{key}-play")),
+                    L::Play,
+                    16.,
+                )
+                .tooltip({
+                    // `previewLabel`
+                    let tip = zrzur_i18n::t_args(
+                        "Preview: {0}",
+                        &[("0", crate::ui::arg(t(label).into_owned()))],
+                    );
+                    move |w, cx| crate::ui::kit::tooltip::tooltip(tip.clone())(w, cx)
+                })
+                .on_click(move |_, _, cx| {
+                    crate::logic::sounds::preview(sound, cx);
+                }),
             )
-            .control(toggle(p, SharedString::from(format!("snd-{key}-t")), on, move |_, _, cx| flip(cx)))
+            .control(toggle(
+                p,
+                SharedString::from(format!("snd-{key}-t")),
+                on,
+                move |_, _, cx| flip(cx),
+            ))
     };
     parts::page()
-        .child(section(t("Message sounds")).row(entry("message", L::MessageCircleMore, "Message received")).render(p))
+        .child(
+            section(t("Message sounds"))
+                .row(entry("message", L::MessageCircleMore, "Message received"))
+                .render(p),
+        )
         .child(
             section(t("Voice and call sounds"))
                 .row(entry("mute", L::MicOff, "Mute"))

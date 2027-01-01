@@ -6,7 +6,10 @@
 //! Here it is drawn in the system's emoji font and lifted by what that font
 //! leaves above it. Flags are pictures (Windows has none in its font).
 
-use gpui::{AnyElement, IntoElement, ParentElement, Styled, StyledImage, div, img, prelude::FluentBuilder, px};
+use gpui::{
+    AnyElement, IntoElement, ParentElement, Styled, StyledImage, div, img, prelude::FluentBuilder,
+    px,
+};
 
 /// The emoji's font size for a box of one pixel: the picture nearly fills it
 const FILL: f32 = 0.88;
@@ -15,7 +18,11 @@ const FILL: f32 = 0.88;
 /// pixel of font size. Segoe UI Emoji: 1.079 above and 0.251 below the
 /// baseline, its round pictures from 0.88 above to 0.175 below it, so the
 /// baseline is 0.414 and the picture 0.061 under the middle of the line.
-const LIFT: f32 = if cfg!(target_os = "windows") { 0.061 } else { 0.0 };
+const LIFT: f32 = if cfg!(target_os = "windows") {
+    0.061
+} else {
+    0.0
+};
 
 /// Pictures drawn higher or lower than the others in Segoe UI Emoji, by
 /// hundredths of the font size (up is more): the game controller, the heart …
@@ -66,14 +73,20 @@ fn lift(emoji: &str) -> f32 {
         return LIFT;
     }
     let first = emoji.chars().next().map_or(0, u32::from);
-    let own = OFF.binary_search_by_key(&first, |(c, _)| *c).map_or(0, |i| OFF[i].1);
+    let own = OFF
+        .binary_search_by_key(&first, |(c, _)| *c)
+        .map_or(0, |i| OFF[i].1);
     LIFT - f32::from(own) / 100.
 }
 
 /// A character, never a custom emoji's id, at `size` pixels.
 pub fn unicode(emoji: &str, size: f32) -> AnyElement {
     if let Some(flag) = super::flag_emoji::key(emoji).and_then(super::flag_emoji::image) {
-        return img(flag).size(px(size)).flex_none().object_fit(gpui::ObjectFit::Contain).into_any_element();
+        return img(flag)
+            .size(px(size))
+            .flex_none()
+            .object_fit(gpui::ObjectFit::Contain)
+            .into_any_element();
     }
     div()
         .flex_none()
@@ -89,7 +102,9 @@ pub fn unicode(emoji: &str, size: f32) -> AnyElement {
                 .top(px(-lift(emoji) * FILL * size))
                 .text_size(px(size * FILL))
                 .line_height(px(size))
-                .when(cfg!(target_os = "windows"), |d| d.font_family("Segoe UI Emoji"))
+                .when(cfg!(target_os = "windows"), |d| {
+                    d.font_family("Segoe UI Emoji")
+                })
                 .child(emoji.to_owned()),
         )
         .into_any_element()

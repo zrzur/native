@@ -18,8 +18,9 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, BoxShadow, FontWeight, Hsla, Image, ImageFormat, Img, InteractiveElement, IntoElement, ParentElement, Rgba, SharedString,
-    StatefulInteractiveElement, Styled, div, img, prelude::FluentBuilder, px,
+    AnyElement, BoxShadow, FontWeight, Hsla, Image, ImageFormat, Img, InteractiveElement,
+    IntoElement, ParentElement, Rgba, SharedString, StatefulInteractiveElement, Styled, div, img,
+    prelude::FluentBuilder, px,
 };
 use gpui_component::{Sizable as _, spinner::Spinner, v_flex};
 use zrzur_i18n::t;
@@ -226,10 +227,12 @@ pub fn popover_lift() -> Vec<BoxShadow> {
 
 // --------------------------------------------------------------- icons
 
-
 macro_rules! mood_file {
     ($name:literal) => {
-        ($name, include_str!(concat!("../../assets/home/moods/", $name, ".svg")))
+        (
+            $name,
+            include_str!(concat!("../../assets/home/moods/", $name, ".svg")),
+        )
     };
 }
 
@@ -257,7 +260,10 @@ fn css_hex(c: Hsla) -> (String, f32) {
 }
 
 fn inner(svg: &str) -> &str {
-    let start = svg.find("<svg").and_then(|i| svg[i..].find('>').map(|j| i + j + 1)).unwrap_or(0);
+    let start = svg
+        .find("<svg")
+        .and_then(|i| svg[i..].find('>').map(|j| i + j + 1))
+        .unwrap_or(0);
     let end = svg.rfind("</svg>").unwrap_or(svg.len());
     &svg[start..end]
 }
@@ -282,7 +288,11 @@ fn mirrors(name: &str) -> bool {
 /// `color`. Carets point the other way in right-to-left.
 pub fn icon(name: &str, size: f32, color: Hsla) -> Img {
     let name = if mirrors(name) && is_rtl() {
-        if name == "caret-right" { "caret-left" } else { "caret-right" }
+        if name == "caret-right" {
+            "caret-left"
+        } else {
+            "caret-right"
+        }
     } else {
         name
     };
@@ -296,11 +306,19 @@ pub fn icon(name: &str, size: f32, color: Hsla) -> Img {
 pub fn mood(name: &str, size: f32, color: Hsla) -> Img {
     let (c, alpha) = css_hex(color);
     let pic = cached(format!("mood|{name}|{size}|{c}|{alpha}"), || {
-        let svg = MOODS.iter().find(|(n, _)| *n == name).map(|(_, s)| *s).unwrap_or("<svg></svg>");
+        let svg = MOODS
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, s)| *s)
+            .unwrap_or("<svg></svg>");
         let s = size; // GPUI draws an SVG picture at 2x its own size already
-        svg.replacen("<svg ", &format!(r#"<svg width="{s}" height="{s}" opacity="{alpha}" "#), 1)
-            .replace("#FFFFFF", &c)
-            .replace("#ffffff", &c)
+        svg.replacen(
+            "<svg ",
+            &format!(r#"<svg width="{s}" height="{s}" opacity="{alpha}" "#),
+            1,
+        )
+        .replace("#FFFFFF", &c)
+        .replace("#ffffff", &c)
     });
     img(pic).size(px(size)).flex_none()
 }
@@ -337,7 +355,12 @@ impl Art {
 /// `EmptyState`: the mood (64 px, 12 below it), the title (15/24 semibold),
 /// a line (13/20 secondary) and one action (12 above it), centred, at most
 /// 420 wide, padding 40 24.
-pub fn empty_state(art: Art, title: impl Into<SharedString>, description: Option<String>, action: Option<AnyElement>) -> gpui::Div {
+pub fn empty_state(
+    art: Art,
+    title: impl Into<SharedString>,
+    description: Option<String>,
+    action: Option<AnyElement>,
+) -> gpui::Div {
     v_flex()
         .items_center()
         .gap(px(4.))
@@ -345,7 +368,11 @@ pub fn empty_state(art: Art, title: impl Into<SharedString>, description: Option
         .px(px(24.))
         .mx_auto()
         .max_w(px(420.))
-        .child(div().mb(px(12.)).child(mood(art.mood(), 64., tok::header_primary())))
+        .child(
+            div()
+                .mb(px(12.))
+                .child(mood(art.mood(), 64., tok::header_primary())),
+        )
         .child(
             div()
                 .text_center()
@@ -370,7 +397,12 @@ pub fn empty_state(art: Art, title: impl Into<SharedString>, description: Option
 
 /// An empty state in the middle of a page that shows nothing else
 pub fn centered(d: gpui::Div) -> gpui::Div {
-    v_flex().w_full().flex_1().min_h(px(360.)).justify_center().child(d)
+    v_flex()
+        .w_full()
+        .flex_1()
+        .min_h(px(360.))
+        .justify_center()
+        .child(d)
 }
 
 /// Equal columns that start on the reading side: in Arabic the first item
@@ -383,7 +415,12 @@ pub struct Cells {
 }
 
 pub fn cells(columns: usize, gap_x: f32, gap_y: f32) -> Cells {
-    Cells { columns: columns.max(1), gap_x, gap_y, items: Vec::new() }
+    Cells {
+        columns: columns.max(1),
+        gap_x,
+        gap_y,
+        items: Vec::new(),
+    }
 }
 
 impl Cells {
@@ -393,14 +430,26 @@ impl Cells {
     }
 
     pub fn done(self) -> gpui::Div {
-        let Self { columns, gap_x, gap_y, items } = self;
+        let Self {
+            columns,
+            gap_x,
+            gap_y,
+            items,
+        } = self;
         let mut out = v_flex().w_full().gap(px(gap_y));
         let mut items = items.into_iter().peekable();
         while items.peek().is_some() {
             let mut row = hrow().w_full().items_stretch().gap(px(gap_x));
             for _ in 0..columns {
                 // one stretched cell; an empty one keeps the last row's widths
-                row = row.child(div().flex_1().min_w_0().grid().grid_cols(1).children(items.next()));
+                row = row.child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .grid()
+                        .grid_cols(1)
+                        .children(items.next()),
+                );
             }
             out = out.child(row);
         }
@@ -430,7 +479,9 @@ pub fn page_header(icon_name: &'static str) -> gpui::Div {
         .when(rtl, |d| d.mr(px(-6.)))
         .rounded(px(6.))
         .cursor_pointer()
-        .tooltip(crate::ui::kit::tooltip::tooltip(t("Toggle main sidebar").into_owned()))
+        .tooltip(crate::ui::kit::tooltip::tooltip(
+            t("Toggle main sidebar").into_owned(),
+        ))
         // (lane tall) it had no click: the list in or out (the tall
         // layout's lists over the page)
         .on_click(|_, _, cx| crate::ui::screens::toggle_sidebar(cx))
@@ -480,7 +531,11 @@ pub fn list_count(n: usize) -> impl IntoElement {
         .line_height(px(20.))
         .font_weight(FontWeight::BOLD)
         .text_color(gpui::white())
-        .child(if n > 99 { "99+".to_owned() } else { n.to_string() })
+        .child(if n > 99 {
+            "99+".to_owned()
+        } else {
+            n.to_string()
+        })
 }
 
 /// The field box of a search (`SearchField`): 32 high, radius 10, the
@@ -553,7 +608,14 @@ pub fn plain(message: &str) -> String {
         out.push_str(&rest[..i]);
         let after = &rest[i..];
         match after.find('>') {
-            Some(j) if after[1..j].trim_start_matches('/').chars().all(|c| c.is_ascii_digit()) => rest = &after[j + 1..],
+            Some(j)
+                if after[1..j]
+                    .trim_start_matches('/')
+                    .chars()
+                    .all(|c| c.is_ascii_digit()) =>
+            {
+                rest = &after[j + 1..]
+            }
             _ => {
                 out.push('<');
                 rest = &after[1..];
@@ -582,7 +644,11 @@ pub fn n(v: i64) -> zrzur_i18n::Arg<'static> {
 /// A quiet round "toolbar" icon button (`IconButton variant="toolbar"`),
 /// used for the friend row actions: 34 round, surface fill and frame; the
 /// icon takes `hover` on hover.
-pub fn round_action(id: impl Into<gpui::ElementId>, name: &'static str, hover: Hsla) -> gpui::Stateful<gpui::Div> {
+pub fn round_action(
+    id: impl Into<gpui::ElementId>,
+    name: &'static str,
+    hover: Hsla,
+) -> gpui::Stateful<gpui::Div> {
     let id: gpui::ElementId = id.into();
     let group: SharedString = format!("{id:?}").into();
     div()
@@ -600,15 +666,19 @@ pub fn round_action(id: impl Into<gpui::ElementId>, name: &'static str, hover: H
         .border_color(tok::btn_surface_border())
         .hover(|d| d.bg(tok::slate2()))
         .child(
-            div().relative().size(px(18.)).child(icon(name, 18., tok::icon_neutral())).child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .opacity(0.)
-                    .group_hover(group, |s| s.opacity(1.))
-                    .child(icon(name, 18., hover)),
-            ),
+            div()
+                .relative()
+                .size(px(18.))
+                .child(icon(name, 18., tok::icon_neutral()))
+                .child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .opacity(0.)
+                        .group_hover(group, |s| s.opacity(1.))
+                        .child(icon(name, 18., hover)),
+                ),
         )
 }
 
@@ -624,16 +694,20 @@ pub fn load<V, T, Fut>(
     T: Send + 'static,
     Fut: std::future::Future<Output = Result<T, zrzur_core::ApiError>> + Send + 'static,
 {
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     let fut = call(api);
-    cx.spawn(async move |this: gpui::WeakEntity<V>, cx: &mut gpui::AsyncApp| {
-        let result = match crate::runtime::run(fut).await {
-            Ok(Ok(v)) => Ok(v),
-            Ok(Err(e)) => Err(crate::ui::modals::error_message(&e)),
-            Err(e) => Err(e.to_string()),
-        };
-        let _ = this.update(cx, |view, cx| done(view, result, cx));
-    })
+    cx.spawn(
+        async move |this: gpui::WeakEntity<V>, cx: &mut gpui::AsyncApp| {
+            let result = match crate::runtime::run(fut).await {
+                Ok(Ok(v)) => Ok(v),
+                Ok(Err(e)) => Err(crate::ui::modals::error_message(&e)),
+                Err(e) => Err(e.to_string()),
+            };
+            let _ = this.update(cx, |view, cx| done(view, result, cx));
+        },
+    )
     .detach();
 }
 
@@ -658,7 +732,11 @@ pub fn js<'a>(v: &'a serde_json::Value, key: &str) -> Option<&'a str> {
 
 /// A file object's address on the file server (`{ _id, tag }`), or an id
 /// alone under a bucket.
-pub fn file_url_of(state: &crate::state::AppState, file: &serde_json::Value, bucket: &str) -> Option<String> {
+pub fn file_url_of(
+    state: &crate::state::AppState,
+    file: &serde_json::Value,
+    bucket: &str,
+) -> Option<String> {
     let base = state.config.as_ref()?.files_url()?;
     let base = base.trim_end_matches('/');
     match file {

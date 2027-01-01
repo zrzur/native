@@ -23,10 +23,12 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    App, Bounds, CursorStyle, DispatchPhase, GlobalElementId, Hitbox, MouseButton, MouseDownEvent, Pixels,
-    SharedString, Subscription, Window, fill, point, px, size,
+    App, Bounds, CursorStyle, DispatchPhase, GlobalElementId, Hitbox, MouseButton, MouseDownEvent,
+    Pixels, SharedString, Subscription, Window, fill, point, px, size,
 };
-use gpui_base::{TextSelection, TextSelectionCoverage, TextSelectionHandle, TextSelectionRegistration};
+use gpui_base::{
+    TextSelection, TextSelectionCoverage, TextSelectionHandle, TextSelectionRegistration,
+};
 use unicode_segmentation::UnicodeSegmentation as _;
 use zrzur_bidi::{ParagraphLayout, PositionedCluster};
 
@@ -74,7 +76,11 @@ impl Participant {
             move |_| {
                 let s = copy.borrow();
                 match s.local.clone().or_else(|| s.range.clone()) {
-                    Some(r) if r.end <= s.text.len() && s.text.is_char_boundary(r.start) && s.text.is_char_boundary(r.end) => {
+                    Some(r)
+                        if r.end <= s.text.len()
+                            && s.text.is_char_boundary(r.start)
+                            && s.text.is_char_boundary(r.end) =>
+                    {
                         s.text[r].to_owned()
                     }
                     _ => String::new(),
@@ -92,7 +98,11 @@ impl Participant {
             cx,
         );
         let refresh = handle.refresh_window_on_change(window, cx);
-        Self { handle, shared, _refresh: refresh }
+        Self {
+            handle,
+            shared,
+            _refresh: refresh,
+        }
     }
 }
 
@@ -102,24 +112,48 @@ impl Participant {
 pub fn order_for_id(id: &str) -> u64 {
     const ALPHABET: &[u8] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
     let (key, rest) = id.split_once(':').unwrap_or((id, ""));
-    let digit = |c: u8| ALPHABET.iter().position(|a| *a == c.to_ascii_uppercase()).map(|v| v as u64);
+    let digit = |c: u8| {
+        ALPHABET
+            .iter()
+            .position(|a| *a == c.to_ascii_uppercase())
+            .map(|v| v as u64)
+    };
     let base = if key.len() == 26 && key.bytes().all(|c| digit(c).is_some()) {
-        let ms = key.bytes().take(10).fold(0u64, |acc, c| acc * 32 + digit(c).unwrap_or(0)) & ((1 << 48) - 1);
+        let ms = key
+            .bytes()
+            .take(10)
+            .fold(0u64, |acc, c| acc * 32 + digit(c).unwrap_or(0))
+            & ((1 << 48) - 1);
         // two messages in one millisecond: the next ULID character
         (ms << 16) | (digit(key.as_bytes()[10]).unwrap_or(0) << 11)
     } else {
         // not a message: its own small document
         0
     };
-    let mut numbers = rest.split(|c: char| !c.is_ascii_digit()).filter(|s| !s.is_empty()).map(|s| s.parse::<u64>().unwrap_or(0));
+    let mut numbers = rest
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|s| !s.is_empty())
+        .map(|s| s.parse::<u64>().unwrap_or(0));
     let first = numbers.next().unwrap_or(0).min(31);
     let second = numbers.next().unwrap_or(0).min(31);
-    let embed = if rest.bytes().any(|c| c.is_ascii_alphabetic()) { 1024 } else { 0 };
+    let embed = if rest.bytes().any(|c| c.is_ascii_alphabetic()) {
+        1024
+    } else {
+        0
+    };
     base | (embed + first * 32 + second).min(2047)
 }
 
 /// Prepaint: report the paragraph to the window selection.
-pub fn register(id: &GlobalElementId, order: u64, hitbox: &Hitbox, bounds: Bounds<Pixels>, geo: &Geometry, window: &mut Window, cx: &mut App) {
+pub fn register(
+    id: &GlobalElementId,
+    order: u64,
+    hitbox: &Hitbox,
+    bounds: Bounds<Pixels>,
+    geo: &Geometry,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let handle = window.with_element_state::<Participant, _>(id, |state, window| {
         let state = state.unwrap_or_else(|| Participant::new(window, cx));
         state.shared.borrow_mut().text = geo.text.clone();
@@ -135,7 +169,10 @@ pub fn register(id: &GlobalElementId, order: u64, hitbox: &Hitbox, bounds: Bound
         .filter(|(_, l)| l.width > 0.0)
         .map(|(i, l)| {
             let x = super::bidi_text::line_x_in(l, geo.available, geo.align, geo.centre);
-            Bounds::new(bounds.origin + point(px(x), px(lh * i as f32)), size(px(l.width.max(1.0)), px(lh)))
+            Bounds::new(
+                bounds.origin + point(px(x), px(lh * i as f32)),
+                size(px(l.width.max(1.0)), px(lh)),
+            )
         })
         .collect();
     let registration = TextSelectionRegistration::new(hitbox.clone(), bounds)
@@ -147,7 +184,14 @@ pub fn register(id: &GlobalElementId, order: u64, hitbox: &Hitbox, bounds: Bound
 
 /// Paint: the selection under the glyphs, the text cursor, and the double
 /// and triple click.
-pub fn paint(id: &GlobalElementId, hitbox: &Hitbox, bounds: Bounds<Pixels>, geo: &Geometry, window: &mut Window, cx: &mut App) {
+pub fn paint(
+    id: &GlobalElementId,
+    hitbox: &Hitbox,
+    bounds: Bounds<Pixels>,
+    geo: &Geometry,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let (handle, shared) = window.with_element_state::<Participant, _>(id, |state, window| {
         // `register` made it in prepaint
         let state = state.unwrap_or_else(|| Participant::new(window, cx));
@@ -164,10 +208,17 @@ pub fn paint(id: &GlobalElementId, hitbox: &Hitbox, bounds: Bounds<Pixels>, geo:
             let me = handle.entity_id();
             let len = geo.text.len();
             let at = |p: gpui::Point<Pixels>| offset_at(geo, f32::from(p.x), f32::from(p.y));
-            let mine = if snap.anchor().entity_id() == Some(me) { snap.anchor() } else { snap.cursor() };
+            let mine = if snap.anchor().entity_id() == Some(me) {
+                snap.anchor()
+            } else {
+                snap.cursor()
+            };
             let r = match snap.coverage() {
                 TextSelectionCoverage::Bounded => {
-                    let (a, b) = (at(snap.anchor().content_point()), at(snap.cursor().content_point()));
+                    let (a, b) = (
+                        at(snap.anchor().content_point()),
+                        at(snap.cursor().content_point()),
+                    );
                     a.min(b)..a.max(b)
                 }
                 TextSelectionCoverage::FromStart => 0..at(mine.content_point()),
@@ -192,8 +243,12 @@ pub fn paint(id: &GlobalElementId, hitbox: &Hitbox, bounds: Bounds<Pixels>, geo:
             let positions = positions(geo, ix);
             let x0 = super::bidi_text::line_x_in(line, geo.available, geo.align, geo.centre);
             for span in line.selection_spans(range.clone(), &positions) {
-                let origin = bounds.origin + point(px(x0 + span.start), px(geo.line_height * ix as f32));
-                window.paint_quad(fill(Bounds::new(origin, size(px(span.end - span.start), px(geo.line_height))), color));
+                let origin =
+                    bounds.origin + point(px(x0 + span.start), px(geo.line_height * ix as f32));
+                window.paint_quad(fill(
+                    Bounds::new(origin, size(px(span.end - span.start), px(geo.line_height))),
+                    color,
+                ));
             }
         }
     }
@@ -202,12 +257,20 @@ pub fn paint(id: &GlobalElementId, hitbox: &Hitbox, bounds: Bounds<Pixels>, geo:
     let geo = geo.clone();
     let hitbox = hitbox.clone();
     window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
-        if phase != DispatchPhase::Bubble || event.button != MouseButton::Left || event.click_count < 2 || !hitbox.is_hovered(window) {
+        if phase != DispatchPhase::Bubble
+            || event.button != MouseButton::Left
+            || event.click_count < 2
+            || !hitbox.is_hovered(window)
+        {
             return;
         }
         let p = event.position - bounds.origin;
         let offset = offset_at(&geo, f32::from(p.x), f32::from(p.y));
-        let range = if event.click_count == 2 { word_at(&geo.text, offset) } else { 0..geo.text.len() };
+        let range = if event.click_count == 2 {
+            word_at(&geo.text, offset)
+        } else {
+            0..geo.text.len()
+        };
         if range.is_empty() {
             return;
         }
@@ -235,9 +298,18 @@ fn positions(geo: &Geometry, ix: usize) -> Vec<PositionedCluster> {
     // (byte, left, right) of every glyph on the line
     let mut glyphs: Vec<(usize, f32, f32)> = Vec::new();
     for piece in geo.pieces.iter().filter(|p| p.line == ix) {
-        let shift = if piece.rtl { super::bidi_text::RLM_LEN } else { 0 };
-        let mut xs: Vec<(usize, f32)> =
-            piece.shaped.runs.iter().flat_map(|r| r.glyphs.iter()).map(|g| (g.index, f32::from(g.position.x))).collect();
+        let shift = if piece.rtl {
+            super::bidi_text::RLM_LEN
+        } else {
+            0
+        };
+        let mut xs: Vec<(usize, f32)> = piece
+            .shaped
+            .runs
+            .iter()
+            .flat_map(|r| r.glyphs.iter())
+            .map(|g| (g.index, f32::from(g.position.x)))
+            .collect();
         xs.sort_by(|a, b| a.1.total_cmp(&b.1));
         for k in 0..xs.len() {
             let (index, x) = xs[k];
@@ -245,7 +317,11 @@ fn positions(geo: &Geometry, ix: usize) -> Vec<PositionedCluster> {
             if index < shift || index - shift >= piece.range.len() {
                 continue;
             }
-            glyphs.push((piece.range.start + index - shift, piece.x + x, piece.x + next));
+            glyphs.push((
+                piece.range.start + index - shift,
+                piece.x + x,
+                piece.x + next,
+            ));
         }
     }
     glyphs.sort_by_key(|g| g.0);
@@ -255,8 +331,15 @@ fn positions(geo: &Geometry, ix: usize) -> Vec<PositionedCluster> {
         .map(|c| {
             let from = glyphs.partition_point(|g| g.0 < c.range.start);
             let upto = glyphs.partition_point(|g| g.0 < c.range.end);
-            let (left, right) = glyphs[from..upto].iter().fold((f32::NAN, f32::NAN), |(l, r), g| (l.min(g.1), r.max(g.2)));
-            PositionedCluster { range: c.range.clone(), is_rtl: c.is_rtl, left, right }
+            let (left, right) = glyphs[from..upto]
+                .iter()
+                .fold((f32::NAN, f32::NAN), |(l, r), g| (l.min(g.1), r.max(g.2)));
+            PositionedCluster {
+                range: c.range.clone(),
+                is_rtl: c.is_rtl,
+                left,
+                right,
+            }
         })
         .collect();
     // clusters without a glyph (the hanging space at a wrap): zero wide,
@@ -285,7 +368,12 @@ fn offset_at(geo: &Geometry, x: f32, y: f32) -> usize {
     }
     let line = &lines[ix];
     let positions = positions(geo, ix);
-    line.hit_test(x - super::bidi_text::line_x_in(line, geo.available, geo.align, geo.centre), &positions).offset.min(geo.text.len())
+    line.hit_test(
+        x - super::bidi_text::line_x_in(line, geo.available, geo.align, geo.centre),
+        &positions,
+    )
+    .offset
+    .min(geo.text.len())
 }
 
 /// The word at `offset` (a double click): letters and digits with their

@@ -29,7 +29,13 @@ pub fn text(body: &NotifyText) -> String {
 
 /// The decision for `message`, without drawing or sound: the person's
 /// stores and the notifications switch read here, the rules in the core.
-pub fn decide(store: &Store, message: &v0::Message, open_channel: Option<&str>, focused: bool, visible: bool) -> Option<Decision> {
+pub fn decide(
+    store: &Store,
+    message: &v0::Message,
+    open_channel: Option<&str>,
+    focused: bool,
+    visible: bool,
+) -> Option<Decision> {
     let now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
@@ -68,12 +74,20 @@ pub fn for_message(
     use crate::ui::stream_privacy::Notice;
     match crate::ui::stream_privacy::notice(store, &message.channel) {
         Notice::Full => {}
-        Notice::Bare => return Some((t("Private conversation").into_owned(), t("New message").into_owned())),
+        Notice::Bare => {
+            return Some((
+                t("Private conversation").into_owned(),
+                t("New message").into_owned(),
+            ));
+        }
         Notice::None => return None,
     }
     // (privacy lane) "Message content" off: only who wrote, never the text
     if !crate::notify::show_content() {
         return Some((shown.title, t("New message").into_owned()));
     }
-    Some((shown.title, shown.body.as_ref().map(text).unwrap_or_default()))
+    Some((
+        shown.title,
+        shown.body.as_ref().map(text).unwrap_or_default(),
+    ))
 }

@@ -8,7 +8,8 @@ use std::collections::HashMap;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, Entity, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, div, px,
+    AnyElement, App, Entity, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window,
+    div, px,
 };
 use gpui_component::v_flex;
 use zrzur_core::models as v0;
@@ -38,7 +39,10 @@ pub fn message_bot_link(content: &str) -> Option<(String, Option<i64>)> {
         return None;
     }
     let url = url::Url::parse(href).ok()?;
-    if !matches!(url.scheme(), "https" | "http") || !url.username().is_empty() || url.password().is_some() {
+    if !matches!(url.scheme(), "https" | "http")
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
         return None;
     }
     let segments: Vec<&str> = url.path().split('/').filter(|s| !s.is_empty()).collect();
@@ -54,12 +58,20 @@ fn files_url(state: &AppState, tag: &str, id: &str) -> Option<String> {
 }
 
 /// The card for bot `id`.
-pub fn render(state: &Entity<AppState>, id: &str, permissions: Option<i64>, _window: &mut Window, cx: &mut App) -> AnyElement {
+pub fn render(
+    state: &Entity<AppState>,
+    id: &str,
+    permissions: Option<i64>,
+    _window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
     if !cx.has_global::<Bots>() {
         cx.set_global(Bots::default());
     }
     if !cx.global::<Bots>().0.contains_key(id) {
-        cx.global_mut::<Bots>().0.insert(id.to_owned(), Load::Loading);
+        cx.global_mut::<Bots>()
+            .0
+            .insert(id.to_owned(), Load::Loading);
         let (bot, key) = (id.to_owned(), id.to_owned());
         super::call(
             state,
@@ -74,12 +86,24 @@ pub fn render(state: &Entity<AppState>, id: &str, permissions: Option<i64>, _win
             },
         );
     }
-    let load = cx.global::<Bots>().0.get(id).cloned().unwrap_or(Load::Loading);
+    let load = cx
+        .global::<Bots>()
+        .0
+        .get(id)
+        .cloned()
+        .unwrap_or(Load::Loading);
     let p = crate::ui::colors(cx);
     card(state, id, permissions, &load, &p, cx)
 }
 
-fn card(state: &Entity<AppState>, id: &str, permissions: Option<i64>, load: &Load, p: &Palette, cx: &App) -> AnyElement {
+fn card(
+    state: &Entity<AppState>,
+    id: &str,
+    permissions: Option<i64>,
+    load: &Load,
+    p: &Palette,
+    cx: &App,
+) -> AnyElement {
     let rtl = is_rtl();
     let s = state.read(cx);
     let bot = match load {
@@ -88,8 +112,16 @@ fn card(state: &Entity<AppState>, id: &str, permissions: Option<i64>, load: &Loa
     };
     let avatar_url = bot
         .and_then(|b| files_url(s, "avatars", &b.avatar))
-        .unwrap_or_else(|| format!("{}/users/{}/default_avatar", s.api_base.trim_end_matches('/'), id));
-    let name = bot.map(|b| b.username.clone()).unwrap_or_else(|| t("Bot").into_owned());
+        .unwrap_or_else(|| {
+            format!(
+                "{}/users/{}/default_avatar",
+                s.api_base.trim_end_matches('/'),
+                id
+            )
+        });
+    let name = bot
+        .map(|b| b.username.clone())
+        .unwrap_or_else(|| t("Bot").into_owned());
     let verified = bot.is_some_and(|b| b.verified);
     let line = match load {
         Load::Private => t("This bot is private or no longer exists.").into_owned(),
@@ -141,10 +173,17 @@ fn card(state: &Entity<AppState>, id: &str, permissions: Option<i64>, load: &Loa
                         .text_size(px(13.))
                         .line_height(px(18.))
                         .text_color(p.fg_muted)
-                        .text_ellipsis().line_clamp(2)
+                        .text_ellipsis()
+                        .line_clamp(2)
                         .child(line),
                 ),
         )
-        .child(div().flex_shrink_0().when(!rtl, |d| d.ml_auto()).when(rtl, |d| d.mr_auto()).child(add))
+        .child(
+            div()
+                .flex_shrink_0()
+                .when(!rtl, |d| d.ml_auto())
+                .when(rtl, |d| d.mr_auto())
+                .child(add),
+        )
         .into_any_element()
 }

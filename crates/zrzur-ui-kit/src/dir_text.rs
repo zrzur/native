@@ -18,8 +18,9 @@
 //!   string (dates, titles in a `truncate()`): RLMs only.
 
 use gpui::{
-    AnyElement, App, AvailableSpace, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement, LayoutId,
-    Pixels, ShapedLine, SharedString, TextAlign, Window, point, px, size,
+    AnyElement, App, AvailableSpace, Bounds, Element, ElementId, GlobalElementId,
+    InspectorElementId, IntoElement, LayoutId, Pixels, ShapedLine, SharedString, TextAlign, Window,
+    point, px, size,
 };
 use zrzur_bidi::{BaseDirection, Direction, first_strong_direction};
 
@@ -64,7 +65,11 @@ pub fn line(s: impl AsRef<str>) -> SharedString {
         // marks around each piece would swap them
         None => false,
     };
-    if rtl { format!("{RLM}{s}{RLM}").into() } else { SharedString::from(s.to_owned()) }
+    if rtl {
+        format!("{RLM}{s}{RLM}").into()
+    } else {
+        SharedString::from(s.to_owned())
+    }
 }
 
 /// One line people wrote (a name, a topic, a status), still a string, so
@@ -76,7 +81,11 @@ pub fn auto_line(s: impl AsRef<str>) -> SharedString {
         return SharedString::from(s.to_owned());
     }
     if mixed(s) {
-        let fallback = if is_rtl() { Direction::Rtl } else { Direction::Ltr };
+        let fallback = if is_rtl() {
+            Direction::Rtl
+        } else {
+            Direction::Ltr
+        };
         return visual(s, BaseDirection::Auto { fallback });
     }
     if first_strong_direction(s).is_some_and(|d| d.is_rtl()) {
@@ -127,7 +136,10 @@ fn settled(s: &str) -> bool {
 /// them, so [`says`] lays out one that mixes Latin words or wraps. As it was,
 /// "… يستخدم تطبيقك PKCE." showed its last word first.
 pub fn unmarked(s: &str) -> &str {
-    s.strip_prefix(RLM).and_then(|r| r.strip_suffix(RLM)).filter(|r| !r.contains(RLM) && !r.contains(LRM)).unwrap_or(s)
+    s.strip_prefix(RLM)
+        .and_then(|r| r.strip_suffix(RLM))
+        .filter(|r| !r.contains(RLM) && !r.contains(LRM))
+        .unwrap_or(s)
 }
 
 /// A sentence of the interface, in the interface's direction.
@@ -140,18 +152,26 @@ pub fn says(s: impl AsRef<str>) -> AnyElement {
     if settled(s) {
         return SharedString::from(s.to_owned()).into_any_element();
     }
-    let s = s.strip_prefix(RLM).filter(|r| !r.contains(RLM) && !r.contains(LRM)).unwrap_or(s);
+    let s = s
+        .strip_prefix(RLM)
+        .filter(|r| !r.contains(RLM) && !r.contains(LRM))
+        .unwrap_or(s);
     // GPUI also misorders a wrapped Arabic sentence with numbers (lines
     // swapped, round 8, plus.rs consent): long or numbered ones get BidiText
-    let laid_out = mixed(s) || (has_rtl(s) && (s.chars().any(|c| c.is_ascii_digit()) || s.chars().count() > 60));
+    let laid_out = mixed(s)
+        || (has_rtl(s) && (s.chars().any(|c| c.is_ascii_digit()) || s.chars().count() > 60));
     if is_rtl() && laid_out {
-        return BidiText::new(id_of(s), s.to_owned()).base(BaseDirection::Fixed(Direction::Rtl)).into_any_element();
+        return BidiText::new(id_of(s), s.to_owned())
+            .base(BaseDirection::Fixed(Direction::Rtl))
+            .into_any_element();
     }
     // (lane sweep) a left-to-right interface with an Arabic name in it
     // ("Roles in Native زرزور"): laid out with a left-to-right base, else
     // GPUI turns the name round
     if !is_rtl() && mixed(s) {
-        return BidiText::new(id_of(s), s.to_owned()).base(BaseDirection::Fixed(Direction::Ltr)).into_any_element();
+        return BidiText::new(id_of(s), s.to_owned())
+            .base(BaseDirection::Fixed(Direction::Ltr))
+            .into_any_element();
     }
     // (qa27) a short Arabic sentence that wraps: GPUI breaks the shaped
     // right-to-left line from its visual left, so the sentence's end came
@@ -159,7 +179,10 @@ pub fn says(s: impl AsRef<str>) -> AnyElement {
     // may wrap it is laid out by `BidiText`; in a one-line box the marked
     // string stays (it truncates).
     if has_rtl(s) && first_strong_direction(s).is_some_and(|d| d.is_rtl()) {
-        return Wraps { text: SharedString::from(s.to_owned()) }.into_any_element();
+        return Wraps {
+            text: SharedString::from(s.to_owned()),
+        }
+        .into_any_element();
     }
     line(s).into_any_element()
 }
@@ -193,7 +216,9 @@ impl Element for Wraps {
         cx: &mut App,
     ) -> (LayoutId, AnyElement) {
         let style = window.text_style();
-        let one_line = style.white_space == gpui::WhiteSpace::Nowrap || style.text_overflow.is_some() || style.line_clamp.is_some();
+        let one_line = style.white_space == gpui::WhiteSpace::Nowrap
+            || style.text_overflow.is_some()
+            || style.line_clamp.is_some();
         let mut child = if one_line {
             line(&self.text).into_any_element()
         } else {
@@ -238,7 +263,9 @@ impl Element for Wraps {
 pub fn says_wrap(s: impl AsRef<str>) -> AnyElement {
     let s = s.as_ref();
     if is_rtl() && has_rtl(s) && !s.starts_with(RLM) && !s.starts_with(LRM) {
-        return BidiText::new(id_of(s), s.to_owned()).base(BaseDirection::Fixed(Direction::Rtl)).into_any_element();
+        return BidiText::new(id_of(s), s.to_owned())
+            .base(BaseDirection::Fixed(Direction::Rtl))
+            .into_any_element();
     }
     says(s)
 }
@@ -252,10 +279,17 @@ pub fn auto(s: impl AsRef<str>) -> AnyElement {
     if !mixed(s) && !s.contains('\n') {
         return line(s).into_any_element();
     }
-    let fallback = if is_rtl() { Direction::Rtl } else { Direction::Ltr };
+    let fallback = if is_rtl() {
+        Direction::Rtl
+    } else {
+        Direction::Ltr
+    };
     // (fixE) every line starts on the interface's side, each read in its
     // own order (Maher 2026-12-18): Arabic lines on the left in English
-    BidiText::new(id_of(s), s.to_owned()).base(BaseDirection::Auto { fallback }).align(Some(fallback)).into_any_element()
+    BidiText::new(id_of(s), s.to_owned())
+        .base(BaseDirection::Auto { fallback })
+        .align(Some(fallback))
+        .into_any_element()
 }
 
 /// [`auto`] for a text of several lines: also one in Arabic alone starts on the
@@ -265,8 +299,15 @@ pub fn auto_wrap(s: impl AsRef<str>) -> AnyElement {
     if !has_rtl(s) {
         return auto(s);
     }
-    let fallback = if is_rtl() { Direction::Rtl } else { Direction::Ltr };
-    BidiText::new(id_of(s), s.to_owned()).base(BaseDirection::Auto { fallback }).align(Some(fallback)).into_any_element()
+    let fallback = if is_rtl() {
+        Direction::Rtl
+    } else {
+        Direction::Ltr
+    };
+    BidiText::new(id_of(s), s.to_owned())
+        .base(BaseDirection::Auto { fallback })
+        .align(Some(fallback))
+        .into_any_element()
 }
 
 /// [`auto`] in a card that starts on one side (`rtl`): ordered in its own
@@ -277,9 +318,16 @@ pub fn auto_at(s: impl AsRef<str>, rtl: bool) -> AnyElement {
     if !has_rtl(s) || (!mixed(s) && !s.contains('\n')) {
         return auto(s);
     }
-    let fallback = if is_rtl() { Direction::Rtl } else { Direction::Ltr };
+    let fallback = if is_rtl() {
+        Direction::Rtl
+    } else {
+        Direction::Ltr
+    };
     let side = if rtl { Direction::Rtl } else { Direction::Ltr };
-    BidiText::new(id_of(s), s.to_owned()).base(BaseDirection::Auto { fallback }).align(Some(side)).into_any_element()
+    BidiText::new(id_of(s), s.to_owned())
+        .base(BaseDirection::Auto { fallback })
+        .align(Some(side))
+        .into_any_element()
 }
 
 /// (lane setx, round 8) One line with Arabic in it that ends in an ellipsis
@@ -303,11 +351,17 @@ const ELLIPSIS: char = '\u{2026}';
 fn shape_visual(vis: &SharedString, window: &mut Window) -> (ShapedLine, Pixels) {
     let style = window.text_style();
     let font_size = style.font_size.to_pixels(window.rem_size());
-    let line_height = window.pixel_snap(style.line_height.to_pixels(font_size.into(), window.rem_size()));
+    let line_height = window.pixel_snap(
+        style
+            .line_height
+            .to_pixels(font_size.into(), window.rem_size()),
+    );
     let mut run = style.to_run(vis.len());
     // Arabic has no italic: the synthesized face paints wrong glyphs (bidi_text.rs)
     run.font.style = gpui::FontStyle::Normal;
-    let shaped = window.text_system().shape_line(vis.clone(), font_size, &[run], None);
+    let shaped = window
+        .text_system()
+        .shape_line(vis.clone(), font_size, &[run], None);
     (shaped, line_height)
 }
 
@@ -325,7 +379,9 @@ impl OneLine {
         if shaped.width <= width {
             return (shaped, lh, rtl);
         }
-        let (rtl, cut) = cut_logical(&self.text, self.base, |vis| shape_visual(vis, window).0.width <= width);
+        let (rtl, cut) = cut_logical(&self.text, self.base, |vis| {
+            shape_visual(vis, window).0.width <= width
+        });
         (shape_visual(&cut, window).0, lh, rtl)
     }
 }
@@ -333,13 +389,24 @@ impl OneLine {
 /// The longest start of `text` (whole graphemes, trailing spaces dropped)
 /// that `fits` with an ellipsis after it, in visual order, and whether the
 /// line reads right to left (the direction of the whole text).
-fn cut_logical(text: &str, base: BaseDirection, mut fits: impl FnMut(&SharedString) -> bool) -> (bool, SharedString) {
+fn cut_logical(
+    text: &str,
+    base: BaseDirection,
+    mut fits: impl FnMut(&SharedString) -> bool,
+) -> (bool, SharedString) {
     use unicode_segmentation::UnicodeSegmentation;
     let (rtl, _) = visual_runs(text, base);
     let fixed = BaseDirection::Fixed(if rtl { Direction::Rtl } else { Direction::Ltr });
-    let ends: Vec<usize> = text.grapheme_indices(true).map(|(i, g)| i + g.len()).collect();
+    let ends: Vec<usize> = text
+        .grapheme_indices(true)
+        .map(|(i, g)| i + g.len())
+        .collect();
     let build = |k: usize| -> SharedString {
-        let kept = if k == 0 { "" } else { text[..ends[k - 1]].trim_end() };
+        let kept = if k == 0 {
+            ""
+        } else {
+            text[..ends[k - 1]].trim_end()
+        };
         let (_, runs) = visual_runs(&format!("{kept}{ELLIPSIS}"), fixed);
         join_runs(rtl, &runs, None)
     };
@@ -359,9 +426,15 @@ fn cut_logical(text: &str, base: BaseDirection, mut fits: impl FnMut(&SharedStri
 /// The first line's runs in visual order, left to right (text of each in
 /// logical order), and whether the line reads right to left.
 fn visual_runs(s: &str, base: BaseDirection) -> (bool, Vec<(String, bool)>) {
-    let options = zrzur_bidi::LayoutOptions { base, max_width: f32::INFINITY, atoms: &[] };
+    let options = zrzur_bidi::LayoutOptions {
+        base,
+        max_width: f32::INFINITY,
+        atoms: &[],
+    };
     let layout = zrzur_bidi::layout_paragraph(s, &options, |slice, _| slice.chars().count() as f32);
-    let Some(first) = layout.lines.first() else { return (false, Vec::new()) };
+    let Some(first) = layout.lines.first() else {
+        return (false, Vec::new());
+    };
     let runs = first
         .runs
         .iter()
@@ -384,7 +457,10 @@ fn join_runs(rtl: bool, runs: &[(String, bool)], ellipsis: Option<bool>) -> Shar
     for (text, run_rtl) in runs {
         // the runs are in order already: isolate marks cut off from their
         // partner would only confuse the shaper
-        let text: String = text.chars().filter(|c| !('\u{2066}'..='\u{2069}').contains(c)).collect();
+        let text: String = text
+            .chars()
+            .filter(|c| !('\u{2066}'..='\u{2069}').contains(c))
+            .collect();
         if text.is_empty() {
             continue;
         }
@@ -429,16 +505,19 @@ impl Element for OneLine {
         // weight) is in force; in the layout callback it is not, and a bold
         // 18 px title was measured at the base size and cut ("الدور...")
         let (shaped, lh) = shape_visual(&full, window);
-        let layout_id = window.request_measured_layout(gpui::Style::default(), move |known, available, _window, _cx| {
-            let (shaped, lh) = (&shaped, lh);
-            let width = match (known.width, available.width) {
-                (Some(w), _) => w,
-                (None, AvailableSpace::Definite(w)) => shaped.width.min(w),
-                (None, AvailableSpace::MinContent) => px(0.),
-                (None, AvailableSpace::MaxContent) => shaped.width,
-            };
-            size(width.ceil(), lh)
-        });
+        let layout_id = window.request_measured_layout(
+            gpui::Style::default(),
+            move |known, available, _window, _cx| {
+                let (shaped, lh) = (&shaped, lh);
+                let width = match (known.width, available.width) {
+                    (Some(w), _) => w,
+                    (None, AvailableSpace::Definite(w)) => shaped.width.min(w),
+                    (None, AvailableSpace::MinContent) => px(0.),
+                    (None, AvailableSpace::MaxContent) => shaped.width,
+                };
+                size(width.ceil(), lh)
+            },
+        );
         (layout_id, ())
     }
 
@@ -464,10 +543,23 @@ impl Element for OneLine {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let Some((line, lh, rtl)) = state.take() else { return };
+        let Some((line, lh, rtl)) = state.take() else {
+            return;
+        };
         let right = if self.at_start { is_rtl() } else { rtl };
-        let x = if right { bounds.origin.x + bounds.size.width - line.width } else { bounds.origin.x };
-        let _ = line.paint(point(x, bounds.origin.y), lh, TextAlign::Left, None, window, cx);
+        let x = if right {
+            bounds.origin.x + bounds.size.width - line.width
+        } else {
+            bounds.origin.x
+        };
+        let _ = line.paint(
+            point(x, bounds.origin.y),
+            lh,
+            TextAlign::Left,
+            None,
+            window,
+            cx,
+        );
     }
 }
 
@@ -483,8 +575,19 @@ pub fn says_one(s: impl AsRef<str>) -> AnyElement {
     if !has_rtl(s) {
         return SharedString::from(s.to_owned()).into_any_element();
     }
-    let base = if is_rtl() { BaseDirection::Fixed(Direction::Rtl) } else { BaseDirection::Auto { fallback: Direction::Ltr } };
-    OneLine { text: bare(s), base, at_start: false }.into_any_element()
+    let base = if is_rtl() {
+        BaseDirection::Fixed(Direction::Rtl)
+    } else {
+        BaseDirection::Auto {
+            fallback: Direction::Ltr,
+        }
+    };
+    OneLine {
+        text: bare(s),
+        base,
+        at_start: false,
+    }
+    .into_any_element()
 }
 
 /// [`auto_line`] that ends in an ellipsis on the correct side when it overflows.
@@ -493,8 +596,17 @@ pub fn auto_one(s: impl AsRef<str>) -> AnyElement {
     if !has_rtl(s) {
         return SharedString::from(s.to_owned()).into_any_element();
     }
-    let fallback = if is_rtl() { Direction::Rtl } else { Direction::Ltr };
-    OneLine { text: bare(s), base: BaseDirection::Auto { fallback }, at_start: false }.into_any_element()
+    let fallback = if is_rtl() {
+        Direction::Rtl
+    } else {
+        Direction::Ltr
+    };
+    OneLine {
+        text: bare(s),
+        base: BaseDirection::Auto { fallback },
+        at_start: false,
+    }
+    .into_any_element()
 }
 
 /// [`auto_one`] for a name in a row: read in its own direction, drawn at
@@ -505,8 +617,17 @@ pub fn name_one(s: impl AsRef<str>) -> AnyElement {
     if !has_rtl(s) {
         return SharedString::from(s.to_owned()).into_any_element();
     }
-    let fallback = if is_rtl() { Direction::Rtl } else { Direction::Ltr };
-    OneLine { text: bare(s), base: BaseDirection::Auto { fallback }, at_start: true }.into_any_element()
+    let fallback = if is_rtl() {
+        Direction::Rtl
+    } else {
+        Direction::Ltr
+    };
+    OneLine {
+        text: bare(s),
+        base: BaseDirection::Auto { fallback },
+        at_start: true,
+    }
+    .into_any_element()
 }
 
 #[cfg(test)]
@@ -516,7 +637,10 @@ mod tests {
     #[test]
     fn marks_come_off_a_whole_sentence_only() {
         assert_eq!(unmarked("\u{200F}تطبيقك PKCE.\u{200F}"), "تطبيقك PKCE.");
-        assert_eq!(unmarked("\u{200F}BattleTag الخاص بك"), "\u{200F}BattleTag الخاص بك");
+        assert_eq!(
+            unmarked("\u{200F}BattleTag الخاص بك"),
+            "\u{200F}BattleTag الخاص بك"
+        );
         // runs already in visual order keep their marks
         let runs = "\u{200F}أ\u{200F}\u{200E}b\u{200E}\u{200F}ج\u{200F}";
         assert_eq!(unmarked(runs), runs);
@@ -533,40 +657,82 @@ mod tests {
     #[test]
     fn a_long_arabic_name_loses_its_logical_end() {
         let name = "القرآن الكريم | Holy Quran";
-        let plain = |v: &SharedString| v.chars().filter(|c| *c != RLM && *c != LRM).collect::<String>();
+        let plain = |v: &SharedString| {
+            v.chars()
+                .filter(|c| *c != RLM && *c != LRM)
+                .collect::<String>()
+        };
         // room for 20 characters: the start of the name stays
-        let (rtl, cut) = cut_logical(name, BaseDirection::Auto { fallback: Direction::Ltr }, |v| plain(v).chars().count() <= 20);
+        let (rtl, cut) = cut_logical(
+            name,
+            BaseDirection::Auto {
+                fallback: Direction::Ltr,
+            },
+            |v| plain(v).chars().count() <= 20,
+        );
         assert!(rtl);
         let shown = plain(&cut);
-        assert!(shown.contains("القرآن الكريم") && shown.contains("Hol") && !shown.contains("an…") && !shown.contains("…an"), "{shown:?}");
-        assert!(shown.starts_with(ELLIPSIS), "the ellipsis ends the line on the left: {shown:?}");
+        assert!(
+            shown.contains("القرآن الكريم")
+                && shown.contains("Hol")
+                && !shown.contains("an…")
+                && !shown.contains("…an"),
+            "{shown:?}"
+        );
+        assert!(
+            shown.starts_with(ELLIPSIS),
+            "the ellipsis ends the line on the left: {shown:?}"
+        );
         // a Latin name keeps its start too, the ellipsis on the right
-        let (rtl, cut) = cut_logical("Zrzur Developers", BaseDirection::Auto { fallback: Direction::Ltr }, |v| plain(v).chars().count() <= 8);
+        let (rtl, cut) = cut_logical(
+            "Zrzur Developers",
+            BaseDirection::Auto {
+                fallback: Direction::Ltr,
+            },
+            |v| plain(v).chars().count() <= 8,
+        );
         assert!(!rtl);
         assert_eq!(plain(&cut), "Zrzur D…");
     }
 
     #[test]
     fn visual_order_of_a_mixed_line() {
-        let v = visual("زرزور Native", BaseDirection::Auto { fallback: Direction::Ltr });
+        let v = visual(
+            "زرزور Native",
+            BaseDirection::Auto {
+                fallback: Direction::Ltr,
+            },
+        );
         let plain: String = v.chars().filter(|c| *c != RLM && *c != LRM).collect();
         assert!(plain.starts_with("Native"), "{plain:?}");
     }
 
     #[test]
     fn a_size_keeps_its_width_first() {
-        let v = visual(&format!("الشاشة 1 · {}", w_by_h(1920, 1080)), BaseDirection::Fixed(Direction::Rtl));
+        let v = visual(
+            &format!("الشاشة 1 · {}", w_by_h(1920, 1080)),
+            BaseDirection::Fixed(Direction::Rtl),
+        );
         assert!(v.contains("1920×1080"), "{v:?}");
         assert!(v.find("1920").unwrap() < v.find("الشاشة").unwrap(), "{v:?}");
     }
 
     #[test]
     fn an_isolated_name_stays_behind_its_word() {
-        let v = visual("العضو Quran 3 في \u{2068}#غرفة الاستماع\u{2069}", BaseDirection::Fixed(Direction::Rtl));
+        let v = visual(
+            "العضو Quran 3 في \u{2068}#غرفة الاستماع\u{2069}",
+            BaseDirection::Fixed(Direction::Rtl),
+        );
         let at = |w: &str| v.find(w).unwrap_or_else(|| panic!("{w} in {v:?}"));
         // left to right: the room, "in", the name, "the member"
-        assert!(at("غرفة") < at("في") && at("في") < at("Quran") && at("Quran") < at("العضو"), "{v:?}");
-        assert!(v[at("الاستماع")..at("في")].contains(LRM), "the room and \"in\" are two runs: {v:?}");
+        assert!(
+            at("غرفة") < at("في") && at("في") < at("Quran") && at("Quran") < at("العضو"),
+            "{v:?}"
+        );
+        assert!(
+            v[at("الاستماع")..at("في")].contains(LRM),
+            "the room and \"in\" are two runs: {v:?}"
+        );
         assert!(!v.contains('\u{2068}') && !v.contains('\u{2069}'), "{v:?}");
     }
 }

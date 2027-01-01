@@ -8,10 +8,10 @@
 //!   (the call grid and the people under a voice channel in the sidebar),
 //!   `ui::voice_settings` (devices, volumes, noise suppression, mic test)
 
-use zrzur_logic::state::sounds::SoundKey;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use zrzur_logic::state::sounds::SoundKey;
 
 use gpui::{App, AppContext, Context, Entity, Global, RenderImage, Task};
 use zrzur_core::models as v0;
@@ -224,7 +224,9 @@ impl VoiceState {
     /// Someone streams an activity and you have not pressed "Watch": neither
     /// picture nor sound is asked for
     pub fn unwatched(&self, user: &str) -> bool {
-        self.session.me.as_deref() != Some(user) && self.media.get(user).is_some_and(|m| m.screen && m.playing) && !self.watching.contains(user)
+        self.session.me.as_deref() != Some(user)
+            && self.media.get(user).is_some_and(|m| m.screen && m.playing)
+            && !self.watching.contains(user)
     }
 
     pub fn watch(&mut self, user: &str) {
@@ -239,7 +241,10 @@ impl VoiceState {
     /// The sound of someone's stream as it should be now
     fn stream_volume(&mut self, user: &str) {
         let off = self.unwatched(user) || self.stream_muted.contains(user);
-        self.session.voice.set_volume(&zrzur_voice::screen_audio_key(user), if off { 0.0 } else { 1.0 });
+        self.session.voice.set_volume(
+            &zrzur_voice::screen_audio_key(user),
+            if off { 0.0 } else { 1.0 },
+        );
     }
 
     /// Your camera is in the call
@@ -262,8 +267,12 @@ impl VoiceState {
         &self,
     ) -> Option<
         impl std::future::Future<
-            Output = Option<(zrzur_voice::stats::Snapshot, HashMap<String, zrzur_voice::stats::Label>)>,
-        > + Send
+            Output = Option<(
+                zrzur_voice::stats::Snapshot,
+                HashMap<String, zrzur_voice::stats::Label>,
+            )>,
+        >
+        + Send
         + 'static
         + use<>,
     > {
@@ -278,7 +287,12 @@ impl VoiceState {
     /// The people's media, yours included
     pub fn media_of(&self, user: &str) -> Media {
         if self.session.me.as_deref() == Some(user) {
-            return Media { camera: false, screen: self.share.is_some(), screen_audio: self.share_audio.is_some(), playing: self.streaming() };
+            return Media {
+                camera: false,
+                screen: self.share.is_some(),
+                screen_audio: self.share_audio.is_some(),
+                playing: self.streaming(),
+            };
         }
         self.media.get(user).copied().unwrap_or_default()
     }
@@ -292,25 +306,41 @@ impl VoiceState {
     /// Show a tile large, or back in the grid (`voice.toggleFocus`)
     /// A screen someone else shares, as a tile to focus
     pub fn first_screen(&self) -> Option<VideoKey> {
-        self.media.iter().filter(|(_, m)| m.screen).map(|(id, _)| id).min().map(|id| (id.clone(), VideoSource::Screen))
+        self.media
+            .iter()
+            .filter(|(_, m)| m.screen)
+            .map(|(id, _)| id)
+            .min()
+            .map(|id| (id.clone(), VideoSource::Screen))
     }
 
     pub fn toggle_focus(&mut self, key: VideoKey) {
-        self.focus = if self.focus.as_ref() == Some(&key) { None } else { Some(key) };
+        self.focus = if self.focus.as_ref() == Some(&key) {
+            None
+        } else {
+            Some(key)
+        };
         self.show_bar = true;
     }
 
     /// Turn the videos received into images to draw; drops the old ones
     /// from the GPU. False when the call is over.
     fn pump_video(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(call) = self.session.voice.call() else { return false };
-        let shown = self.seen.is_some_and(|t| t.elapsed() < Duration::from_millis(1500));
+        let Some(call) = self.session.voice.call() else {
+            return false;
+        };
+        let shown = self
+            .seen
+            .is_some_and(|t| t.elapsed() < Duration::from_millis(1500));
         call.set_video(shown);
         // (lane callvideo) a call on screen whose videos are quiet (none
         // yet, or just asked for again after a minimised window) is drawn
         // again before `seen` runs out, so it stays on and the videos can
         // arrive; one not drawn (another page, minimised) still goes off
-        if self.seen.is_some_and(|t| (600..1500).contains(&t.elapsed().as_millis())) {
+        if self
+            .seen
+            .is_some_and(|t| (600..1500).contains(&t.elapsed().as_millis()))
+        {
             cx.notify();
         }
         // (lane callvideo) each video at the size it is drawn, none hidden
@@ -323,10 +353,17 @@ impl VoiceState {
             if let Some(call) = self.session.voice.call() {
                 call.set_views(on.as_ref());
                 // each picture made at the width it is drawn (not shrunk by the GPU)
-                call.videos().set_drawn(on.iter().flatten().map(|(k, (w, _))| (k.clone(), *w)).collect());
+                call.videos().set_drawn(
+                    on.iter()
+                        .flatten()
+                        .map(|(k, (w, _))| (k.clone(), *w))
+                        .collect(),
+                );
             }
         }
-        let Some(call) = self.session.voice.call() else { return false };
+        let Some(call) = self.session.voice.call() else {
+            return false;
+        };
         let videos = call.videos();
         let serial = videos.serial();
         if serial == self.video_serial {
@@ -334,7 +371,12 @@ impl VoiceState {
         }
         let (new, present) = videos.take_new(self.video_serial);
         self.video_serial = serial;
-        let gone: Vec<VideoKey> = self.images.keys().filter(|k| !present.contains(k)).cloned().collect();
+        let gone: Vec<VideoKey> = self
+            .images
+            .keys()
+            .filter(|k| !present.contains(k))
+            .cloned()
+            .collect();
         #[cfg(debug_assertions)]
         let gone = gone.into_iter().filter(|k| !k.0.starts_with("crowd-"));
         for k in gone {
@@ -343,7 +385,9 @@ impl VoiceState {
             }
         }
         for (key, pic) in new {
-            let Some(buf) = image::RgbaImage::from_raw(pic.width, pic.height, pic.bgra) else { continue };
+            let Some(buf) = image::RgbaImage::from_raw(pic.width, pic.height, pic.bgra) else {
+                continue;
+            };
             let img = Arc::new(RenderImage::new(smallvec_frame(buf)));
             if let Some(old) = self.images.insert(key, img) {
                 cx.drop_image(old, None);
@@ -374,12 +418,20 @@ impl VoiceState {
             open.extend(
                 self.images
                     .keys()
-                    .filter(|k| k.1 == VideoSource::Screen && on.contains_key(*k) && self.me.as_ref() != Some(&k.0))
+                    .filter(|k| {
+                        k.1 == VideoSource::Screen
+                            && on.contains_key(*k)
+                            && self.me.as_ref() != Some(&k.0)
+                    })
                     .map(|k| k.0.clone()),
             );
         }
-        let Some(list) = self.told.step(open, Instant::now()) else { return };
-        let Some(api) = app.read(cx).api.clone() else { return };
+        let Some(list) = self.told.step(open, Instant::now()) else {
+            return;
+        };
+        let Some(api) = app.read(cx).api.clone() else {
+            return;
+        };
         if let Some(report) = self.session.watching_report(api, list) {
             crate::runtime::runtime().spawn(report);
         }
@@ -393,10 +445,14 @@ impl VoiceState {
             // video is on screen (minimised, another page, a game in front)
             let mut wait = 33;
             loop {
-                cx.background_executor().timer(Duration::from_millis(wait)).await;
+                cx.background_executor()
+                    .timer(Duration::from_millis(wait))
+                    .await;
                 let go = this.update(cx, |vs, cx| {
                     let go = vs.pump_video(cx);
-                    let shown = vs.seen.is_some_and(|t| t.elapsed() < Duration::from_millis(1500));
+                    let shown = vs
+                        .seen
+                        .is_some_and(|t| t.elapsed() < Duration::from_millis(1500));
                     vs.report_watching(&app, shown, cx);
                     // a shared screen on screen: up to 60 a second (a "1080p
                     // 60" share was drawn at 30)
@@ -437,7 +493,12 @@ impl VoiceState {
         }
         // (fixU) a call toast whose ring ended goes too; no ring: the
         // taskbar stops asking for attention (`callAttention(false)`)
-        let ringing: Vec<String> = self.session.rings.iter().map(|r| r.channel.clone()).collect();
+        let ringing: Vec<String> = self
+            .session
+            .rings
+            .iter()
+            .map(|r| r.channel.clone())
+            .collect();
         crate::parity::toast::keep_call_toasts(&ringing);
         if !ring && self.ringer_flash {
             self.ringer_flash = false;
@@ -494,7 +555,13 @@ impl VoiceState {
         v.session.phase = Phase::Connected;
         v.session.channel = Some(channel.to_owned());
         v.session.me = Some(me.to_owned());
-        v.session.people = others.iter().map(|id| zrzur_voice::session::InCall { id: id.clone(), muted: false }).collect();
+        v.session.people = others
+            .iter()
+            .map(|id| zrzur_voice::session::InCall {
+                id: id.clone(),
+                muted: false,
+            })
+            .collect();
         v.session.signal = Some(Signal::Excellent);
         if let Some(who) = speaking {
             v.session.speaking.insert(who.to_owned());
@@ -511,8 +578,17 @@ impl VoiceState {
         self.session.speaking.remove(id);
         self.media.remove(id);
         if there {
-            self.session.people.push(zrzur_voice::session::InCall { id: id.to_owned(), muted: !speaking && !camera });
-            self.media.insert(id.to_owned(), Media { camera, ..Media::default() });
+            self.session.people.push(zrzur_voice::session::InCall {
+                id: id.to_owned(),
+                muted: !speaking && !camera,
+            });
+            self.media.insert(
+                id.to_owned(),
+                Media {
+                    camera,
+                    ..Media::default()
+                },
+            );
             if speaking {
                 self.session.speaking.insert(id.to_owned());
             }
@@ -531,8 +607,17 @@ impl VoiceState {
     /// (development builds) The next picture of a made-up camera
     #[cfg(debug_assertions)]
     pub fn dev_picture(&mut self, id: &str, n: u32, cx: &mut App) {
-        let buf = image::RgbaImage::from_fn(256, 144, |x, y| if (x + n * 4) % 64 < 32 { image::Rgba([90, 140, 60, 255]) } else { image::Rgba([(y + 40) as u8, 70, 120, 255]) });
-        if let Some(old) = self.images.insert((id.to_owned(), VideoSource::Camera), Arc::new(RenderImage::new(smallvec_frame(buf)))) {
+        let buf = image::RgbaImage::from_fn(256, 144, |x, y| {
+            if (x + n * 4) % 64 < 32 {
+                image::Rgba([90, 140, 60, 255])
+            } else {
+                image::Rgba([(y + 40) as u8, 70, 120, 255])
+            }
+        });
+        if let Some(old) = self.images.insert(
+            (id.to_owned(), VideoSource::Camera),
+            Arc::new(RenderImage::new(smallvec_frame(buf))),
+        ) {
             cx.drop_image(old, None);
         }
     }
@@ -543,18 +628,42 @@ impl VoiceState {
         let picture = |w: u32, h: u32, tint: [u8; 3]| {
             let buf = image::RgbaImage::from_fn(w, h, |x, y| {
                 let k = 0.35 + 0.65 * ((x * 8 / w + y * 5 / h) % 2) as f32;
-                image::Rgba([(tint[0] as f32 * k) as u8, (tint[1] as f32 * k) as u8, (tint[2] as f32 * k) as u8, 255])
+                image::Rgba([
+                    (tint[0] as f32 * k) as u8,
+                    (tint[1] as f32 * k) as u8,
+                    (tint[2] as f32 * k) as u8,
+                    255,
+                ])
             });
             Arc::new(RenderImage::new(smallvec_frame(buf)))
         };
         let ids: Vec<String> = self.session.people.iter().map(|p| p.id.clone()).collect();
         if let Some(id) = ids.first() {
-            self.media.insert(id.clone(), Media { camera: true, ..Media::default() });
-            self.images.insert((id.clone(), VideoSource::Camera), picture(640, 360, [200, 120, 60]));
+            self.media.insert(
+                id.clone(),
+                Media {
+                    camera: true,
+                    ..Media::default()
+                },
+            );
+            self.images.insert(
+                (id.clone(), VideoSource::Camera),
+                picture(640, 360, [200, 120, 60]),
+            );
         }
         if let Some(id) = ids.get(1) {
-            self.media.insert(id.clone(), Media { screen: true, screen_audio: true, ..Media::default() });
-            self.images.insert((id.clone(), VideoSource::Screen), picture(1280, 720, [70, 170, 90]));
+            self.media.insert(
+                id.clone(),
+                Media {
+                    screen: true,
+                    screen_audio: true,
+                    ..Media::default()
+                },
+            );
+            self.images.insert(
+                (id.clone(), VideoSource::Screen),
+                picture(1280, 720, [70, 170, 90]),
+            );
         }
         if let Some(p) = self.session.people.get_mut(2) {
             p.muted = true;
@@ -592,12 +701,28 @@ impl VoiceState {
     /// drop and when the call started are kept.
     fn end_call_keep_channel(&mut self, cx: &mut Context<Self>) {
         let s = &self.session;
-        let kept = (s.channel.clone(), s.me.clone(), s.phase, s.dropped.clone(), s.can_rejoin, s.lost_session.clone(), s.error.clone());
+        let kept = (
+            s.channel.clone(),
+            s.me.clone(),
+            s.phase,
+            s.dropped.clone(),
+            s.can_rejoin,
+            s.lost_session.clone(),
+            s.error.clone(),
+        );
         let joined_at = self.joined_at;
         self.end_call(cx);
         let (channel, me, phase, dropped, can_rejoin, lost, error) = kept;
         let s = &mut self.session;
-        (s.channel, s.me, s.phase, s.dropped, s.can_rejoin, s.lost_session, s.error) = (channel, me, phase, dropped, can_rejoin, lost, error);
+        (
+            s.channel,
+            s.me,
+            s.phase,
+            s.dropped,
+            s.can_rejoin,
+            s.lost_session,
+            s.error,
+        ) = (channel, me, phase, dropped, can_rejoin, lost, error);
         self.joined_at = joined_at;
     }
 
@@ -605,7 +730,11 @@ impl VoiceState {
     /// call (a move may follow), a lost connection joins the same room
     /// again with this device's session, anything else stays Disconnected
     fn on_room_ended(&mut self, reason: &str, app: &Entity<AppState>, cx: &mut Context<Self>) {
-        let session = self.session.voice.call().map(|c| c.room().local_participant().sid().to_string());
+        let session = self
+            .session
+            .voice
+            .call()
+            .map(|c| c.room().local_participant().sid().to_string());
         match self.session.on_ended(reason, session, Instant::now()) {
             EndAction::Removed => self.end_call(cx),
             EndAction::Rejoin(sid) => {
@@ -624,8 +753,13 @@ impl VoiceState {
     fn after_failed_rejoin(&mut self, kind: &str, app: &Entity<AppState>, cx: &mut Context<Self>) {
         match self.session.rejoin_failed(kind, Instant::now()) {
             RejoinNext::Retry(wait, sid) => {
-                log::info!("voice: rejoin failed ({kind}), again in {} ms", wait.as_millis());
-                let Some(channel) = self.session.channel.clone() else { return };
+                log::info!(
+                    "voice: rejoin failed ({kind}), again in {} ms",
+                    wait.as_millis()
+                );
+                let Some(channel) = self.session.channel.clone() else {
+                    return;
+                };
                 let app = app.clone();
                 self._rejoin = Some(cx.spawn(async move |this, cx| {
                     cx.background_executor().timer(wait).await;
@@ -703,7 +837,13 @@ impl VoiceState {
                     self.focus = None;
                 }
             }
-            CallEvent::Media { id, camera, screen, screen_audio, playing } => {
+            CallEvent::Media {
+                id,
+                camera,
+                screen,
+                screen_audio,
+                playing,
+            } => {
                 if Some(&id) != self.session.me.as_ref() {
                     // (lane voicex) a screen that starts takes the big tile
                     // when nothing has it (the web's and Discord's focus)
@@ -715,7 +855,15 @@ impl VoiceState {
                     if !screen {
                         self.watching.remove(&id);
                     }
-                    self.media.insert(id.clone(), Media { camera, screen, screen_audio, playing });
+                    self.media.insert(
+                        id.clone(),
+                        Media {
+                            camera,
+                            screen,
+                            screen_audio,
+                            playing,
+                        },
+                    );
                     // not watched: not heard either
                     self.stream_volume(&id);
                 }
@@ -733,7 +881,9 @@ impl VoiceState {
 
     /// Tell the server your mute and deafen (other people's lists show it).
     fn report_state(&self, app: &Entity<AppState>, cx: &App) {
-        let Some(api) = app.read(cx).api.clone() else { return };
+        let Some(api) = app.read(cx).api.clone() else {
+            return;
+        };
         if let Some(report) = self.session.state_report(api) {
             crate::runtime::runtime().spawn(report);
         }
@@ -743,7 +893,9 @@ impl VoiceState {
     fn run_meter(&mut self, cx: &mut Context<Self>) {
         self._meter = Some(cx.spawn(async move |this, cx| {
             loop {
-                cx.background_executor().timer(Duration::from_millis(60)).await;
+                cx.background_executor()
+                    .timer(Duration::from_millis(60))
+                    .await;
                 let running = this.update(cx, |v, cx| {
                     cx.notify();
                     v.session.voice.mic_test_running()
@@ -775,7 +927,14 @@ pub fn dev_fake_call(state: &Entity<AppState>, arg: &str, cx: &mut App) {
                     zrzur_core::models::Channel::TextChannel { server, .. } => server.as_str(),
                     _ => "",
                 };
-                (s.store.members.keys().filter(|(sv, _)| sv == server).count(), id)
+                (
+                    s.store
+                        .members
+                        .keys()
+                        .filter(|(sv, _)| sv == server)
+                        .count(),
+                    id,
+                )
             })
             .collect();
         rooms.sort();
@@ -789,14 +948,30 @@ pub fn dev_fake_call(state: &Entity<AppState>, arg: &str, cx: &mut App) {
             Some(zrzur_core::models::Channel::TextChannel { server, .. }) => server.clone(),
             _ => String::new(),
         };
-        let mut ids: Vec<String> = s.store.members.keys().filter(|(sv, u)| *sv == server && *u != me).map(|(_, u)| u.clone()).collect();
+        let mut ids: Vec<String> = s
+            .store
+            .members
+            .keys()
+            .filter(|(sv, u)| *sv == server && *u != me)
+            .map(|(_, u)| u.clone())
+            .collect();
         ids.sort();
         // more people than the server's loaded members: anybody known here
-        let mut more: Vec<String> = s.store.users.keys().filter(|u| **u != me && !ids.contains(u)).cloned().collect();
+        let mut more: Vec<String> = s
+            .store
+            .users
+            .keys()
+            .filter(|u| **u != me && !ids.contains(u))
+            .cloned()
+            .collect();
         more.sort();
         ids.extend(more);
         ids.truncate(count);
-        println!("fake call: /server/{server}/channel/{channel} with {} ({})", ids.len(), ids.join(" "));
+        println!(
+            "fake call: /server/{server}/channel/{channel} with {} ({})",
+            ids.len(),
+            ids.join(" ")
+        );
         (me, ids)
     };
     entity(cx).update(cx, |v, cx| {
@@ -804,7 +979,8 @@ pub fn dev_fake_call(state: &Entity<AppState>, arg: &str, cx: &mut App) {
         *v = if channel == "off" {
             VoiceState::new()
         } else {
-            let mut v = VoiceState::dev_fake(&channel, &me, &others, others.first().map(String::as_str));
+            let mut v =
+                VoiceState::dev_fake(&channel, &me, &others, others.first().map(String::as_str));
             v.dev_media();
             v
         };
@@ -827,10 +1003,13 @@ pub fn is_room_maker(state: &Entity<AppState>, channel: &str, cx: &App) -> bool 
 /// next to the maker with its permissions and limit, and removes it when
 /// it is empty; asking again returns the same room.
 fn make_room_and_join(state: &Entity<AppState>, maker: &str, cx: &mut App) {
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     let (maker, app) = (maker.to_owned(), state.clone());
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
-        let made = crate::runtime::run(async move { api.make_room_as::<v0::Channel>(&maker).await }).await;
+        let made =
+            crate::runtime::run(async move { api.make_room_as::<v0::Channel>(&maker).await }).await;
         match made {
             Ok(Ok(room)) => {
                 let id = room.id().to_owned();
@@ -841,7 +1020,13 @@ fn make_room_and_join(state: &Entity<AppState>, maker: &str, cx: &mut App) {
                 let _ = app.update(cx, |s, cx| {
                     // the ChannelCreate event may come after the answer
                     s.store.channels.entry(id.clone()).or_insert(room);
-                    s.navigate(crate::state::Route::Channel { server, channel: id.clone() }, cx);
+                    s.navigate(
+                        crate::state::Route::Channel {
+                            server,
+                            channel: id.clone(),
+                        },
+                        cx,
+                    );
                 });
                 let _ = cx.update(|cx| join(&app, &id, cx));
             }
@@ -865,12 +1050,23 @@ fn voice_bitrate(state: &Entity<AppState>, channel: &str, cx: &App) -> u64 {
         Some(v0::Channel::TextChannel { server, .. }) => server.clone(),
         _ => return BASE,
     };
-    let level = s.store.servers.get(&server).and_then(|v| v.supercharge.as_ref()).map(|x| x.level).unwrap_or(0);
+    let level = s
+        .store
+        .servers
+        .get(&server)
+        .and_then(|v| v.supercharge.as_ref())
+        .map(|x| x.level)
+        .unwrap_or(0);
     if level == 0 {
         return BASE;
     }
     crate::ui::modals::plus::plans(cx)
-        .and_then(|p| p.levels.iter().find(|e| e.level == level).map(|e| e.voice_bitrate as u64))
+        .and_then(|p| {
+            p.levels
+                .iter()
+                .find(|e| e.level == level)
+                .map(|e| e.voice_bitrate as u64)
+        })
         .filter(|b| *b >= BASE)
         .unwrap_or(BASE)
 }
@@ -938,7 +1134,12 @@ fn join_with(state: &Entity<AppState>, channel: &str, how: How, cx: &mut App) {
         state.read(cx).store.channels.get(channel),
         Some(v0::Channel::DirectMessage { .. } | v0::Channel::Group { .. })
     );
-    let offered = private && state.read(cx).config.as_ref().is_some_and(|c| c.feature("e2ee_calls"));
+    let offered = private
+        && state
+            .read(cx)
+            .config
+            .as_ref()
+            .is_some_and(|c| c.feature("e2ee_calls"));
     let e2ee_source = if offered { crate::e2ee::e2ee(cx) } else { None };
     if offered
         && crate::e2ee::is_encrypted(channel, cx)
@@ -950,7 +1151,11 @@ fn join_with(state: &Entity<AppState>, channel: &str, how: How, cx: &mut App) {
     let s = state.read(cx);
     let Some(api) = s.api.clone() else { return };
     let Some(me) = s.store.me.clone() else { return };
-    let node = s.config.as_ref().and_then(|c| c.voice_nodes().into_iter().next()).map(|n| n.name);
+    let node = s
+        .config
+        .as_ref()
+        .and_then(|c| c.voice_nodes().into_iter().next())
+        .map(|n| n.name);
     let bitrate = zrzur_voice::Bitrate(voice_bitrate(state, channel, cx));
     // what a screen share may send, asked now: "Share screen" starts at once
     cx.background_spawn(share_limit(Some(api.clone()))).detach();
@@ -986,7 +1191,10 @@ fn join_with(state: &Entity<AppState>, channel: &str, how: How, cx: &mut App) {
                     Box::pin(async move {
                         e2ee.call_key(&ch)
                             .await
-                            .map(|(key, epoch)| zrzur_voice::e2ee::FirstKey { key: key.to_vec(), epoch })
+                            .map(|(key, epoch)| zrzur_voice::e2ee::FirstKey {
+                                key: key.to_vec(),
+                                epoch,
+                            })
                             .map_err(|_| "E2eeCallNotReady".to_owned())
                     })
                 }))
@@ -1090,7 +1298,11 @@ pub fn toggle_mute(state: &Entity<AppState>, cx: &mut App) {
     // `playSound("mute" | "unmute")` (logic/sounds.rs, after the update:
     // it reads the chosen speakers from this entity)
     let muted = v.read(cx).session.voice.muted();
-    let key = if muted { SoundKey::Mute } else { SoundKey::Unmute };
+    let key = if muted {
+        SoundKey::Mute
+    } else {
+        SoundKey::Unmute
+    };
     crate::logic::sounds::play(key, false, cx);
 }
 
@@ -1102,7 +1314,11 @@ pub fn toggle_deafen(state: &Entity<AppState>, cx: &mut App) {
         cx.notify();
     });
     // `playSound("deafen" | "undeafen")`
-    let key = if v.read(cx).session.voice.deafened() { SoundKey::Deafen } else { SoundKey::Undeafen };
+    let key = if v.read(cx).session.voice.deafened() {
+        SoundKey::Deafen
+    } else {
+        SoundKey::Undeafen
+    };
     crate::logic::sounds::play(key, false, cx);
 }
 
@@ -1113,7 +1329,9 @@ pub fn set_volume(user: &str, volume: f32, cx: &mut App) {
         vs.session.voice.set_volume(user, volume);
         // written once the slider rests, not at every step of it
         vs.volumes_saved = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(Duration::from_millis(600)).await;
+            cx.background_executor()
+                .timer(Duration::from_millis(600))
+                .await;
             let _ = this.update(cx, |vs, _| vs.session.save_people_volumes());
         }));
         cx.notify();
@@ -1177,9 +1395,18 @@ pub const STREAM_START: &[u8] = include_bytes!("../assets/sounds/stream_start.wa
 pub const STREAM_END: &[u8] = include_bytes!("../assets/sounds/stream_end.wav");
 
 /// Play one of the app's sounds on the chosen speakers
-pub fn play_sound(wav: &'static [u8], output: &str, looped: bool) -> Option<zrzur_voice::sound::Sound> {
+pub fn play_sound(
+    wav: &'static [u8],
+    output: &str,
+    looped: bool,
+) -> Option<zrzur_voice::sound::Sound> {
     let clip = zrzur_voice::sound::decode_wav(wav)?;
-    Some(zrzur_voice::sound::play(Arc::new(clip), output, 0.5, looped))
+    Some(zrzur_voice::sound::play(
+        Arc::new(clip),
+        output,
+        0.5,
+        looped,
+    ))
 }
 
 /// Mark the call view as drawn (videos keep coming while it is)
@@ -1250,7 +1477,10 @@ pub fn toggle_stream_sound(user: &str, cx: &mut App) {
         if off {
             vs.stream_muted.insert(user.to_owned());
         }
-        vs.session.voice.set_volume(&zrzur_voice::screen_audio_key(user), if off { 0.0 } else { 1.0 });
+        vs.session.voice.set_volume(
+            &zrzur_voice::screen_audio_key(user),
+            if off { 0.0 } else { 1.0 },
+        );
         cx.notify();
     });
 }
@@ -1280,9 +1510,15 @@ pub async fn share_limit(api: Option<zrzur_core::Api>) -> screen::Limit {
     // kept for the run, and a slow one gives up after 4 s
     static KNOWN: std::sync::Mutex<Option<screen::Limit>> = std::sync::Mutex::new(None);
     let known = KNOWN.lock().ok().and_then(|k| *k);
-    let Some(api) = api else { return known.unwrap_or(screen::Limit::BASIC) };
+    let Some(api) = api else {
+        return known.unwrap_or(screen::Limit::BASIC);
+    };
     let ask = crate::runtime::run(async move {
-        tokio::time::timeout(std::time::Duration::from_secs(4), api.billing_entitlements::<serde_json::Value>(None)).await
+        tokio::time::timeout(
+            std::time::Duration::from_secs(4),
+            api.billing_entitlements::<serde_json::Value>(None),
+        )
+        .await
     });
     match ask.await {
         Ok(Ok(Ok(v))) => {
@@ -1293,7 +1529,19 @@ pub async fn share_limit(api: Option<zrzur_core::Api>) -> screen::Limit {
             limit
         }
         other => {
-            log::warn!("screen share limit not known ({}): {}", if other.as_ref().is_ok_and(|o| o.is_err()) { "slow" } else { "failed" }, if known.is_some() { "the last one" } else { "720p 30" });
+            log::warn!(
+                "screen share limit not known ({}): {}",
+                if other.as_ref().is_ok_and(|o| o.is_err()) {
+                    "slow"
+                } else {
+                    "failed"
+                },
+                if known.is_some() {
+                    "the last one"
+                } else {
+                    "720p 30"
+                }
+            );
             known.unwrap_or(screen::Limit::BASIC)
         }
     }
@@ -1301,7 +1549,13 @@ pub async fn share_limit(api: Option<zrzur_core::Api>) -> screen::Limit {
 
 /// Start sharing a screen or window in the call, without the computer's
 /// sound (it is asked for on each share: [`start_share_with`])
-pub fn start_share(kind: screen::Kind, id: Option<u64>, limit: screen::Limit, content: screen::Content, cx: &mut App) {
+pub fn start_share(
+    kind: screen::Kind,
+    id: Option<u64>,
+    limit: screen::Limit,
+    content: screen::Content,
+    cx: &mut App,
+) {
     start_share_with(kind, id, limit, content, false, cx);
 }
 
@@ -1318,18 +1572,54 @@ pub fn turn_on_share_audio(cx: &mut App) {
 
 /// [`start_share`]; `audio`: the computer's sound goes with it (chosen for
 /// this share only)
-pub fn start_share_with(kind: screen::Kind, id: Option<u64>, limit: screen::Limit, content: screen::Content, audio: bool, cx: &mut App) {
-    share(screen::What::Screen(kind, id), None, limit, content, audio, cx);
+pub fn start_share_with(
+    kind: screen::Kind,
+    id: Option<u64>,
+    limit: screen::Limit,
+    content: screen::Content,
+    audio: bool,
+    cx: &mut App,
+) {
+    share(
+        screen::What::Screen(kind, id),
+        None,
+        limit,
+        content,
+        audio,
+        cx,
+    );
 }
 
 /// The activity you are in as your share: its page alone (`pictures`) and,
 /// with `audio`, the sound of its process alone. A share running now ends.
-pub fn stream_activity(_: crate::ui::voice::screen::Pressed, pictures: screen::Pictures, process: u32, limit: screen::Limit, content: screen::Content, audio: bool, cx: &mut App) {
+pub fn stream_activity(
+    _: crate::ui::voice::screen::Pressed,
+    pictures: screen::Pictures,
+    process: u32,
+    limit: screen::Limit,
+    content: screen::Content,
+    audio: bool,
+    cx: &mut App,
+) {
     stop_share(cx);
-    share(screen::What::Activity(pictures), Some(process), limit, content, audio, cx);
+    share(
+        screen::What::Activity(pictures),
+        Some(process),
+        limit,
+        content,
+        audio,
+        cx,
+    );
 }
 
-fn share(what: screen::What, process: Option<u32>, limit: screen::Limit, content: screen::Content, audio: bool, cx: &mut App) {
+fn share(
+    what: screen::What,
+    process: Option<u32>,
+    limit: screen::Limit,
+    content: screen::Content,
+    audio: bool,
+    cx: &mut App,
+) {
     let v = entity(cx);
     v.update(cx, |vs, cx| {
         let Some(call) = vs.session.voice.call() else { return };
@@ -1408,7 +1698,9 @@ pub fn join_with_video(state: &Entity<AppState>, channel: &str, cx: &mut App) {
 /// The call being joined in `channel` starts with the camera on
 pub fn want_video(channel: &str, cx: &mut App) {
     let v = entity(cx);
-    v.update(cx, |vs, _| vs.video_on_join = vs.session.channel.as_deref() == Some(channel));
+    v.update(cx, |vs, _| {
+        vs.video_on_join = vs.session.channel.as_deref() == Some(channel)
+    });
 }
 
 /// Turn your camera on or off (the call's camera button)
@@ -1423,13 +1715,17 @@ pub fn toggle_camera(cx: &mut App) {
                 let room = call.room();
                 crate::runtime::runtime().spawn(async move { camera.end(&room).await });
             }
-            if vs.focus.as_ref().is_some_and(|(id, src)| Some(id) == vs.session.me.as_ref() && *src == VideoSource::Camera) {
+            if vs.focus.as_ref().is_some_and(|(id, src)| {
+                Some(id) == vs.session.me.as_ref() && *src == VideoSource::Camera
+            }) {
                 vs.focus = None;
             }
             cx.notify();
             return;
         }
-        let Some(call) = vs.session.voice.call() else { return };
+        let Some(call) = vs.session.voice.call() else {
+            return;
+        };
         vs.camera_busy = true;
         let room = call.room();
         let videos = call.videos();
@@ -1438,11 +1734,16 @@ pub fn toggle_camera(cx: &mut App) {
         // (lane setx) the camera chosen in Settings › Camera (empty: the first)
         let device = crate::ui::settings::voice_prefs::get().preferred_video_device;
         cx.spawn(async move |this, cx| {
-            let started = crate::runtime::run(async move { zrzur_voice::camera::start(&room, &device, Some((videos, me))).await }).await;
+            let started = crate::runtime::run(async move {
+                zrzur_voice::camera::start(&room, &device, Some((videos, me))).await
+            })
+            .await;
             let _ = this.update(cx, |vs, cx| {
                 vs.camera_busy = false;
                 match started {
-                    Ok(Ok(camera)) if vs.session.channel == channel && vs.session.voice.in_call() => {
+                    Ok(Ok(camera))
+                        if vs.session.channel == channel && vs.session.voice.in_call() =>
+                    {
                         vs.camera = Some(camera);
                         vs.watch_camera(cx);
                     }
@@ -1468,11 +1769,15 @@ pub fn stop_share(cx: &mut App) {
 
 impl VoiceState {
     fn start_share_audio(&mut self, cx: &mut Context<Self>) {
-        let Some(call) = self.session.voice.call() else { return };
+        let Some(call) = self.session.voice.call() else {
+            return;
+        };
         let room = call.room();
         let hear = self.share_hear;
         cx.spawn(async move |this, cx| {
-            let started = crate::runtime::run(async move { zrzur_voice::loopback::start(&room, hear).await }).await;
+            let started =
+                crate::runtime::run(async move { zrzur_voice::loopback::start(&room, hear).await })
+                    .await;
             let _ = this.update(cx, |vs, cx| match started {
                 // still sharing: keep it; else it ends with the drop
                 Ok(Ok(audio)) if vs.share.is_some() => {
@@ -1497,7 +1802,9 @@ impl VoiceState {
     }
 
     fn end_share(&mut self, cx: &mut Context<Self>) {
-        let Some(share) = self.share.take() else { return };
+        let Some(share) = self.share.take() else {
+            return;
+        };
         // (lane toggles) `followScreenShare(false)`: off again if the share turned it on
         crate::ui::stream_privacy::sharing(false, cx);
         let audio = self.share_audio.take();
@@ -1517,7 +1824,9 @@ impl VoiceState {
         {
             std::mem::forget(s);
         }
-        if self.focus.as_ref().is_some_and(|(id, src)| Some(id) == self.session.me.as_ref() && *src == VideoSource::Screen) {
+        if self.focus.as_ref().is_some_and(|(id, src)| {
+            Some(id) == self.session.me.as_ref() && *src == VideoSource::Screen
+        }) {
             self.focus = None;
         }
         cx.notify();
@@ -1527,7 +1836,9 @@ impl VoiceState {
     fn watch_camera(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             loop {
-                cx.background_executor().timer(Duration::from_millis(500)).await;
+                cx.background_executor()
+                    .timer(Duration::from_millis(500))
+                    .await;
                 let go = this.update(cx, |vs, cx| match &vs.camera {
                     Some(c) if c.ended() => {
                         vs.camera = None;
@@ -1549,7 +1860,9 @@ impl VoiceState {
     fn watch_share(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             loop {
-                cx.background_executor().timer(Duration::from_millis(500)).await;
+                cx.background_executor()
+                    .timer(Duration::from_millis(500))
+                    .await;
                 let go = this.update(cx, |vs, cx| match &vs.share {
                     Some(s) if s.ended() => {
                         vs.end_share(cx);
@@ -1573,7 +1886,10 @@ impl VoiceState {
 /// app state calls this for every event.
 pub fn on_gateway(event: &zrzur_core::types::EventV1, me: Option<&str>, cx: &mut App) {
     use zrzur_core::types::EventV1;
-    if !matches!(event, EventV1::VoiceCallUpdate { .. } | EventV1::VoiceRingEnd { .. }) {
+    if !matches!(
+        event,
+        EventV1::VoiceCallUpdate { .. } | EventV1::VoiceRingEnd { .. }
+    ) {
         return;
     }
     let v = entity(cx);
@@ -1592,7 +1908,9 @@ impl VoiceState {
             return;
         }
         cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(RING_TIMEOUT + Duration::from_millis(100)).await;
+            cx.background_executor()
+                .timer(RING_TIMEOUT + Duration::from_millis(100))
+                .await;
             let _ = this.update(cx, |vs, cx| {
                 if vs.session.expire_rings() {
                     vs.sync_ringer();
@@ -1607,7 +1925,10 @@ impl VoiceState {
 /// (fixU) The text of a call error in the person's language (the web's
 /// `useVoiceError`); the raw error stays in the log
 pub fn error_text(e: &str) -> String {
-    zrzur_i18n::t(zrzur_voice::rejoin::error_key(&zrzur_voice::rejoin::error_kind(e))).into_owned()
+    zrzur_i18n::t(zrzur_voice::rejoin::error_key(
+        &zrzur_voice::rejoin::error_kind(e),
+    ))
+    .into_owned()
 }
 
 /// (fixU) "Rejoin": join the same channel again after the call ended
@@ -1616,7 +1937,10 @@ pub fn rejoin(state: &Entity<AppState>, cx: &mut App) {
     let Some(v) = get(cx) else { return };
     let (channel, ok) = {
         let vs = v.read(cx);
-        (vs.channel.clone(), vs.phase == Phase::Disconnected && vs.session.can_rejoin)
+        (
+            vs.channel.clone(),
+            vs.phase == Phase::Disconnected && vs.session.can_rejoin,
+        )
     };
     if let (Some(channel), true) = (channel, ok) {
         join_with(state, &channel, How::Fresh, cx);
@@ -1634,7 +1958,9 @@ fn network_back(state: &Entity<AppState>, cx: &mut App) {
             let sid = vs.session.dropped.as_ref()?.session.clone();
             return Some((channel, sid));
         }
-        vs.session.take_lost_session(Instant::now()).map(|sid| (channel, sid))
+        vs.session
+            .take_lost_session(Instant::now())
+            .map(|sid| (channel, sid))
     });
     if let Some((channel, sid)) = next {
         log::info!("voice: the network is back, joining again");
@@ -1654,19 +1980,40 @@ fn on_move(state: &Entity<AppState>, node: &str, from: &str, to: &str, token: &s
     }
     v.update(cx, |vs, _| vs.session.moved());
     let s = state.read(cx);
-    let url = s.config.as_ref().and_then(|c| c.voice_nodes().into_iter().find(|n| n.name == node)).map(|n| n.public_url);
+    let url = s
+        .config
+        .as_ref()
+        .and_then(|c| c.voice_nodes().into_iter().find(|n| n.name == node))
+        .map(|n| n.public_url);
     let server = match s.store.channels.get(to) {
         Some(v0::Channel::TextChannel { server, .. }) => Some(server.clone()),
         _ => None,
     };
-    let looking = matches!(&s.route, crate::state::Route::Channel { channel, .. } if channel == from);
+    let looking =
+        matches!(&s.route, crate::state::Route::Channel { channel, .. } if channel == from);
     match (url, server) {
         (Some(url), Some(server)) if !token.is_empty() => {
             log::info!("voice: moved by a moderator, following");
-            join_with(state, to, How::Moved { url, token: token.to_owned() }, cx);
+            join_with(
+                state,
+                to,
+                How::Moved {
+                    url,
+                    token: token.to_owned(),
+                },
+                cx,
+            );
             if looking {
                 let to = to.to_owned();
-                state.update(cx, |s, cx| s.navigate(crate::state::Route::Channel { server, channel: to }, cx));
+                state.update(cx, |s, cx| {
+                    s.navigate(
+                        crate::state::Route::Channel {
+                            server,
+                            channel: to,
+                        },
+                        cx,
+                    )
+                });
             }
         }
         _ => {
@@ -1680,23 +2027,38 @@ fn on_move(state: &Entity<AppState>, node: &str, from: &str, to: &str, token: &s
 
 /// (fixU) Events that need the app state: moves, the socket back (the
 /// network is back), and a ringing call's toast and taskbar flash
-pub fn on_gateway_state(state: &Entity<AppState>, event: &zrzur_core::types::EventV1, cx: &mut App) {
+pub fn on_gateway_state(
+    state: &Entity<AppState>,
+    event: &zrzur_core::types::EventV1,
+    cx: &mut App,
+) {
     use zrzur_core::types::EventV1;
     match event {
-        EventV1::UserMoveVoiceChannel { node, from, to, token } => on_move(state, node, from, to, token, cx),
+        EventV1::UserMoveVoiceChannel {
+            node,
+            from,
+            to,
+            token,
+        } => on_move(state, node, from, to, token, cx),
         EventV1::Ready { .. } => network_back(state, cx),
         // the room is gone, or you lost it: nobody keeps a call in it,
         // whatever the voice server still does
-        EventV1::ChannelDelete { .. } | EventV1::ChannelGroupLeave { .. } | EventV1::ServerDelete { .. } | EventV1::ServerMemberLeave { .. } => {
+        EventV1::ChannelDelete { .. }
+        | EventV1::ChannelGroupLeave { .. }
+        | EventV1::ServerDelete { .. }
+        | EventV1::ServerMemberLeave { .. } => {
             let call = current_channel(cx);
             if room_lost(call.as_deref(), &state.read(cx).store) {
                 log::info!("voice: the room of the call is gone");
                 leave(cx);
             }
         }
-        EventV1::VoiceCallUpdate { channel_id, initiator_id, ended: false, .. } => {
-            ring_attention(state, channel_id, initiator_id, cx)
-        }
+        EventV1::VoiceCallUpdate {
+            channel_id,
+            initiator_id,
+            ended: false,
+            ..
+        } => ring_attention(state, channel_id, initiator_id, cx),
         _ => {}
     }
 }
@@ -1710,7 +2072,11 @@ fn room_lost(call: Option<&str>, store: &zrzur_core::store::Store) -> bool {
 /// window is not in front, desktop notifications are on, and you are not
 /// on Do Not Disturb (CallRinging: a system notification when the page has
 /// no focus, `callAttention`)
-pub fn ring_wants_attention(notifications_on: bool, do_not_disturb: bool, window_in_front: bool) -> bool {
+pub fn ring_wants_attention(
+    notifications_on: bool,
+    do_not_disturb: bool,
+    window_in_front: bool,
+) -> bool {
     notifications_on && !do_not_disturb && !window_in_front
 }
 
@@ -1718,12 +2084,21 @@ pub fn ring_wants_attention(notifications_on: bool, do_not_disturb: bool, window
 /// taskbar button flashes
 fn ring_attention(state: &Entity<AppState>, channel: &str, initiator: &str, cx: &mut App) {
     let Some(v) = get(cx) else { return };
-    if !v.read(cx).session.rings.iter().any(|r| r.channel == channel) {
+    if !v
+        .read(cx)
+        .session
+        .rings
+        .iter()
+        .any(|r| r.channel == channel)
+    {
         return;
     }
     let s = state.read(cx);
     let dnd = matches!(
-        s.store.me().and_then(|u| u.status.as_ref()).and_then(|st| st.presence.as_ref()),
+        s.store
+            .me()
+            .and_then(|u| u.status.as_ref())
+            .and_then(|st| st.presence.as_ref()),
         Some(v0::Presence::Busy)
     );
     let in_front = cx.active_window().is_some();
@@ -1737,14 +2112,24 @@ fn ring_attention(state: &Entity<AppState>, channel: &str, initiator: &str, cx: 
         Some(v0::Channel::Group { name, icon, .. }) => (
             name.clone(),
             crate::ui::tf("{0} is calling the group", &[crate::ui::arg(caller)]),
-            icon.as_ref().and_then(|f| crate::ui::avatar::file_url(s, f)),
+            icon.as_ref()
+                .and_then(|f| crate::ui::avatar::file_url(s, f)),
         ),
-        Some(_) => (caller, zrzur_i18n::t("is calling you").into_owned(), crate::ui::avatar::user_avatar(s, initiator, None)),
+        Some(_) => (
+            caller,
+            zrzur_i18n::t("is calling you").into_owned(),
+            crate::ui::avatar::user_avatar(s, initiator, None),
+        ),
         None => return,
     };
     match notice {
         Notice::Full => crate::parity::toast::show_call(channel, title, body, picture),
-        Notice::Bare => crate::parity::toast::show_call(channel, zrzur_i18n::t("Incoming call").into_owned(), String::new(), None),
+        Notice::Bare => crate::parity::toast::show_call(
+            channel,
+            zrzur_i18n::t("Incoming call").into_owned(),
+            String::new(),
+            None,
+        ),
         Notice::None => {}
     }
     crate::parity::taskbar::flash();
@@ -1785,7 +2170,8 @@ pub fn start_call(state: &Entity<AppState>, channel: &str, cx: &mut App) {
         let s = state.read(cx);
         let me = s.store.me.clone().unwrap_or_default();
         match s.store.channels.get(channel) {
-            Some(v0::Channel::DirectMessage { recipients, .. }) | Some(v0::Channel::Group { recipients, .. }) => {
+            Some(v0::Channel::DirectMessage { recipients, .. })
+            | Some(v0::Channel::Group { recipients, .. }) => {
                 recipients.iter().filter(|r| **r != me).cloned().collect()
             }
             _ => Vec::new(),
@@ -1801,7 +2187,9 @@ pub fn start_call(state: &Entity<AppState>, channel: &str, cx: &mut App) {
 /// Dev builds: `voice-speak <user id> on|off`: this person is drawn as
 /// speaking, on this computer only and without any microphone.
 pub fn dev_speak(rest: &str, cx: &mut App) {
-    let Some((who, on)) = rest.split_once(' ') else { return };
+    let Some((who, on)) = rest.split_once(' ') else {
+        return;
+    };
     entity(cx).update(cx, |vs, cx| {
         if on == "on" {
             vs.session.speaking.insert(who.to_owned());
@@ -1819,22 +2207,42 @@ pub fn dev_go(state: &Entity<AppState>, rest: &str, cx: &mut App) {
     let mut it = rest.split_whitespace();
     let name = it.next().unwrap_or_default().to_owned();
     let join_too = it.next() == Some("join");
-    let found = state.read(cx).store.channels.iter().find_map(|(id, c)| match c {
-        v0::Channel::TextChannel { name: n, server, .. } if *n == name => Some((server.clone(), id.clone())),
-        _ => None,
-    });
+    let found = state
+        .read(cx)
+        .store
+        .channels
+        .iter()
+        .find_map(|(id, c)| match c {
+            v0::Channel::TextChannel {
+                name: n, server, ..
+            } if *n == name => Some((server.clone(), id.clone())),
+            _ => None,
+        });
     let Some((server, channel)) = found else {
         log::warn!("voice-go: no channel named {name}");
         return;
     };
-    state.update(cx, |s, cx| s.navigate(crate::state::Route::Channel { server, channel: channel.clone() }, cx));
+    state.update(cx, |s, cx| {
+        s.navigate(
+            crate::state::Route::Channel {
+                server,
+                channel: channel.clone(),
+            },
+            cx,
+        )
+    });
     if join_too {
         join(state, &channel, cx);
     }
 }
 
 /// (lane e2ee) The chat of the call moved to a new epoch: the call's key changes (0029)
-pub fn e2ee_call_key(channel: &str, epoch: u64, key: zrzur_cache::Zeroizing<Vec<u8>>, cx: &mut App) {
+pub fn e2ee_call_key(
+    channel: &str,
+    epoch: u64,
+    key: zrzur_cache::Zeroizing<Vec<u8>>,
+    cx: &mut App,
+) {
     let Some(v) = get(cx) else { return };
     let vs = v.read(cx);
     if vs.channel.as_deref() != Some(channel) {
@@ -1855,7 +2263,9 @@ mod tests {
         let mut store = zrzur_core::store::Store::default();
         for id in ["R", "OTHER"] {
             let room = serde_json::json!({"channel_type": "TextChannel", "_id": id, "server": "S", "name": id, "voice": {}});
-            store.channels.insert(id.into(), serde_json::from_value(room).unwrap());
+            store
+                .channels
+                .insert(id.into(), serde_json::from_value(room).unwrap());
         }
         assert!(!super::room_lost(Some("R"), &store));
         store.apply(EventV1::ChannelDelete { id: "OTHER".into() });
@@ -1890,10 +2300,23 @@ mod tests {
     /// (fixU) every call error in the person's language, never raw
     #[test]
     fn call_errors_are_never_raw() {
-        let raw = ["CannotJoinCall (403)", "network: dns error", "HTTP 502: <html>", "engine: signal failure", "CameraFailed", "MoveFailed"];
+        let raw = [
+            "CannotJoinCall (403)",
+            "network: dns error",
+            "HTTP 502: <html>",
+            "engine: signal failure",
+            "CameraFailed",
+            "MoveFailed",
+        ];
         for e in raw {
             let shown = super::error_text(e);
-            assert!(!shown.is_empty() && shown != e && !shown.contains("HTTP") && !shown.contains("network:"), "{e} -> {shown}");
+            assert!(
+                !shown.is_empty()
+                    && shown != e
+                    && !shown.contains("HTTP")
+                    && !shown.contains("network:"),
+                "{e} -> {shown}"
+            );
         }
     }
 }

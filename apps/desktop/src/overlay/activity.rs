@@ -123,9 +123,15 @@ pub fn matches(entry: &Detectable, process: &Process) -> bool {
     if !needs_path(entry) {
         return true;
     }
-    let Some(path) = &process.path else { return false };
+    let Some(path) = &process.path else {
+        return false;
+    };
     let path = norm(path);
-    entry.hint.iter().flatten().any(|hint| path.contains(&norm(hint)))
+    entry
+        .hint
+        .iter()
+        .flatten()
+        .any(|hint| path.contains(&norm(hint)))
 }
 
 /// Off: the person's choice, else off for browsers
@@ -136,14 +142,20 @@ pub fn is_off(entry: &Detectable, o: Option<&Override>) -> bool {
 /// The entry to show from what is running: games before apps, then the
 /// list's order; entries turned off are skipped; renamed ones carry the
 /// person's name
-pub fn detect(processes: &[Process], list: &[Detectable], overrides: &Overrides) -> Option<Detectable> {
+pub fn detect(
+    processes: &[Process],
+    list: &[Detectable],
+    overrides: &Overrides,
+) -> Option<Detectable> {
     let usable: Vec<Detectable> = list
         .iter()
         .filter(|e| !is_off(e, overrides.get(&e.id)))
-        .map(|e| match overrides.get(&e.id).and_then(|o| o.name.clone()) {
-            Some(name) => Detectable { name, ..e.clone() },
-            None => e.clone(),
-        })
+        .map(
+            |e| match overrides.get(&e.id).and_then(|o| o.name.clone()) {
+                Some(name) => Detectable { name, ..e.clone() },
+                None => e.clone(),
+            },
+        )
         .collect();
     let games = usable.iter().filter(|e| e.category == "game");
     let others = usable.iter().filter(|e| e.category != "game");
@@ -156,7 +168,12 @@ pub fn detect(processes: &[Process], list: &[Detectable], overrides: &Overrides)
 }
 
 /// The stored override after a change, `None` when nothing differs
-pub fn next_override(entry: &Detectable, before: Option<&Override>, name: Option<&str>, off: Option<bool>) -> Option<Override> {
+pub fn next_override(
+    entry: &Detectable,
+    before: Option<&Override>,
+    name: Option<&str>,
+    off: Option<bool>,
+) -> Option<Override> {
     let mut next = before.cloned().unwrap_or_default();
     if let Some(name) = name {
         let name: String = name.trim().chars().take(128).collect();
@@ -222,7 +239,12 @@ mod procs {
         fn Process32NextW(snap: *mut c_void, entry: *mut ProcessEntry32W) -> i32;
         fn CloseHandle(h: *mut c_void) -> i32;
         fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut c_void;
-        fn QueryFullProcessImageNameW(h: *mut c_void, flags: u32, buf: *mut u16, len: *mut u32) -> i32;
+        fn QueryFullProcessImageNameW(
+            h: *mut c_void,
+            flags: u32,
+            buf: *mut u16,
+            len: *mut u32,
+        ) -> i32;
     }
 
     pub fn list() -> Vec<Process> {
@@ -237,10 +259,18 @@ mod procs {
             e.dw_size = std::mem::size_of::<ProcessEntry32W>() as u32;
             let mut more = Process32FirstW(snap, &mut e) != 0;
             while more {
-                let len = e.sz_exe_file.iter().position(|c| *c == 0).unwrap_or(e.sz_exe_file.len());
+                let len = e
+                    .sz_exe_file
+                    .iter()
+                    .position(|c| *c == 0)
+                    .unwrap_or(e.sz_exe_file.len());
                 let name = String::from_utf16_lossy(&e.sz_exe_file[..len]);
                 if e.th32_process_id > 0 && !name.is_empty() {
-                    out.push(Process { pid: e.th32_process_id, name, path: None });
+                    out.push(Process {
+                        pid: e.th32_process_id,
+                        name,
+                        path: None,
+                    });
                 }
                 more = Process32NextW(snap, &mut e) != 0;
             }
@@ -279,17 +309,25 @@ mod procs {
     }
 
     pub fn list() -> Vec<Process> {
-        let Ok(dir) = std::fs::read_dir("/proc") else { return Vec::new() };
+        let Ok(dir) = std::fs::read_dir("/proc") else {
+            return Vec::new();
+        };
         let mut out = Vec::new();
         for e in dir.flatten() {
-            let Some(pid) = e.file_name().to_str().and_then(|n| n.parse::<u32>().ok()) else { continue };
+            let Some(pid) = e.file_name().to_str().and_then(|n| n.parse::<u32>().ok()) else {
+                continue;
+            };
             let name = path_of(pid).as_deref().and_then(base).or_else(|| {
                 let cmd = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
                 let first = cmd.split(|b| *b == 0).next()?;
                 base(&String::from_utf8_lossy(first))
             });
             if let Some(name) = name {
-                out.push(Process { pid, name, path: None });
+                out.push(Process {
+                    pid,
+                    name,
+                    path: None,
+                });
             }
         }
         out
@@ -297,7 +335,11 @@ mod procs {
 
     pub fn path_of(pid: u32) -> Option<String> {
         let p = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
-        Some(p.to_string_lossy().trim_end_matches(" (deleted)").to_owned())
+        Some(
+            p.to_string_lossy()
+                .trim_end_matches(" (deleted)")
+                .to_owned(),
+        )
     }
 }
 
@@ -321,14 +363,20 @@ mod procs {
                 let l = l.trim_start();
                 let (pid, comm) = l.split_once(' ')?;
                 let name = comm.trim().rsplit('/').next()?.to_owned();
-                Some(Process { pid: pid.parse().ok()?, name, path: None })
+                Some(Process {
+                    pid: pid.parse().ok()?,
+                    name,
+                    path: None,
+                })
             })
             .filter(|p| p.pid > 0 && !p.name.is_empty())
             .collect()
     }
 
     pub fn path_of(pid: u32) -> Option<String> {
-        let p = ps(&["-o", "comm=", "-p", &pid.to_string()]).trim().to_owned();
+        let p = ps(&["-o", "comm=", "-p", &pid.to_string()])
+            .trim()
+            .to_owned();
         p.starts_with('/').then_some(p)
     }
 }
@@ -347,18 +395,32 @@ mod procs {
 /// One running program (the window in front, for the overlay)
 pub fn process_of(pid: u32) -> Option<Process> {
     let path = procs::path_of(pid)?;
-    let name = path.rsplit(['\\', '/']).next().filter(|n| !n.is_empty())?.to_owned();
-    Some(Process { pid, name, path: Some(path) })
+    let name = path
+        .rsplit(['\\', '/'])
+        .next()
+        .filter(|n| !n.is_empty())?
+        .to_owned();
+    Some(Process {
+        pid,
+        name,
+        path: Some(path),
+    })
 }
 
 /// Does one of these programs run? (`names` in small letters)
 pub fn running(names: &[&str]) -> bool {
-    procs::list().iter().any(|p| names.contains(&p.name.to_lowercase().as_str()))
+    procs::list()
+        .iter()
+        .any(|p| names.contains(&p.name.to_lowercase().as_str()))
 }
 
 /// The processes, with paths only for the names an entry needs them for
 fn scan() -> Vec<Process> {
-    let needing: HashSet<String> = shipped_list().iter().filter(|e| needs_path(e)).flat_map(names_for).collect();
+    let needing: HashSet<String> = shipped_list()
+        .iter()
+        .filter(|e| needs_path(e))
+        .flat_map(names_for)
+        .collect();
     let mut all = procs::list();
     for p in &mut all {
         if needing.contains(&p.name.to_lowercase()) {
@@ -415,9 +477,17 @@ impl Added {
         Detectable {
             id: self.id.clone(),
             name: self.name.clone(),
-            category: if self.kind == "Playing" { "game".into() } else { "app".into() },
+            category: if self.kind == "Playing" {
+                "game".into()
+            } else {
+                "app".into()
+            },
             kind: self.kind.clone(),
-            exe: Exe { win: Some(vec![self.exe.to_lowercase()]), mac: Some(vec![self.exe.to_lowercase()]), linux: Some(vec![self.exe.to_lowercase()]) },
+            exe: Exe {
+                win: Some(vec![self.exe.to_lowercase()]),
+                mac: Some(vec![self.exe.to_lowercase()]),
+                linux: Some(vec![self.exe.to_lowercase()]),
+            },
             hint: None,
             url: None,
             icon: None,
@@ -428,14 +498,24 @@ impl Added {
 
 /// Zrzur's list and the programs added by hand
 pub fn full_list(choices: &Choices) -> Vec<Detectable> {
-    shipped_list().iter().cloned().chain(choices.added.iter().map(Added::entry)).collect()
+    shipped_list()
+        .iter()
+        .cloned()
+        .chain(choices.added.iter().map(Added::entry))
+        .collect()
 }
 
 impl Default for Choices {
     fn default() -> Self {
         // (lane toggles, Maher 2026-12-15) off until the person turns it on:
         // no process scan, no local pipe, no extension port
-        Self { detection: false, overrides: Overrides::new(), added: Vec::new(), apps: Vec::new(), paired_origins: Vec::new() }
+        Self {
+            detection: false,
+            overrides: Overrides::new(),
+            added: Vec::new(),
+            apps: Vec::new(),
+            paired_origins: Vec::new(),
+        }
     }
 }
 
@@ -488,7 +568,10 @@ pub fn init(state: Entity<AppState>, cx: &mut App) -> Entity<Activity> {
     if let Some(e) = get(cx) {
         return e;
     }
-    let choices = std::fs::read_to_string(choices_file()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    let choices = std::fs::read_to_string(choices_file())
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
     let e = cx.new(|_| Activity {
         state,
         sharing: None,
@@ -513,12 +596,20 @@ pub fn init(state: Entity<AppState>, cx: &mut App) -> Entity<Activity> {
 }
 
 fn now_ms() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 /// Whether the instance has rich presence on (`features.rich_presence`)
 fn rich_presence(state: &AppState) -> bool {
-    state.config.as_ref().and_then(|c| c.features.get("rich_presence")).and_then(Value::as_bool).unwrap_or(false)
+    state
+        .config
+        .as_ref()
+        .and_then(|c| c.features.get("rich_presence"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
 }
 
 impl Activity {
@@ -532,7 +623,9 @@ impl Activity {
         }
         let sends = self.sender.reconnected(now_ms());
         self.send_all(sends, cx);
-        let Some(api) = self.state.read(cx).api.clone() else { return };
+        let Some(api) = self.state.read(cx).api.clone() else {
+            return;
+        };
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
             let privacy = run(async move { api.privacy_get().await }).await;
             let on = matches!(&privacy, Ok(Ok(v)) if v.get("share_activity").and_then(Value::as_bool) == Some(true));
@@ -591,22 +684,27 @@ impl Activity {
         if self._scan.is_some() {
             return;
         }
-        self._scan = Some(cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-            loop {
-                let found = cx.background_executor().spawn(async move { scan() }).await;
-                if this.update(cx, |this, cx| this.apply(&found, cx)).is_err() {
-                    return;
+        self._scan = Some(
+            cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+                loop {
+                    let found = cx.background_executor().spawn(async move { scan() }).await;
+                    if this.update(cx, |this, cx| this.apply(&found, cx)).is_err() {
+                        return;
+                    }
+                    cx.background_executor().timer(SCAN_EVERY).await;
                 }
-                cx.background_executor().timer(SCAN_EVERY).await;
-            }
-        }));
+            }),
+        );
     }
 
     fn apply(&mut self, processes: &[Process], cx: &mut Context<Self>) {
         let full = full_list(&self.choices);
         let list = &full[..];
-        let running: HashSet<String> =
-            list.iter().filter(|e| processes.iter().any(|p| matches(e, p))).map(|e| e.id.clone()).collect();
+        let running: HashSet<String> = list
+            .iter()
+            .filter(|e| processes.iter().any(|p| matches(e, p)))
+            .map(|e| e.id.clone())
+            .collect();
         // what "Add a program" offers: running programs no entry knows
         let mut addable: Vec<String> = processes
             .iter()
@@ -621,7 +719,8 @@ impl Activity {
             cx.notify();
         }
         let found = detect(processes, list, &self.choices.overrides);
-        let changed = found.as_ref().map(|e| (&e.id, &e.name)) != self.detected.as_ref().map(|e| (&e.id, &e.name));
+        let changed = found.as_ref().map(|e| (&e.id, &e.name))
+            != self.detected.as_ref().map(|e| (&e.id, &e.name));
         if running != self.running {
             self.running = running;
             cx.notify();
@@ -629,7 +728,12 @@ impl Activity {
         if !changed {
             return;
         }
-        self.since = found.as_ref().map(|_| (chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true), Instant::now()));
+        self.since = found.as_ref().map(|_| {
+            (
+                chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+                Instant::now(),
+            )
+        });
         self.detected = found;
         self.push(cx);
     }
@@ -641,8 +745,16 @@ impl Activity {
             return Some(v);
         }
         self.detected.as_ref().map(|e| {
-            let renamed = self.choices.overrides.get(&e.id).is_some_and(|o| o.name.is_some());
-            desktop_activity(e, renamed, &self.since.as_ref().map(|s| s.0.clone()).unwrap_or_default())
+            let renamed = self
+                .choices
+                .overrides
+                .get(&e.id)
+                .is_some_and(|o| o.name.is_some());
+            desktop_activity(
+                e,
+                renamed,
+                &self.since.as_ref().map(|s| s.0.clone()).unwrap_or_default(),
+            )
         })
     }
 
@@ -660,7 +772,8 @@ impl Activity {
 
     fn send_all(&mut self, sends: Vec<(Source, Option<Value>)>, cx: &mut Context<Self>) {
         for (source, activity) in sends {
-            let msg = json!({ "type": "SetActivity", "source": source.as_str(), "activity": activity });
+            let msg =
+                json!({ "type": "SetActivity", "source": source.as_str(), "activity": activity });
             match serde_json::from_value::<zrzur_core::types::ClientMessage>(msg) {
                 Ok(m) => self.state.read(cx).socket_send(m),
                 Err(e) => log::warn!("activity: not sent: {e}"),
@@ -681,8 +794,12 @@ impl Activity {
 
     /// The server refused the last value of a source
     pub fn refused(&mut self, error: &Value) {
-        let retry = (error.get("type").and_then(Value::as_str) == Some("RateLimited"))
-            .then(|| error.get("retry_after").and_then(Value::as_i64).unwrap_or(0));
+        let retry = (error.get("type").and_then(Value::as_str) == Some("RateLimited")).then(|| {
+            error
+                .get("retry_after")
+                .and_then(Value::as_i64)
+                .unwrap_or(0)
+        });
         self.sender.refused(Source::Desktop, retry, now_ms());
     }
 
@@ -701,9 +818,17 @@ impl Activity {
     }
 
     /// Turn an entry on or off, or rename it
-    pub fn set_entry(&mut self, id: &str, name: Option<&str>, off: Option<bool>, cx: &mut Context<Self>) {
+    pub fn set_entry(
+        &mut self,
+        id: &str,
+        name: Option<&str>,
+        off: Option<bool>,
+        cx: &mut Context<Self>,
+    ) {
         let full = full_list(&self.choices);
-        let Some(entry) = full.iter().find(|e| e.id == id) else { return };
+        let Some(entry) = full.iter().find(|e| e.id == id) else {
+            return;
+        };
         match next_override(entry, self.choices.overrides.get(id), name, off) {
             Some(o) => self.choices.overrides.insert(id.to_owned(), o),
             None => self.choices.overrides.remove(id),
@@ -724,10 +849,25 @@ impl Activity {
             return;
         }
         let id = format!("app:{}", exe.to_lowercase());
-        let kind = if ["Playing", "Using", "Listening", "Watching"].contains(&kind) { kind } else { "Playing" };
-        let name = if name.is_empty() { exe.trim_end_matches(".exe").trim_end_matches(".EXE").to_owned() } else { name };
+        let kind = if ["Playing", "Using", "Listening", "Watching"].contains(&kind) {
+            kind
+        } else {
+            "Playing"
+        };
+        let name = if name.is_empty() {
+            exe.trim_end_matches(".exe")
+                .trim_end_matches(".EXE")
+                .to_owned()
+        } else {
+            name
+        };
         self.choices.added.retain(|a| a.id != id);
-        self.choices.added.push(Added { id, name, kind: kind.to_owned(), exe: exe.to_owned() });
+        self.choices.added.push(Added {
+            id,
+            name,
+            kind: kind.to_owned(),
+            exe: exe.to_owned(),
+        });
         self.save();
         self._scan = None;
         self.detected = None;
@@ -749,15 +889,20 @@ impl Activity {
     /// Share your activity on/off (`PATCH /users/@me/privacy`)
     pub fn toggle_sharing(&mut self, cx: &mut Context<Self>) {
         let on = self.sharing != Some(true);
-        let Some(api) = self.state.read(cx).api.clone() else { return };
+        let Some(api) = self.state.read(cx).api.clone() else {
+            return;
+        };
         self.set_sharing(Some(on), cx);
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-            let r = run(async move { api.privacy_edit(json!({ "share_activity": on })).await }).await;
+            let r =
+                run(async move { api.privacy_edit(json!({ "share_activity": on })).await }).await;
             let answer = match r {
                 Ok(Ok(v)) => v.get("share_activity").and_then(Value::as_bool),
                 _ => Some(!on),
             };
-            let _ = this.update(cx, |this, cx| this.set_sharing(Some(answer == Some(true)), cx));
+            let _ = this.update(cx, |this, cx| {
+                this.set_sharing(Some(answer == Some(true)), cx)
+            });
         })
         .detach();
     }
@@ -787,36 +932,65 @@ mod tests {
     use super::*;
 
     fn p(name: &str, path: Option<&str>) -> Process {
-        Process { pid: 1, name: name.into(), path: path.map(Into::into) }
+        Process {
+            pid: 1,
+            name: name.into(),
+            path: path.map(Into::into),
+        }
     }
 
     #[test]
     fn the_list_loads_and_games_come_first() {
         let list = shipped_list();
         assert!(list.len() > 50);
-        let cs2 = list.iter().find(|e| e.id == "game.counter-strike-2").unwrap();
+        let cs2 = list
+            .iter()
+            .find(|e| e.id == "game.counter-strike-2")
+            .unwrap();
         // the hint needs the path
         assert!(!matches(cs2, &p("cs2.exe", None)));
-        assert!(matches(cs2, &p("CS2.EXE", Some("D:\\Steam\\steamapps\\common\\cs2.exe"))));
+        assert!(matches(
+            cs2,
+            &p("CS2.EXE", Some("D:\\Steam\\steamapps\\common\\cs2.exe"))
+        ));
     }
 
     #[test]
     fn entries_turned_off_or_renamed() {
         let list = shipped_list();
-        let cs2 = list.iter().find(|e| e.id == "game.counter-strike-2").unwrap().clone();
+        let cs2 = list
+            .iter()
+            .find(|e| e.id == "game.counter-strike-2")
+            .unwrap()
+            .clone();
         let running = [p("cs2.exe", Some("C:/steamapps/cs2.exe"))];
-        assert_eq!(detect(&running, list, &Overrides::new()).map(|e| e.id), Some(cs2.id.clone()));
+        assert_eq!(
+            detect(&running, list, &Overrides::new()).map(|e| e.id),
+            Some(cs2.id.clone())
+        );
         let mut o = Overrides::new();
-        o.insert(cs2.id.clone(), next_override(&cs2, None, Some("Secret"), None).unwrap());
-        assert_eq!(detect(&running, list, &o).map(|e| e.name), Some("Secret".into()));
-        o.insert(cs2.id.clone(), next_override(&cs2, None, None, Some(true)).unwrap());
+        o.insert(
+            cs2.id.clone(),
+            next_override(&cs2, None, Some("Secret"), None).unwrap(),
+        );
+        assert_eq!(
+            detect(&running, list, &o).map(|e| e.name),
+            Some("Secret".into())
+        );
+        o.insert(
+            cs2.id.clone(),
+            next_override(&cs2, None, None, Some(true)).unwrap(),
+        );
         assert!(detect(&running, list, &o).is_none());
         assert!(next_override(&cs2, None, None, Some(false)).is_none());
     }
 
     #[test]
     fn what_others_see() {
-        let e = shipped_list().iter().find(|e| e.id == "game.counter-strike-2").unwrap();
+        let e = shipped_list()
+            .iter()
+            .find(|e| e.id == "game.counter-strike-2")
+            .unwrap();
         let v = desktop_activity(e, false, "2026-12-15T00:00:00.000Z");
         assert_eq!(v["type"], "Playing");
         assert_eq!(v["buttons"][0]["label"], "store.steampowered.com");
@@ -830,9 +1004,14 @@ mod tests {
 impl Activity {
     fn start_rpc(&mut self, cx: &mut Context<Self>) {
         let (tx, mut rx) = futures::channel::mpsc::unbounded::<super::rpc::Event>();
-        let Some(server) = super::rpc::Server::start(tx.clone()) else { return };
+        let Some(server) = super::rpc::Server::start(tx.clone()) else {
+            return;
+        };
         self.rpc = Some(server);
-        self.pairing.lock().unwrap_or_else(|e| e.into_inner()).paired = self.choices.paired_origins.clone();
+        self.pairing
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .paired = self.choices.paired_origins.clone();
         self.ext = super::ws::ExtServer::start(self.pairing.clone(), tx);
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
             use futures::StreamExt as _;
@@ -847,7 +1026,12 @@ impl Activity {
 
     fn on_rpc(&mut self, ev: super::rpc::Event, cx: &mut Context<Self>) {
         match ev {
-            super::rpc::Event::Activity { conn, client_id, pid, activity } => {
+            super::rpc::Event::Activity {
+                conn,
+                client_id,
+                pid,
+                activity,
+            } => {
                 // (secfix) `pid` is the pipe's other end as the system names it
                 let exe = pid.and_then(procs::path_of);
                 // the program's file name names a new app
@@ -857,9 +1041,13 @@ impl Activity {
                     None
                 };
                 let name = name
-                    .or_else(|| exe
-                    .as_deref()
-                    .and_then(|p| std::path::Path::new(p).file_stem().map(|s| s.to_string_lossy().into_owned())))
+                    .or_else(|| {
+                        exe.as_deref().and_then(|p| {
+                            std::path::Path::new(p)
+                                .file_stem()
+                                .map(|s| s.to_string_lossy().into_owned())
+                        })
+                    })
                     .or_else(|| activity.as_ref().and_then(|a| a.name.clone()))
                     .unwrap_or_else(|| client_id.clone());
                 match self.choices.apps.iter_mut().find(|a| a.id == client_id) {
@@ -875,7 +1063,11 @@ impl Activity {
                     }
                     // (secfix) the id was seen from another program: its
                     // reports are not this app's (the choice stays with the first)
-                    Some(seen) if seen.exe.is_some() && exe.is_some() && !same_path(seen.exe.as_deref(), exe.as_deref()) => {
+                    Some(seen)
+                        if seen.exe.is_some()
+                            && exe.is_some()
+                            && !same_path(seen.exe.as_deref(), exe.as_deref()) =>
+                    {
                         log::info!("activity: an app id reported from another program; ignored");
                         return;
                     }
@@ -886,7 +1078,11 @@ impl Activity {
                     Some(_) => {}
                 }
                 // the same thing keeps the time it started
-                let before = self.rpc_sources.iter().find(|(c, ..)| *c == conn).map(|(.., a)| (a.name.clone(), a.started_at.clone()));
+                let before = self
+                    .rpc_sources
+                    .iter()
+                    .find(|(c, ..)| *c == conn)
+                    .map(|(.., a)| (a.name.clone(), a.started_at.clone()));
                 self.rpc_sources.retain(|(c, ..)| *c != conn);
                 if let Some(mut a) = activity {
                     if let Some((n, at)) = before {
@@ -921,11 +1117,12 @@ impl Activity {
     /// The newest report of an app the person allowed
     fn rpc_value(&self) -> Option<Value> {
         // (secfix) see `same_path`: decisions belong to (id, program)
-        let (_, id, name, a) = self
-            .rpc_sources
-            .iter()
-            .rev()
-            .find(|(_, id, ..)| self.choices.apps.iter().any(|x| &x.id == id && x.decided && !x.blocked))?;
+        let (_, id, name, a) = self.rpc_sources.iter().rev().find(|(_, id, ..)| {
+            self.choices
+                .apps
+                .iter()
+                .any(|x| &x.id == id && x.decided && !x.blocked)
+        })?;
         let mut a = a.clone();
         if a.name.is_none() {
             a.name = Some(name.clone());
@@ -954,7 +1151,11 @@ impl Activity {
         self.choices.apps.retain(|a| a.id != id);
         if id == super::ws::EXTENSION_ID {
             self.choices.paired_origins.clear();
-            self.pairing.lock().unwrap_or_else(|e| e.into_inner()).paired.clear();
+            self.pairing
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .paired
+                .clear();
         }
         self.save();
         self.push(cx);
@@ -966,11 +1167,16 @@ impl Activity {
         {
             let mut p = self.pairing.lock().unwrap_or_else(|e| e.into_inner());
             p.misses = 0;
-            p.code = Some((super::ws::new_pairing_code(), Instant::now() + super::ws::PAIRING_FOR));
+            p.code = Some((
+                super::ws::new_pairing_code(),
+                Instant::now() + super::ws::PAIRING_FOR,
+            ));
         }
         // the shown code goes away by itself when it runs out
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-            cx.background_executor().timer(super::ws::PAIRING_FOR + Duration::from_secs(1)).await;
+            cx.background_executor()
+                .timer(super::ws::PAIRING_FOR + Duration::from_secs(1))
+                .await;
             let _ = this.update(cx, |_, cx| cx.notify());
         })
         .detach();
@@ -984,7 +1190,10 @@ impl Activity {
 
     /// The code shown now, if any
     pub fn pairing_code(&self) -> Option<String> {
-        self.pairing.lock().unwrap_or_else(|e| e.into_inner()).code()
+        self.pairing
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .code()
     }
 
     /// The extension's port, while it listens

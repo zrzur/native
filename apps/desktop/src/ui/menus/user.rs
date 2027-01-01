@@ -38,7 +38,13 @@ pub struct UserMenuTarget {
 
 /// Opens it at `at`. Official accounts have no menu but a DM's pin and
 /// notifications; a person whose account is not loaded has none.
-pub fn open_user_menu(state: &Entity<AppState>, target: UserMenuTarget, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
+pub fn open_user_menu(
+    state: &Entity<AppState>,
+    target: UserMenuTarget,
+    at: Point<Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+) {
     prefs::ensure(state, cx);
     let st = state.clone();
     let build: Build = Rc::new(move |_, cx| Menu::new(entries(&st, &target, cx)));
@@ -46,18 +52,31 @@ pub fn open_user_menu(state: &Entity<AppState>, target: UserMenuTarget, at: Poin
 }
 
 fn in_timeout(member: &v0::Member) -> bool {
-    member.timeout.as_ref().is_some_and(|t| t.to_unix_timestamp_ms() > chrono::Utc::now().timestamp_millis())
+    member
+        .timeout
+        .as_ref()
+        .is_some_and(|t| t.to_unix_timestamp_ms() > chrono::Utc::now().timestamp_millis())
 }
 
 fn entries(state: &Entity<AppState>, target: &UserMenuTarget, cx: &mut App) -> Vec<Entry> {
     let s = state.read(cx);
-    let Some(user) = s.store.user(&target.user).cloned() else { return vec![] };
+    let Some(user) = s.store.user(&target.user).cloned() else {
+        return vec![];
+    };
     let me = s.store.me.clone().unwrap_or_default();
     let is_self = user.id == me;
     let uid = user.id.clone();
-    let channel = target.channel.as_ref().and_then(|c| s.store.channels.get(c)).cloned();
+    let channel = target
+        .channel
+        .as_ref()
+        .and_then(|c| s.store.channels.get(c))
+        .cloned();
     let is_dm = matches!(channel, Some(v0::Channel::DirectMessage { .. }));
-    let member = target.server.as_ref().and_then(|sv| s.store.member(sv, &uid)).cloned();
+    let member = target
+        .server
+        .as_ref()
+        .and_then(|sv| s.store.member(sv, &uid))
+        .cloned();
     let server = target.server.clone().filter(|_| member.is_some());
     let mut out: Vec<Entry> = Vec::new();
 
@@ -85,7 +104,11 @@ fn entries(state: &Entity<AppState>, target: &UserMenuTarget, cx: &mut App) -> V
         out.push(
             Item::new("user-mute", t("Mute").into_owned())
                 .filled_icon("mic_off", muted)
-                .action(if muted { "check_box" } else { "check_box_outline_blank" })
+                .action(if muted {
+                    "check_box"
+                } else {
+                    "check_box_outline_blank"
+                })
                 .keep_open()
                 .on(move |_, cx| {
                     shared::set_user_muted(&u, !muted, cx);
@@ -109,7 +132,11 @@ fn entries(state: &Entity<AppState>, target: &UserMenuTarget, cx: &mut App) -> V
         out.push(
             Item::new("stream-mute", t("Mute screen share").into_owned())
                 .filled_icon("mic_off", muted)
-                .action(if muted { "check_box" } else { "check_box_outline_blank" })
+                .action(if muted {
+                    "check_box"
+                } else {
+                    "check_box_outline_blank"
+                })
                 .keep_open()
                 .on(move |_, cx| {
                     crate::voice::toggle_stream_sound(&u, cx);
@@ -124,10 +151,28 @@ fn entries(state: &Entity<AppState>, target: &UserMenuTarget, cx: &mut App) -> V
     if !crate::ui::profile::is_open_for(&uid, cx) {
         let (st, u, sv) = (state.clone(), uid.clone(), server.clone());
         out.push(
-            Item::new("profile", if target.from_profile { t("View full profile") } else { t("Profile") }.into_owned())
-                .icon("account_circle")
-                .on(move |w, cx| hooks::open(Dialog::UserProfile { user: u.clone(), server: sv.clone() }, w, cx, &st))
-                .into(),
+            Item::new(
+                "profile",
+                if target.from_profile {
+                    t("View full profile")
+                } else {
+                    t("Profile")
+                }
+                .into_owned(),
+            )
+            .icon("account_circle")
+            .on(move |w, cx| {
+                hooks::open(
+                    Dialog::UserProfile {
+                        user: u.clone(),
+                        server: sv.clone(),
+                    },
+                    w,
+                    cx,
+                    &st,
+                )
+            })
+            .into(),
         );
     }
     if target.from_profile && is_self {
@@ -137,7 +182,15 @@ fn entries(state: &Entity<AppState>, target: &UserMenuTarget, cx: &mut App) -> V
             Item::new("edit-profile", t("Edit profile").into_owned())
                 .icon("edit")
                 .on(move |w, cx| match &sv {
-                    Some(sv) => hooks::open(Dialog::ServerIdentity { server: sv.clone(), user: me2.clone() }, w, cx, &st),
+                    Some(sv) => hooks::open(
+                        Dialog::ServerIdentity {
+                            server: sv.clone(),
+                            user: me2.clone(),
+                        },
+                        w,
+                        cx,
+                        &st,
+                    ),
                     None => hooks::open(Dialog::UserSettingsProfile, w, cx, &st),
                 })
                 .into(),
@@ -157,12 +210,32 @@ fn entries(state: &Entity<AppState>, target: &UserMenuTarget, cx: &mut App) -> V
         && let Some(mention) = target.mention.clone()
     {
         let u = uid.clone();
-        out.push(Item::new("mention", t("Mention").into_owned()).icon("alternate_email").on(move |w, cx| mention(&u, w, cx)).into());
+        out.push(
+            Item::new("mention", t("Mention").into_owned())
+                .icon("alternate_email")
+                .on(move |w, cx| mention(&u, w, cx))
+                .into(),
+        );
     }
     {
-        let channel_for_apps = target.context_message.as_ref().and(target.channel.clone()).or(target.channel.clone()).or_else(|| s.current_channel());
-        let server_for_apps = target.server.clone().or_else(|| s.current_server().map(str::to_owned));
-        if let Some(apps) = apps_entries(state, "User", server_for_apps.as_deref(), channel_for_apps.as_deref(), &uid, cx) {
+        let channel_for_apps = target
+            .context_message
+            .as_ref()
+            .and(target.channel.clone())
+            .or(target.channel.clone())
+            .or_else(|| s.current_channel());
+        let server_for_apps = target
+            .server
+            .clone()
+            .or_else(|| s.current_server().map(str::to_owned));
+        if let Some(apps) = apps_entries(
+            state,
+            "User",
+            server_for_apps.as_deref(),
+            channel_for_apps.as_deref(),
+            &uid,
+            cx,
+        ) {
             out.push(apps);
         }
     }
@@ -177,7 +250,16 @@ fn entries(state: &Entity<AppState>, target: &UserMenuTarget, cx: &mut App) -> V
             Item::new("close-dm", t("Close chat").into_owned())
                 .icon("close")
                 .destructive()
-                .on(move |w, cx| hooks::open(Dialog::DeleteChannel { channel: cid.clone() }, w, cx, &st))
+                .on(move |w, cx| {
+                    hooks::open(
+                        Dialog::DeleteChannel {
+                            channel: cid.clone(),
+                        },
+                        w,
+                        cx,
+                        &st,
+                    )
+                })
                 .into(),
         );
         out.extend(notification_entries(state, c, cx));
@@ -189,7 +271,11 @@ fn entries(state: &Entity<AppState>, target: &UserMenuTarget, cx: &mut App) -> V
             let inferior = perm::inferior_to_me(s, sv, &uid);
             let have = |p: P| perm::server(s, sv, p);
             (
-                if is_self { have(P::ChangeNickname) || have(P::ChangeAvatar) } else { (have(P::ManageNicknames) || have(P::RemoveAvatars)) && inferior },
+                if is_self {
+                    have(P::ChangeNickname) || have(P::ChangeAvatar)
+                } else {
+                    (have(P::ManageNicknames) || have(P::RemoveAvatars)) && inferior
+                },
                 perm::is_owner(s, sv) || (have(P::AssignRoles) && (is_self || inferior)),
                 !is_self && have(P::TimeoutMembers) && inferior,
                 !is_self && have(P::KickMembers) && inferior,
@@ -204,10 +290,28 @@ fn entries(state: &Entity<AppState>, target: &UserMenuTarget, cx: &mut App) -> V
         if show_identity && let Some(sv) = &server {
             let (st, sv, u) = (state.clone(), sv.clone(), uid.clone());
             out.push(
-                Item::new("edit-identity", if is_self { t("Edit your identity") } else { t("Edit identity") }.into_owned())
-                    .icon("user-edit")
-                    .on(move |w, cx| hooks::open(Dialog::ServerIdentity { server: sv.clone(), user: u.clone() }, w, cx, &st))
-                    .into(),
+                Item::new(
+                    "edit-identity",
+                    if is_self {
+                        t("Edit your identity")
+                    } else {
+                        t("Edit identity")
+                    }
+                    .into_owned(),
+                )
+                .icon("user-edit")
+                .on(move |w, cx| {
+                    hooks::open(
+                        Dialog::ServerIdentity {
+                            server: sv.clone(),
+                            user: u.clone(),
+                        },
+                        w,
+                        cx,
+                        &st,
+                    )
+                })
+                .into(),
             );
         }
         if can_edit_roles && let Some(sv) = &server {
@@ -215,7 +319,17 @@ fn entries(state: &Entity<AppState>, target: &UserMenuTarget, cx: &mut App) -> V
             out.push(
                 Item::new("edit-roles", t("Edit roles").into_owned())
                     .icon("assignment_ind")
-                    .on(move |w, cx| hooks::open(Dialog::UserProfileRoles { server: sv.clone(), user: u.clone() }, w, cx, &st))
+                    .on(move |w, cx| {
+                        hooks::open(
+                            Dialog::UserProfileRoles {
+                                server: sv.clone(),
+                                user: u.clone(),
+                            },
+                            w,
+                            cx,
+                            &st,
+                        )
+                    })
                     .into(),
             );
         }
@@ -233,7 +347,9 @@ fn entries(state: &Entity<AppState>, target: &UserMenuTarget, cx: &mut App) -> V
                 out.push(
                     Item::new("add-friend", t("Add friend").into_owned())
                         .icon("person_add_alt")
-                        .on(move |_, cx| st.update(cx, |s, cx| s.relation(Relation::Request, &tag, cx)))
+                        .on(move |_, cx| {
+                            st.update(cx, |s, cx| s.relation(Relation::Request, &tag, cx))
+                        })
                         .into(),
                 );
             }
@@ -242,7 +358,9 @@ fn entries(state: &Entity<AppState>, target: &UserMenuTarget, cx: &mut App) -> V
                 out.push(
                     Item::new("accept-friend", t("Accept friend request").into_owned())
                         .icon("person_add_alt")
-                        .on(move |_, cx| st.update(cx, |s, cx| s.relation(Relation::Accept, &u, cx)))
+                        .on(move |_, cx| {
+                            st.update(cx, |s, cx| s.relation(Relation::Accept, &u, cx))
+                        })
                         .into(),
                 );
                 let (st, u) = (state.clone(), uid.clone());
@@ -250,7 +368,9 @@ fn entries(state: &Entity<AppState>, target: &UserMenuTarget, cx: &mut App) -> V
                     Item::new("reject-friend", t("Reject friend request").into_owned())
                         .icon("cancel")
                         .destructive()
-                        .on(move |_, cx| st.update(cx, |s, cx| s.relation(Relation::Remove, &u, cx)))
+                        .on(move |_, cx| {
+                            st.update(cx, |s, cx| s.relation(Relation::Remove, &u, cx))
+                        })
                         .into(),
                 );
             }
@@ -260,7 +380,9 @@ fn entries(state: &Entity<AppState>, target: &UserMenuTarget, cx: &mut App) -> V
                     Item::new("cancel-friend", t("Cancel friend request").into_owned())
                         .icon("cancel")
                         .destructive()
-                        .on(move |_, cx| st.update(cx, |s, cx| s.relation(Relation::Remove, &u, cx)))
+                        .on(move |_, cx| {
+                            st.update(cx, |s, cx| s.relation(Relation::Remove, &u, cx))
+                        })
                         .into(),
                 );
             }
@@ -283,7 +405,17 @@ fn entries(state: &Entity<AppState>, target: &UserMenuTarget, cx: &mut App) -> V
                 Item::new("remove-member", t("Remove member").into_owned())
                     .icon("person_remove")
                     .destructive()
-                    .on(move |w, cx| hooks::open(Dialog::RemoveMember { group: g.clone(), user: u.clone() }, w, cx, &st))
+                    .on(move |w, cx| {
+                        hooks::open(
+                            Dialog::RemoveMember {
+                                group: g.clone(),
+                                user: u.clone(),
+                            },
+                            w,
+                            cx,
+                            &st,
+                        )
+                    })
                     .into(),
             );
         }
@@ -294,7 +426,17 @@ fn entries(state: &Entity<AppState>, target: &UserMenuTarget, cx: &mut App) -> V
                     Item::new("timeout", t("Timeout member").into_owned())
                         .icon("schedule")
                         .destructive()
-                        .on(move |w, cx| hooks::open(Dialog::TimeoutMember { server: sv.clone(), user: u.clone() }, w, cx, &st))
+                        .on(move |w, cx| {
+                            hooks::open(
+                                Dialog::TimeoutMember {
+                                    server: sv.clone(),
+                                    user: u.clone(),
+                                },
+                                w,
+                                cx,
+                                &st,
+                            )
+                        })
                         .into(),
                 );
             }
@@ -304,7 +446,17 @@ fn entries(state: &Entity<AppState>, target: &UserMenuTarget, cx: &mut App) -> V
                     Item::new("remove-timeout", t("Remove timeout").into_owned())
                         .icon("timer_off")
                         .destructive()
-                        .on(move |w, cx| hooks::open(Dialog::RemoveTimeout { server: sv.clone(), user: u.clone() }, w, cx, &st))
+                        .on(move |w, cx| {
+                            hooks::open(
+                                Dialog::RemoveTimeout {
+                                    server: sv.clone(),
+                                    user: u.clone(),
+                                },
+                                w,
+                                cx,
+                                &st,
+                            )
+                        })
                         .into(),
                 );
             }
@@ -314,7 +466,17 @@ fn entries(state: &Entity<AppState>, target: &UserMenuTarget, cx: &mut App) -> V
                     Item::new("kick", t("Kick member").into_owned())
                         .icon("person_remove")
                         .destructive()
-                        .on(move |w, cx| hooks::open(Dialog::KickMember { server: sv.clone(), user: u.clone() }, w, cx, &st))
+                        .on(move |w, cx| {
+                            hooks::open(
+                                Dialog::KickMember {
+                                    server: sv.clone(),
+                                    user: u.clone(),
+                                },
+                                w,
+                                cx,
+                                &st,
+                            )
+                        })
                         .into(),
                 );
             }
@@ -324,7 +486,17 @@ fn entries(state: &Entity<AppState>, target: &UserMenuTarget, cx: &mut App) -> V
                     Item::new("ban", t("Ban member").into_owned())
                         .icon("gavel")
                         .destructive()
-                        .on(move |w, cx| hooks::open(Dialog::BanMember { server: sv.clone(), user: u.clone() }, w, cx, &st))
+                        .on(move |w, cx| {
+                            hooks::open(
+                                Dialog::BanMember {
+                                    server: sv.clone(),
+                                    user: u.clone(),
+                                },
+                                w,
+                                cx,
+                                &st,
+                            )
+                        })
                         .into(),
                 );
             }
@@ -343,7 +515,17 @@ fn entries(state: &Entity<AppState>, target: &UserMenuTarget, cx: &mut App) -> V
             Item::new("ban-user", t("Ban user").into_owned())
                 .icon("gavel")
                 .destructive()
-                .on(move |w, cx| hooks::open(Dialog::BanNonMember { server: sv.clone(), user: u.clone() }, w, cx, &st))
+                .on(move |w, cx| {
+                    hooks::open(
+                        Dialog::BanNonMember {
+                            server: sv.clone(),
+                            user: u.clone(),
+                        },
+                        w,
+                        cx,
+                        &st,
+                    )
+                })
                 .into(),
         );
     }
@@ -364,10 +546,22 @@ fn entries(state: &Entity<AppState>, target: &UserMenuTarget, cx: &mut App) -> V
         let ignored = prefs::is_ignored(cx, &uid);
         let (st, u) = (state.clone(), uid.clone());
         out.push(
-            Item::new("ignore", if ignored { t("Stop ignoring") } else { t("Ignore") }.into_owned())
-                .icon(if ignored { "visibility" } else { "visibility_off" })
-                .on(move |_, cx| prefs::toggle_ignore(&st, &u, cx))
-                .into(),
+            Item::new(
+                "ignore",
+                if ignored {
+                    t("Stop ignoring")
+                } else {
+                    t("Ignore")
+                }
+                .into_owned(),
+            )
+            .icon(if ignored {
+                "visibility"
+            } else {
+                "visibility_off"
+            })
+            .on(move |_, cx| prefs::toggle_ignore(&st, &u, cx))
+            .into(),
         );
         if rel != R::Blocked {
             let (st, u) = (state.clone(), uid.clone());
@@ -387,7 +581,11 @@ fn entries(state: &Entity<AppState>, target: &UserMenuTarget, cx: &mut App) -> V
                     .into(),
             );
         }
-        let effect = user.style.as_ref().and_then(|st| st.effect.clone()).and_then(|e| e.strip_prefix("c:").map(str::to_owned));
+        let effect = user
+            .style
+            .as_ref()
+            .and_then(|st| st.effect.clone())
+            .and_then(|e| e.strip_prefix("c:").map(str::to_owned));
         if let Some(effect) = effect {
             let st = state.clone();
             out.push(
@@ -411,12 +609,29 @@ fn entries(state: &Entity<AppState>, target: &UserMenuTarget, cx: &mut App) -> V
             );
         }
         if !user.privileged {
-            let (st, u, m, name) = (state.clone(), uid.clone(), target.context_message.clone(), user.username.clone());
+            let (st, u, m, name) = (
+                state.clone(),
+                uid.clone(),
+                target.context_message.clone(),
+                user.username.clone(),
+            );
             out.push(
                 Item::new("report-user", t("Report user").into_owned())
                     .icon("report")
                     .destructive()
-                    .on(move |w, cx| hooks::open(Dialog::ReportContent { kind: "User", id: u.clone(), message: m.clone(), label: Some(name.clone()) }, w, cx, &st))
+                    .on(move |w, cx| {
+                        hooks::open(
+                            Dialog::ReportContent {
+                                kind: "User",
+                                id: u.clone(),
+                                message: m.clone(),
+                                label: Some(name.clone()),
+                            },
+                            w,
+                            cx,
+                            &st,
+                        )
+                    })
                     .into(),
             );
         }
@@ -426,7 +641,12 @@ fn entries(state: &Entity<AppState>, target: &UserMenuTarget, cx: &mut App) -> V
     if target.from_profile || prefs::copy_id() {
         out.push(Entry::Divider);
         let u = uid.clone();
-        out.push(Item::new("copy-id", t("Copy user ID").into_owned()).icon("badge").on(move |_, cx| copy(cx, u.clone())).into());
+        out.push(
+            Item::new("copy-id", t("Copy user ID").into_owned())
+                .icon("badge")
+                .on(move |_, cx| copy(cx, u.clone()))
+                .into(),
+        );
     }
     out
 }

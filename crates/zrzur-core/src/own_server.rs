@@ -27,7 +27,13 @@ pub const OLDEST: (u32, u32) = (26, 5);
 pub const DEFAULT_NAME: &str = "zrzur.com";
 
 /// Addresses people may type for Zrzur's own server.
-const OWN_NAMES: [&str; 5] = ["zrzur.com", "www.zrzur.com", "app.zrzur.com", "api.zrzur.com", "zrzur.cc"];
+const OWN_NAMES: [&str; 5] = [
+    "zrzur.com",
+    "www.zrzur.com",
+    "app.zrzur.com",
+    "api.zrzur.com",
+    "zrzur.cc",
+];
 
 /// Why a typed address cannot be used at all (nothing was asked yet).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,7 +59,9 @@ pub struct ServerAddress {
 impl ServerAddress {
     /// Zrzur's own server: nothing to look up
     pub fn is_default(&self) -> bool {
-        self.candidates.first().is_some_and(|c| is_default_server(c))
+        self.candidates
+            .first()
+            .is_some_and(|c| is_default_server(c))
     }
 
     pub fn candidates(&self) -> &[String] {
@@ -76,7 +84,10 @@ pub fn shown_host(api: &str) -> String {
     if is_default_server(api) {
         return DEFAULT_NAME.to_owned();
     }
-    Url::parse(api).ok().and_then(|u| host_and_port(&u)).unwrap_or_else(|| api.to_owned())
+    Url::parse(api)
+        .ok()
+        .and_then(|u| host_and_port(&u))
+        .unwrap_or_else(|| api.to_owned())
 }
 
 /// True when a shown host has letters of another alphabet in it (`xn--…`).
@@ -107,23 +118,42 @@ pub fn parse(typed: &str) -> Result<ServerAddress, AddressError> {
     }
     // an IPv6 address without its brackets
     let bare_v6 = authority.parse::<std::net::Ipv6Addr>().is_ok();
-    let rest = if bare_v6 { format!("[{authority}]{}", &rest[authority.len()..]) } else { rest.to_owned() };
+    let rest = if bare_v6 {
+        format!("[{authority}]{}", &rest[authority.len()..])
+    } else {
+        rest.to_owned()
+    };
 
-    let mut url = Url::parse(&format!("{}://{rest}", scheme.as_deref().unwrap_or("https"))).map_err(|_| AddressError::Invalid)?;
+    let mut url = Url::parse(&format!(
+        "{}://{rest}",
+        scheme.as_deref().unwrap_or("https")
+    ))
+    .map_err(|_| AddressError::Invalid)?;
     if !url.username().is_empty() || url.password().is_some() {
         return Err(AddressError::Credentials);
     }
     // `example.org.` is the same host
-    if let Some(host) = url.host_str().and_then(|h| h.strip_suffix('.')).map(str::to_owned) {
-        url.set_host(Some(&host)).map_err(|_| AddressError::Invalid)?;
+    if let Some(host) = url
+        .host_str()
+        .and_then(|h| h.strip_suffix('.'))
+        .map(str::to_owned)
+    {
+        url.set_host(Some(&host))
+            .map_err(|_| AddressError::Invalid)?;
     }
     let plain_ok = is_private_host(&url);
     if scheme.as_deref() == Some("http") && !plain_ok {
         return Err(AddressError::NotEncrypted);
     }
-    let host = url.host_str().filter(|h| !h.is_empty()).ok_or(AddressError::Invalid)?;
+    let host = url
+        .host_str()
+        .filter(|h| !h.is_empty())
+        .ok_or(AddressError::Invalid)?;
     if url.port().is_none() && OWN_NAMES.contains(&host) {
-        return Ok(ServerAddress { host: DEFAULT_NAME.to_owned(), candidates: vec![DEFAULT_API.to_owned()] });
+        return Ok(ServerAddress {
+            host: DEFAULT_NAME.to_owned(),
+            candidates: vec![DEFAULT_API.to_owned()],
+        });
     }
 
     // where the API may be: under `/api` of what was typed, there itself,
@@ -133,7 +163,12 @@ pub fn parse(typed: &str) -> Result<ServerAddress, AddressError> {
     if path.ends_with("/api") {
         paths.push(path);
     } else {
-        for p in [format!("{path}/api"), path, "/api".to_owned(), String::new()] {
+        for p in [
+            format!("{path}/api"),
+            path,
+            "/api".to_owned(),
+            String::new(),
+        ] {
             if !paths.contains(&p) {
                 paths.push(p);
             }
@@ -147,15 +182,24 @@ pub fn parse(typed: &str) -> Result<ServerAddress, AddressError> {
         None => &["https"],
     };
     // the port as typed: `:80` and `:443` mean something else per scheme
-    let typed_port = url.port().or_else(|| authority.rsplit_once(':').filter(|_| !bare_v6).and_then(|(_, p)| p.parse().ok()));
+    let typed_port = url.port().or_else(|| {
+        authority
+            .rsplit_once(':')
+            .filter(|_| !bare_v6)
+            .and_then(|(_, p)| p.parse().ok())
+    });
     let mut candidates = Vec::new();
     for scheme in schemes {
         let port = typed_port.map(|p| format!(":{p}")).unwrap_or_default();
-        let origin = Url::parse(&format!("{scheme}://{host}{port}")).map_err(|_| AddressError::Invalid)?;
+        let origin =
+            Url::parse(&format!("{scheme}://{host}{port}")).map_err(|_| AddressError::Invalid)?;
         let origin = origin.origin().ascii_serialization();
         candidates.extend(paths.iter().map(|p| format!("{origin}{p}")));
     }
-    Ok(ServerAddress { host: host_and_port(&url).ok_or(AddressError::Invalid)?, candidates })
+    Ok(ServerAddress {
+        host: host_and_port(&url).ok_or(AddressError::Invalid)?,
+        candidates,
+    })
 }
 
 /// A Zrzur server, found and new enough.
@@ -214,7 +258,11 @@ pub fn read_root(body: &[u8]) -> Result<String, CheckError> {
     if !root.get("features").is_some_and(Value::is_object) {
         return Err(CheckError::NotZrzur);
     }
-    let (year, release, patch) = root.get("zrzur").and_then(Value::as_str).and_then(version_numbers).ok_or(CheckError::NotZrzur)?;
+    let (year, release, patch) = root
+        .get("zrzur")
+        .and_then(Value::as_str)
+        .and_then(version_numbers)
+        .ok_or(CheckError::NotZrzur)?;
     let version = format!("{year}.{release}.{patch}");
     if (year, release) < OLDEST {
         return Err(CheckError::TooOld { version });
@@ -231,10 +279,15 @@ fn is_certificate(error: &(dyn std::error::Error + 'static)) -> bool {
     let mut next = Some(error);
     while let Some(e) = next {
         if let Some(tls) = e.downcast_ref::<rustls::Error>() {
-            return matches!(tls, rustls::Error::InvalidCertificate(_) | rustls::Error::NoCertificatesPresented);
+            return matches!(
+                tls,
+                rustls::Error::InvalidCertificate(_) | rustls::Error::NoCertificatesPresented
+            );
         }
         // an io::Error hands out the source of what it holds, not itself
-        if let Some(inner) = e.downcast_ref::<std::io::Error>().and_then(|io| io.get_ref())
+        if let Some(inner) = e
+            .downcast_ref::<std::io::Error>()
+            .and_then(|io| io.get_ref())
             && is_certificate(inner)
         {
             return true;
@@ -249,17 +302,29 @@ async fn ask(client: &reqwest::Client, api: &str) -> Result<(String, String), Ch
     let start = Url::parse(&format!("{api}/")).map_err(|_| CheckError::NotZrzur)?;
     let mut url = start.clone();
     for _ in 0..=MAX_HOPS {
-        let mut res = client
-            .get(url.clone())
-            .send()
-            .await
-            .map_err(|e| if is_certificate(&e) { CheckError::Certificate } else { CheckError::Unreachable })?;
+        let mut res = client.get(url.clone()).send().await.map_err(|e| {
+            if is_certificate(&e) {
+                CheckError::Certificate
+            } else {
+                CheckError::Unreachable
+            }
+        })?;
         if res.status().is_redirection() {
-            let to = res.headers().get(reqwest::header::LOCATION).and_then(|l| l.to_str().ok()).and_then(|l| url.join(l).ok());
-            let Some(to) = to else { return Err(CheckError::NotZrzur) };
+            let to = res
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .and_then(|l| l.to_str().ok())
+                .and_then(|l| url.join(l).ok());
+            let Some(to) = to else {
+                return Err(CheckError::NotZrzur);
+            };
             if !crate::net_policy::redirect_allowed(&start, &to) {
                 let same_host = to.host_str() == start.host_str();
-                let to = if same_host { Some(to.origin().ascii_serialization()) } else { host_and_port(&to) };
+                let to = if same_host {
+                    Some(to.origin().ascii_serialization())
+                } else {
+                    host_and_port(&to)
+                };
                 return Err(to.map_or(CheckError::NotZrzur, |to| CheckError::Moved { to }));
             }
             url = to;
@@ -303,7 +368,12 @@ pub async fn check(address: &ServerAddress) -> Result<Found, CheckError> {
         match ask(&client, api).await {
             Ok((api, version)) => {
                 let encrypted = api.starts_with("https://");
-                return Ok(Found { host: shown_host(&api), api, version, encrypted });
+                return Ok(Found {
+                    host: shown_host(&api),
+                    api,
+                    version,
+                    encrypted,
+                });
             }
             Err(e) => {
                 if matches!(e, CheckError::Unreachable | CheckError::Certificate) {
@@ -333,15 +403,32 @@ mod tests {
 
     #[test]
     fn hosts_with_and_without_a_scheme() {
-        let both = ["https://chat.example.org/api".to_owned(), "https://chat.example.org".to_owned()];
-        for typed in ["chat.example.org", " chat.example.org ", "https://chat.example.org", "HTTPS://Chat.Example.ORG/", "chat.example.org."] {
+        let both = [
+            "https://chat.example.org/api".to_owned(),
+            "https://chat.example.org".to_owned(),
+        ];
+        for typed in [
+            "chat.example.org",
+            " chat.example.org ",
+            "https://chat.example.org",
+            "HTTPS://Chat.Example.ORG/",
+            "chat.example.org.",
+        ] {
             let (host, at) = found(typed);
             assert_eq!(host, "chat.example.org", "{typed}");
             assert_eq!(at, both, "{typed}");
         }
         assert_eq!(parse(""), Err(AddressError::Empty));
         assert_eq!(parse("   "), Err(AddressError::Empty));
-        for bad in ["https://", "chat example.org", "chat.exa\nmple.org", "ftp://chat.example.org", "zrzur://chat.example.org", "javascript://x", "a..b:x"] {
+        for bad in [
+            "https://",
+            "chat example.org",
+            "chat.exa\nmple.org",
+            "ftp://chat.example.org",
+            "zrzur://chat.example.org",
+            "javascript://x",
+            "a..b:x",
+        ] {
             assert_eq!(parse(bad), Err(AddressError::Invalid), "{bad}");
         }
     }
@@ -350,11 +437,20 @@ mod tests {
     fn ports_and_paths() {
         let (host, at) = found("chat.example.org:8443");
         assert_eq!(host, "chat.example.org:8443");
-        assert_eq!(at, ["https://chat.example.org:8443/api", "https://chat.example.org:8443"]);
+        assert_eq!(
+            at,
+            [
+                "https://chat.example.org:8443/api",
+                "https://chat.example.org:8443"
+            ]
+        );
         assert_eq!(found("https://chat.example.org:443").0, "chat.example.org");
         assert_eq!(parse("chat.example.org:99999"), Err(AddressError::Invalid));
         // the API's own address, and a pasted page
-        assert_eq!(found("https://chat.example.org/api/").1, ["https://chat.example.org/api"]);
+        assert_eq!(
+            found("https://chat.example.org/api/").1,
+            ["https://chat.example.org/api"]
+        );
         assert_eq!(
             found("https://chat.example.org/login/create?x=1#y").1,
             [
@@ -379,7 +475,10 @@ mod tests {
         }
         // an @ after the host is only a path
         assert_eq!(found("chat.example.org/@x").0, "chat.example.org");
-        assert_eq!(found("https://chat.example.org\\@evil.example").0, "chat.example.org");
+        assert_eq!(
+            found("https://chat.example.org\\@evil.example").0,
+            "chat.example.org"
+        );
     }
 
     #[test]
@@ -400,12 +499,24 @@ mod tests {
 
     #[test]
     fn plain_http_only_on_private_networks() {
-        assert_eq!(parse("http://chat.example.org"), Err(AddressError::NotEncrypted));
+        assert_eq!(
+            parse("http://chat.example.org"),
+            Err(AddressError::NotEncrypted)
+        );
         assert_eq!(parse("http://8.8.8.8"), Err(AddressError::NotEncrypted));
         assert_eq!(parse("http://172.32.0.1"), Err(AddressError::NotEncrypted));
-        assert_eq!(parse("http://localhost.evil.example"), Err(AddressError::NotEncrypted));
-        assert_eq!(parse("http://192.168.1.5.evil.example"), Err(AddressError::NotEncrypted));
-        assert_eq!(found("http://192.168.1.5").1, ["http://192.168.1.5/api", "http://192.168.1.5"]);
+        assert_eq!(
+            parse("http://localhost.evil.example"),
+            Err(AddressError::NotEncrypted)
+        );
+        assert_eq!(
+            parse("http://192.168.1.5.evil.example"),
+            Err(AddressError::NotEncrypted)
+        );
+        assert_eq!(
+            found("http://192.168.1.5").1,
+            ["http://192.168.1.5/api", "http://192.168.1.5"]
+        );
         // no scheme: TLS is tried first
         assert_eq!(
             found("192.168.1.5:8080").1,
@@ -417,8 +528,16 @@ mod tests {
             ]
         );
         assert_eq!(found("localhost:80").1[2], "http://localhost/api");
-        assert_eq!(found("https://10.0.0.2").1, ["https://10.0.0.2/api", "https://10.0.0.2"]);
-        assert!(found("chat.example.org").1.iter().all(|a| a.starts_with("https://")));
+        assert_eq!(
+            found("https://10.0.0.2").1,
+            ["https://10.0.0.2/api", "https://10.0.0.2"]
+        );
+        assert!(
+            found("chat.example.org")
+                .1
+                .iter()
+                .all(|a| a.starts_with("https://"))
+        );
     }
 
     #[test]
@@ -426,7 +545,10 @@ mod tests {
         assert_eq!(found("[2001:db8::1]").1[0], "https://[2001:db8::1]/api");
         assert_eq!(found("2001:db8::1").0, "[2001:db8::1]");
         assert_eq!(found("[2001:db8::1]:8443").0, "[2001:db8::1]:8443");
-        assert_eq!(parse("http://[2001:db8::1]"), Err(AddressError::NotEncrypted));
+        assert_eq!(
+            parse("http://[2001:db8::1]"),
+            Err(AddressError::NotEncrypted)
+        );
         assert_eq!(found("http://[::1]:54702").1[1], "http://[::1]:54702");
         assert_eq!(found("http://[fd12::5]").0, "[fd12::5]");
         assert_eq!(found("::1").1.len(), 4);
@@ -434,7 +556,13 @@ mod tests {
 
     #[test]
     fn zrzur_itself() {
-        for typed in ["zrzur.com", "https://app.zrzur.com/login", "www.zrzur.com", "https://api.zrzur.com/", "ZRZUR.com"] {
+        for typed in [
+            "zrzur.com",
+            "https://app.zrzur.com/login",
+            "www.zrzur.com",
+            "https://api.zrzur.com/",
+            "ZRZUR.com",
+        ] {
             let a = parse(typed).unwrap();
             assert!(a.is_default(), "{typed}");
             assert_eq!(a.host, DEFAULT_NAME);
@@ -443,32 +571,59 @@ mod tests {
             assert!(!parse(typed).unwrap().is_default(), "{typed}");
         }
         assert_eq!(shown_host(DEFAULT_API), "zrzur.com");
-        assert_eq!(shown_host("https://chat.example.org/api"), "chat.example.org");
+        assert_eq!(
+            shown_host("https://chat.example.org/api"),
+            "chat.example.org"
+        );
         assert_eq!(shown_host("http://127.0.0.1:54702"), "127.0.0.1:54702");
     }
 
     #[test]
     fn roots() {
-        let root = |v: &str| read_root(format!(r#"{{"zrzur":"{v}","features":{{}},"ws":"wss://x"}}"#).as_bytes());
+        let root = |v: &str| {
+            read_root(format!(r#"{{"zrzur":"{v}","features":{{}},"ws":"wss://x"}}"#).as_bytes())
+        };
         assert_eq!(root("26.5.0"), Ok("26.5.0".into()));
         assert_eq!(root("27.1.0-beta.2"), Ok("27.1.0".into()));
-        assert_eq!(root("26.4.1"), Err(CheckError::TooOld { version: "26.4.1".into() }));
-        assert_eq!(root("0.15.5"), Err(CheckError::TooOld { version: "0.15.5".into() }));
+        assert_eq!(
+            root("26.4.1"),
+            Err(CheckError::TooOld {
+                version: "26.4.1".into()
+            })
+        );
+        assert_eq!(
+            root("0.15.5"),
+            Err(CheckError::TooOld {
+                version: "0.15.5".into()
+            })
+        );
         assert_eq!(root("new"), Err(CheckError::NotZrzur));
         assert_eq!(root("99.9.9.9"), Err(CheckError::NotZrzur));
         // another project of the same family, a page, another service
-        assert_eq!(read_root(br#"{"revolt":"0.15.5","features":{}}"#), Err(CheckError::NotZrzur));
+        assert_eq!(
+            read_root(br#"{"revolt":"0.15.5","features":{}}"#),
+            Err(CheckError::NotZrzur)
+        );
         assert_eq!(read_root(b"<!doctype html>"), Err(CheckError::NotZrzur));
-        assert_eq!(read_root(br#"{"zrzur":"27.0.0"}"#), Err(CheckError::NotZrzur));
+        assert_eq!(
+            read_root(br#"{"zrzur":"27.0.0"}"#),
+            Err(CheckError::NotZrzur)
+        );
     }
 
     #[test]
     fn certificate_errors_are_told_apart() {
         let bad = rustls::Error::InvalidCertificate(rustls::CertificateError::Expired);
         assert!(is_certificate(&std::io::Error::other(bad.clone())));
-        assert!(is_certificate(&std::io::Error::other(std::io::Error::other(bad))));
-        assert!(!is_certificate(&std::io::Error::other(rustls::Error::HandshakeNotComplete)));
-        assert!(!is_certificate(&std::io::Error::from(std::io::ErrorKind::ConnectionRefused)));
+        assert!(is_certificate(&std::io::Error::other(
+            std::io::Error::other(bad)
+        )));
+        assert!(!is_certificate(&std::io::Error::other(
+            rustls::Error::HandshakeNotComplete
+        )));
+        assert!(!is_certificate(&std::io::Error::from(
+            std::io::ErrorKind::ConnectionRefused
+        )));
     }
 
     /// A small server: `answer(path)` gives the whole response. Returns its
@@ -483,7 +638,9 @@ mod tests {
         let log = seen.clone();
         tokio::spawn(async move {
             loop {
-                let Ok((mut s, _)) = listener.accept().await else { return };
+                let Ok((mut s, _)) = listener.accept().await else {
+                    return;
+                };
                 let mut buf = vec![0u8; 4096];
                 let n = s.read(&mut buf).await.unwrap_or(0);
                 let request = String::from_utf8_lossy(&buf[..n]).to_string();
@@ -496,11 +653,16 @@ mod tests {
     }
 
     fn ok(body: &str) -> String {
-        format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+        format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
     }
 
     fn to(location: &str) -> String {
-        format!("HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+        format!(
+            "HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        )
     }
 
     const ROOT: &str = r#"{"zrzur":"27.0.0","features":{},"ws":"ws://x"}"#;
@@ -511,14 +673,34 @@ mod tests {
 
     #[tokio::test]
     async fn finds_the_api_under_api_or_at_the_root() {
-        let (port, seen) = serve(|p| ok(if p == "/api/" { ROOT } else { "<!doctype html>" })).await;
+        let (port, seen) = serve(|p| {
+            ok(if p == "/api/" {
+                ROOT
+            } else {
+                "<!doctype html>"
+            })
+        })
+        .await;
         let f = look(port).await.unwrap();
         assert_eq!(f.api, format!("http://127.0.0.1:{port}/api"));
-        assert_eq!((f.host, f.version.as_str(), f.encrypted), (format!("127.0.0.1:{port}"), "27.0.0", false));
+        assert_eq!(
+            (f.host, f.version.as_str(), f.encrypted),
+            (format!("127.0.0.1:{port}"), "27.0.0", false)
+        );
         assert_eq!(*seen.lock(), ["/api/"]);
 
-        let (port, seen) = serve(|p| if p == "/" { ok(ROOT) } else { "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into() }).await;
-        assert_eq!(look(port).await.unwrap().api, format!("http://127.0.0.1:{port}"));
+        let (port, seen) = serve(|p| {
+            if p == "/" {
+                ok(ROOT)
+            } else {
+                "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into()
+            }
+        })
+        .await;
+        assert_eq!(
+            look(port).await.unwrap().api,
+            format!("http://127.0.0.1:{port}")
+        );
         assert_eq!(*seen.lock(), ["/api/", "/"]);
     }
 
@@ -526,11 +708,19 @@ mod tests {
     async fn another_address_is_named_and_not_followed() {
         let (other, seen) = serve(|_| ok(ROOT)).await;
         let (port, _) = serve(move |_| to(&format!("http://localhost:{other}/api/"))).await;
-        assert_eq!(look(port).await, Err(CheckError::Moved { to: format!("localhost:{other}") }));
+        assert_eq!(
+            look(port).await,
+            Err(CheckError::Moved {
+                to: format!("localhost:{other}")
+            })
+        );
         assert!(seen.lock().is_empty(), "the other address was never asked");
         // the same address: followed, and that is where the API is
         let (port, _) = serve(|p| if p == "/v1/" { ok(ROOT) } else { to("/v1/") }).await;
-        assert_eq!(look(port).await.unwrap().api, format!("http://127.0.0.1:{port}/v1"));
+        assert_eq!(
+            look(port).await.unwrap().api,
+            format!("http://127.0.0.1:{port}/v1")
+        );
         // round in circles
         let (port, _) = serve(|_| to("/again")).await;
         assert_eq!(look(port).await, Err(CheckError::NotZrzur));
@@ -540,8 +730,20 @@ mod tests {
     async fn why_not() {
         let (port, _) = serve(|_| ok("<!doctype html>")).await;
         assert_eq!(look(port).await, Err(CheckError::NotZrzur));
-        let (port, _) = serve(|p| ok(if p == "/api/" { r#"{"zrzur":"26.3.6","features":{}}"# } else { "x" })).await;
-        assert_eq!(look(port).await, Err(CheckError::TooOld { version: "26.3.6".into() }));
+        let (port, _) = serve(|p| {
+            ok(if p == "/api/" {
+                r#"{"zrzur":"26.3.6","features":{}}"#
+            } else {
+                "x"
+            })
+        })
+        .await;
+        assert_eq!(
+            look(port).await,
+            Err(CheckError::TooOld {
+                version: "26.3.6".into()
+            })
+        );
         // nobody listens there
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
