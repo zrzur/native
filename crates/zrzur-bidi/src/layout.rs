@@ -436,7 +436,13 @@ where
         .filter(|&(pos, _)| !after_leading_slash(text, pos))
         .collect();
 
-    let wraps = max_width.is_finite();
+    // A line that fits as a whole stays whole. Its words measured one by one
+    // add up to a little more than the line itself (kerning, rounding), so a
+    // box exactly as wide as its text lost the last word to a second line.
+    let wraps = max_width.is_finite() && {
+        let content = hard.start..trim_end(text, hard.clone());
+        content.is_empty() || measure(&text[content.clone()], content) > max_width + EPSILON
+    };
     let mut lines = Vec::new();
     let mut line_start = hard.start;
     let mut width = 0.0f32;

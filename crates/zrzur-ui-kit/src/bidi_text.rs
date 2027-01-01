@@ -62,6 +62,9 @@ pub struct Chips {
 /// Discord's 4 px; never a square box.
 pub const CHIP_RADIUS: f32 = 4.;
 
+/// How far a background without padding reaches past its words.
+const CHIP_REACH: f32 = 1.5;
+
 /// Height of a text background for text `font_size` high in a line
 /// `line_height` high: the text's own box (1.3 em) and 1 px above and
 /// below, so the backgrounds of two lines never touch.
@@ -333,6 +336,12 @@ impl Element for BidiText {
                 (None, AvailableSpace::MaxContent) => f32::INFINITY,
             };
             let reuse = slot.borrow().as_ref().is_some_and(|p| p.fits(&key, width));
+            // how narrow could it be: asked between the other questions, and
+            // not what is painted, so the layout at hand is kept
+            if !reuse && width == 0. && slot.borrow().is_some() {
+                let narrow = prepare_lines(&key, width, one_line, window);
+                return size(px(narrow.content_width().ceil()), px(line_height * narrow.layout.lines.len() as f32));
+            }
             if !reuse {
                 *slot.borrow_mut() = Some(prepare_lines(&key, width, one_line, window));
             }
@@ -593,7 +602,9 @@ fn prepare(key: &Key, width: f32, window: &mut Window) -> Prepared {
                 // one invisible space stands for the picture
                 let mut space = spans_in(&key.spans, run.range.clone()).next().map(|(_, tr)| tr.clone()).unwrap_or_else(|| key.spans[0].1.clone());
                 space.len = 1;
-                space.background_color = None;
+                // a picture inside a mention or an opened spoiler stands on
+                // the same background as the words beside it
+                let background = space.background_color.take();
                 space.underline = None;
                 space.strikethrough = None;
                 let shaped = text_system.shape_line(SharedString::from(" "), key.font_size, &[space], None);
@@ -608,7 +619,7 @@ fn prepare(key: &Key, width: f32, window: &mut Window) -> Prepared {
                     dy: 0.,
                     pad: (0., 0.),
                     font_size: f32::from(key.font_size),
-                    background: None,
+                    background,
                 });
                 continue;
             }
@@ -698,22 +709,28 @@ fn chip_pads(chips: &[(Range<usize>, bool)], range: &Range<usize>, pad: f32) -> 
 /// The rounded backgrounds of a layout: (line, left, right, colour,
 /// height), one per run of touching pieces of one colour on a line, so a
 /// code span or a mention is one chip even where the bidi layout or the
-/// font fallback split it into pieces.
+/// font fallback split it into pieces. An end without room of its own
+/// reaches [`CHIP_REACH`] into the space beside it: no letter touches the edge.
 fn chip_rects(pieces: &[Piece], line_height: f32) -> Vec<(usize, f32, f32, Hsla, f32)> {
-    let mut sorted: Vec<&Piece> = pieces.iter().filter(|p| p.background.is_some() && p.object.is_none()).collect();
+    let mut sorted: Vec<&Piece> = pieces.iter().filter(|p| p.background.is_some()).collect();
     sorted.sort_by(|a, b| a.line.cmp(&b.line).then(a.x.total_cmp(&b.x)));
     let mut out: Vec<(usize, f32, f32, Hsla, f32)> = Vec::new();
+    // where the last piece itself ends: two mentions with a space between
+    // them stay two
+    let mut ended = f32::MIN;
     for p in sorted {
         let Some(colour) = p.background else { continue };
-        let (left, right) = (p.x - p.pad.0, p.x + p.width + p.pad.1);
+        let reach = |pad: f32| if pad > 0. { pad } else { CHIP_REACH };
+        let (left, right) = (p.x - reach(p.pad.0), p.x + p.width + reach(p.pad.1));
         let height = chip_height(p.font_size.max(0.), line_height);
         match out.last_mut() {
-            Some(last) if last.0 == p.line && last.3 == colour && (left - last.2).abs() < 1. => {
+            Some(last) if last.0 == p.line && last.3 == colour && (p.x - p.pad.0 - ended).abs() < 1. => {
                 last.2 = right;
                 last.4 = last.4.max(height);
             }
             _ => out.push((p.line, left, right, colour, height)),
         }
+        ended = p.x + p.width + p.pad.1;
     }
     out
 }
@@ -923,11 +940,15 @@ mod tests {
         let rects = chip_rects(&pieces, 20.);
         assert_eq!(rects.len(), 2);
         assert_eq!((rects[0].0, rects[0].1, rects[0].2), (0, 0., 66.));
-        assert_eq!((rects[1].0, rects[1].1, rects[1].2), (1, 0., 50.));
+        assert_eq!((rects[1].0, rects[1].1, rects[1].2), (1, -CHIP_REACH, 50. + CHIP_REACH));
         assert_eq!(rects[0].4, 18.);
         // a gap between two spans: two chips
         let apart = vec![piece(0, 4., 20., (4., 4.), code), piece(0, 40., 20., (4., 4.), code)];
         assert_eq!(chip_rects(&apart, 20.).len(), 2);
+        // two mentions with a space between them: two chips that do not touch
+        let two = chip_rects(&[piece(0, 0., 20., (0., 0.), mention), piece(0, 24., 20., (0., 0.), mention)], 20.);
+        assert_eq!(two.len(), 2);
+        assert!(two[0].2 < two[1].1);
         // a right-to-left run gives its pieces right to left: still one chip
         let rtl = vec![piece(0, 42., 20., (0., 4.), code), piece(0, 4., 38., (4., 0.), code)];
         assert_eq!(chip_rects(&rtl, 20.).len(), 1);

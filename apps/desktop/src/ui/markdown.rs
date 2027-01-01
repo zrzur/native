@@ -75,7 +75,7 @@ const COMMAND_LINK: &str = "zrzur-command:";
 /// `🔊 name` for voice, `@name` for a DM; `None` for one we cannot see.
 fn channel_label(cx: &Ctx, channel: &str) -> Option<String> {
     match cx.store.channels.get(channel) {
-        Some(v0::Channel::TextChannel { name, voice, .. }) => Some(format!("{}{name}", if voice.is_some() { "🔊 " } else { "#" })),
+        Some(v0::Channel::TextChannel { name, voice, .. }) => Some(format!("{}{name}", if voice.is_some() { VOICE_SIGN } else { "#" })),
         Some(v0::Channel::Group { name, .. }) => Some(format!("#{name}")),
         Some(v0::Channel::DirectMessage { recipients, .. }) => {
             let me = cx.store.me.as_deref().unwrap_or_default();
@@ -134,7 +134,12 @@ enum Object {
     Math(std::sync::Arc<super::math::Formula>),
     /// (G-004) a flag emoji's picture (ui/flag_emoji.rs)
     Flag(&'static str),
+    /// the app's own speaker sign of a voice room, in the mention's colour
+    Voice(gpui::Hsla),
 }
+
+/// What stands for that sign in the text (and in a copy of it)
+const VOICE_SIGN: &str = "🔊 ";
 
 impl Runs {
     fn push(&mut self, s: &str, style: HighlightStyle) {
@@ -142,6 +147,17 @@ impl Runs {
         self.text.push_str(s);
         if style != HighlightStyle::default() && !s.is_empty() {
             self.styles.push((start..self.text.len(), style));
+        }
+    }
+
+    /// A channel's mention, a voice room's with its sign
+    fn push_channel(&mut self, label: &str, style: HighlightStyle) {
+        let start = self.text.len();
+        self.push(label, style);
+        if label.starts_with(VOICE_SIGN)
+            && let Some(color) = style.color
+        {
+            self.objects.push((start..start + VOICE_SIGN.len(), Object::Voice(color)));
         }
     }
 }
@@ -185,8 +201,10 @@ fn inlines(cx: &Ctx, items: &[Inline], style: HighlightStyle, out: &mut Runs) {
                 if REVEALED.with(|r| r.borrow().contains(&key)) {
                     inlines(cx, c, merge(style, HighlightStyle { background_color: Some(p.fg_primary.opacity(0.12)), ..Default::default() }), out)
                 } else {
-                    let start = out.text.len();
+                    let (start, pictures) = (out.text.len(), out.objects.len());
                     inlines(cx, c, merge(style, HighlightStyle { color: Some(p.field), background_color: Some(p.field), ..Default::default() }), out);
+                    // no picture shows through it either
+                    out.objects.truncate(pictures);
                     out.links.push((start..out.text.len(), format!("{SPOILER_LINK}{key}")));
                 }
             }
@@ -209,7 +227,7 @@ fn inlines(cx: &Ctx, items: &[Inline], style: HighlightStyle, out: &mut Runs) {
                     Some(label) => {
                         let start = out.text.len();
                         let label = if message.is_some() { format!("{label} › 💬") } else { label };
-                        out.push(&label, mention(p, style));
+                        out.push_channel(&label, mention(p, style));
                         out.links.push((start..out.text.len(), url.clone()));
                         // the pill's words are not a masked address: no warning
                         out.shown.push((url.clone(), url.clone()));
@@ -249,7 +267,7 @@ fn inlines(cx: &Ctx, items: &[Inline], style: HighlightStyle, out: &mut Runs) {
             Inline::ChannelMention(id) => match channel_label(cx, id) {
                 Some(label) => {
                     let start = out.text.len();
-                    out.push(&label, mention(p, style));
+                    out.push_channel(&label, mention(p, style));
                     out.links.push((start..out.text.len(), format!("{CHANNEL_LINK}{id}")));
                 }
                 None => out.push(&format!("#{}", zrzur_i18n::t("Private channel")), mention(p, style)),
@@ -408,6 +426,7 @@ fn text_element(cx: &Ctx, id: String, items: &[Inline], dir: Direction) -> AnyEl
         .filter_map(|(range, o)| match o {
             Object::Emoji(emoji) => custom_emoji_object(range, &emoji),
             Object::Flag(flag) => flag_object(range, flag),
+            Object::Voice(color) => Some(voice_object(range, color)),
             Object::Math(f) => Some(super::bidi_text::InlineObject {
                 range,
                 width: f.width,
@@ -511,6 +530,7 @@ pub fn simple_line(cx: &Ctx, content: &str, limit: usize, tail: &str) -> AnyElem
         .filter_map(|(range, o)| match o {
             Object::Emoji(emoji) => custom_emoji_object(range, &emoji),
             Object::Flag(flag) => flag_object(range, flag),
+            Object::Voice(color) => Some(voice_object(range, color)),
             Object::Math(_) => None,
         })
         .collect();
@@ -638,6 +658,14 @@ fn flag_object(range: Range<usize>, flag: &'static str) -> Option<super::bidi_te
         .child(gpui::img(image).size(px(size)).object_fit(gpui::ObjectFit::Contain))
         .into_any_element();
     Some(super::bidi_text::InlineObject { range, width: size + ml + mr, height: size, element })
+}
+
+/// The speaker sign of a voice room in its mention
+fn voice_object(range: Range<usize>, color: gpui::Hsla) -> super::bidi_text::InlineObject {
+    const SIZE: f32 = 16.;
+    const ROOM: f32 = 3.;
+    let element = div().w(px(SIZE + 2. * ROOM)).h(px(SIZE)).px(px(ROOM)).child(crate::ui::kit::icon("speaker-high", SIZE, color)).into_any_element();
+    super::bidi_text::InlineObject { range, width: SIZE + 2. * ROOM, height: SIZE, element }
 }
 
 fn aligned(el: impl IntoElement) -> gpui::Div {

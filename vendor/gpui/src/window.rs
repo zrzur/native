@@ -1588,6 +1588,8 @@ pub struct Window {
     pub(crate) element_offset_stack: Vec<Point<Pixels>>,
     pub(crate) element_opacity: f32,
     pub(crate) content_mask_stack: Vec<ContentMask<Pixels>>,
+    /// (Zrzur) rounded boxes that cut what is painted in them
+    pub(crate) rounded_clip_stack: Vec<RoundedClip>,
     pub(crate) requested_autoscroll: Option<Bounds<Pixels>>,
     /// The [`TextInputConfiguration`] most recently forwarded to the platform
     /// window, so that only actual changes are forwarded (reconfiguring a live
@@ -2811,6 +2813,7 @@ impl Window {
             rendered_entity_stack: Vec::new(),
             element_offset_stack: Vec::new(),
             content_mask_stack: Vec::new(),
+            rounded_clip_stack: Vec::new(),
             element_opacity: 1.0,
             requested_autoscroll: None,
             last_text_input_configuration: None,
@@ -2918,6 +2921,119 @@ struct SmoothScroll {
 pub struct ContentMask<P: Clone + Debug + Default + PartialEq> {
     /// The bounds
     pub bounds: Bounds<P>,
+}
+
+/// (Zrzur) A rounded box that hides what does not fit in it
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct RoundedClip {
+    pub(crate) bounds: Bounds<Pixels>,
+    pub(crate) radii: Corners<Pixels>,
+}
+
+impl RoundedClip {
+    /// Inside `mask`, the box without its border: the inner corner is the
+    /// outer one less the border.
+    pub(crate) fn new(mask: Bounds<Pixels>, outer: Bounds<Pixels>, radii: Corners<Pixels>) -> Option<Self> {
+        let border = (mask.origin.x - outer.origin.x).max(mask.origin.y - outer.origin.y);
+        let inner = |radius: Pixels| (radius - border).max(Pixels::ZERO);
+        let radii = Corners {
+            top_left: inner(radii.top_left),
+            top_right: inner(radii.top_right),
+            bottom_right: inner(radii.bottom_right),
+            bottom_left: inner(radii.bottom_left),
+        }
+        .clamp_radii_for_quad_size(mask.size);
+        (radii != Corners::default()).then_some(Self { bounds: mask, radii })
+    }
+
+    /// Each corner: its radius, and how far `bounds` is from it
+    fn corners(&self, bounds: Bounds<Pixels>) -> [(Pixels, Pixels, Pixels); 4] {
+        let (own, other) = (self.bounds, bounds);
+        let left = other.left() - own.left();
+        let right = own.right() - other.right();
+        let top = other.top() - own.top();
+        let bottom = own.bottom() - other.bottom();
+        [
+            (self.radii.top_left, left, top),
+            (self.radii.top_right, right, top),
+            (self.radii.bottom_right, right, bottom),
+            (self.radii.bottom_left, left, bottom),
+        ]
+    }
+
+    /// How far the part of `bounds` in this box stands out over its round
+    /// corners; zero when it does not
+    fn cut(&self, bounds: Bounds<Pixels>) -> Pixels {
+        let seen = bounds.intersect(&self.bounds);
+        if seen.size.width <= Pixels::ZERO || seen.size.height <= Pixels::ZERO {
+            return Pixels::ZERO;
+        }
+        self.corners(seen)
+            .into_iter()
+            .map(|(radius, x, y)| {
+                if x >= radius || y >= radius {
+                    return Pixels::ZERO;
+                }
+                let (x, y) = (f32::from(radius - x), f32::from(radius - y));
+                px(x.hypot(y)) - radius
+            })
+            .fold(Pixels::ZERO, |most, cut| most.max(cut))
+    }
+
+    /// `radii` of a shape at `bounds`, made rounder where it lies in a
+    /// corner of this box
+    fn radii_for(&self, bounds: Bounds<Pixels>, radii: Corners<Pixels>) -> Corners<Pixels> {
+        let [top_left, top_right, bottom_right, bottom_left] = self.corners(bounds);
+        let near = |(radius, x, y): (Pixels, Pixels, Pixels), own: Pixels| {
+            let inset = x.max(y);
+            if (x - y).abs() <= px(1.5) && inset < radius && x.min(y) >= px(-1.) {
+                own.max(radius - inset.max(Pixels::ZERO))
+            } else {
+                own
+            }
+        };
+        Corners {
+            top_left: near(top_left, radii.top_left),
+            top_right: near(top_right, radii.top_right),
+            bottom_right: near(bottom_right, radii.bottom_right),
+            bottom_left: near(bottom_left, radii.bottom_left),
+        }
+        .clamp_radii_for_quad_size(bounds.size)
+    }
+}
+
+#[cfg(test)]
+mod rounded_clip_tests {
+    use super::*;
+
+    fn at(x: f32, y: f32, w: f32, h: f32) -> Bounds<Pixels> {
+        Bounds::new(point(px(x), px(y)), size(px(w), px(h)))
+    }
+
+    #[test]
+    fn a_header_across_a_rounded_box_is_cut_and_a_padded_row_is_not() {
+        let outer = at(0., 0., 360., 100.);
+        let clip = RoundedClip::new(at(1., 1., 358., 98.), outer, Corners::all(px(12.))).unwrap();
+        assert_eq!(clip.radii.top_left, px(11.));
+        assert!(clip.cut(at(1., 1., 358., 40.)) > px(4.));
+        // scrolled half out of the box
+        assert!(clip.cut(at(1., -30., 358., 40.)) > px(4.));
+        assert_eq!(clip.cut(at(13., 50., 300., 20.)), Pixels::ZERO);
+        assert_eq!(clip.cut(at(1., 200., 358., 40.)), Pixels::ZERO);
+        // a hovered row with its own corners, 8 px in
+        assert!(clip.cut(at(9., 9., 300., 20.)) <= px(0.25));
+    }
+
+    #[test]
+    fn only_the_corners_that_meet_get_rounder() {
+        let clip = RoundedClip::new(at(0., 0., 100., 100.), at(0., 0., 100., 100.), Corners::all(px(10.))).unwrap();
+        let got = clip.radii_for(at(0., 0., 100., 40.), Corners::default());
+        assert_eq!(got.top_left, px(10.));
+        assert_eq!(got.top_right, px(10.));
+        assert_eq!(got.bottom_left, Pixels::ZERO);
+        assert_eq!(got.bottom_right, Pixels::ZERO);
+        assert!(RoundedClip::new(at(0., 0., 9., 9.), at(0., 0., 9., 9.), Corners::default()).is_none());
+    }
 }
 
 impl ContentMask<Pixels> {
@@ -5084,6 +5200,32 @@ impl Window {
         }
     }
 
+    /// (Zrzur) What `f` paints stays inside `clip`'s round corners; the
+    /// content mask alone cuts along a rectangle.
+    pub(crate) fn with_rounded_clip<R>(
+        &mut self,
+        clip: Option<RoundedClip>,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let Some(clip) = clip else {
+            return f(self);
+        };
+        self.rounded_clip_stack.push(clip);
+        let result = f(self);
+        self.rounded_clip_stack.pop();
+        result
+    }
+
+    /// (Zrzur) The box whose round corner cuts most off `bounds`
+    fn cutting_clip(&self, bounds: Bounds<Pixels>) -> Option<RoundedClip> {
+        self.rounded_clip_stack
+            .iter()
+            .map(|clip| (clip.cut(bounds), *clip))
+            .filter(|(cut, _)| *cut > px(0.25))
+            .max_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal))
+            .map(|(_, clip)| clip)
+    }
+
     /// Updates the global element offset relative to the current offset. This is used to implement
     /// scrolling. This method should only be called during the prepaint phase of element drawing.
     pub fn with_element_offset<R>(
@@ -5621,13 +5763,31 @@ impl Window {
     pub fn paint_quad(&mut self, quad: PaintQuad) {
         self.invalidator.debug_assert_paint();
 
+        // (Zrzur) inside a rounded box: its corners cut this one's
+        let mut quad = quad;
+        let mut mask = self.snapped_content_mask();
+        if let Some(clip) = self.cutting_clip(quad.bounds) {
+            let plain = quad.corner_radii == Corners::default()
+                && quad.border_widths == Edges::default()
+                && quad.background.tag == crate::BackgroundTag::Solid;
+            if plain {
+                // the box's own shape, seen through this rectangle: exact
+                // wherever the rectangle stands
+                mask.bounds = mask.bounds.intersect(&self.snap_bounds(quad.bounds));
+                quad.bounds = clip.bounds;
+                quad.corner_radii = clip.radii;
+            } else {
+                quad.corner_radii = clip.radii_for(quad.bounds, quad.corner_radii);
+            }
+        }
+
         let opacity = self.element_opacity();
         let snapped_bounds = self.snap_bounds(quad.bounds);
         let snapped_border_widths = self.snap_border_widths(quad.border_widths);
         let quad = Quad {
             order: 0,
             bounds: snapped_bounds,
-            content_mask: self.snapped_content_mask(),
+            content_mask: mask,
             background: quad.background.opacity(opacity),
             border_color: quad.border_color.opacity(opacity),
             corner_radii: quad.corner_radii.scale(self.scale_factor()),
@@ -6052,6 +6212,15 @@ impl Window {
         grayscale: bool,
     ) -> Result<()> {
         self.invalidator.debug_assert_paint();
+
+        // (Zrzur) a picture in a rounded box is cut by the box's corners
+        let (bounds, corner_radii) = match self.cutting_clip(bounds.intersect(&image_bounds)) {
+            Some(clip) => {
+                let seen = bounds.intersect(&image_bounds).intersect(&clip.bounds);
+                (seen, clip.radii_for(seen, corner_radii))
+            }
+            None => (bounds, corner_radii),
+        };
 
         let visible_bounds = bounds.intersect(&image_bounds);
         if visible_bounds.size.width <= Pixels::ZERO || visible_bounds.size.height <= Pixels::ZERO {

@@ -332,7 +332,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                     )
                     // Zrzur Voice is only for talking: no activities there
                     .children(activities.map(|(label, inside, press)| {
-                        action("voice-activities", super::room_apps::SIGN, label, not_ready, inside).on_click(move |_, _, cx| {
+                        action("voice-activities", super::room_apps::CALL_SIGN, label, not_ready, inside).on_click(move |_, _, cx| {
                             if !not_ready {
                                 press(cx)
                             }
@@ -344,7 +344,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                         d.child(
                             action(
                                 "voice-sounds",
-                                "music-note",
+                                "call-sound",
                                 if soundboard_allowed { t("Soundboard") } else { t("Missing permission") }.into_owned(),
                                 soundboard_disabled,
                                 soundboard_open,

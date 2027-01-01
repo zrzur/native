@@ -2031,6 +2031,8 @@ impl ChatView {
         let poll = crate::ui::poll::render(&self.state, &channel, id, cx);
         // invite links: the text stays, a card under it for each (invite_card.rs)
         let invites = crate::ui::invite_card::cards(&self.state, &content, window, cx);
+        // voice rooms the message names: a card with Join for each (voice_room_card.rs)
+        let rooms = crate::ui::voice_room_card::cards(&self.state, &content, id, cx);
         // a gift link: its card in place of the text (gift_card.rs)
         let gift = crate::ui::gift_card::code_in_message(&content)
             .map(|code| crate::ui::gift_card::render(&self.state, &code, window, cx))
@@ -2665,6 +2667,7 @@ impl ChatView {
             .children(files)
             .children(embeds)
             .children(invites.map(at_start))
+            .children(rooms.map(at_start))
             .children(poll.map(at_start))
             .children(invite.map(|card| at_start(card.into_any_element())))
             .children(components);

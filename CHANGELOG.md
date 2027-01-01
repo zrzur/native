@@ -4,6 +4,25 @@ Every version of Zrzur Desktop, newest first. The files of each version are on i
 
 ## [Unreleased]
 
+### New
+
+- A voice room named in a message, by a mention or by its address, has a card under the text: its server, its name, who is in it right now, and **Join call**. A room that is full, locked or not open to you says so instead.
+
+### Changed
+
+- Icons: trying again, turning back, syncing, history, zooming in and out, light and dark, and "opens elsewhere" are drawn anew with whole lines; the old ones broke into dashes at small sizes.
+- A voice room in a sentence has the app's own speaker sign in place of an emoji, and mentions have a little room at both ends.
+
+### Fixed
+
+- The soundboard and games buttons of the small voice panel are filled like the ones beside them.
+- A server named in two scripts shows letters of one: «س», not «سa».
+- Round corners are round everywhere: the heading of a box no longer stands out over its corners as a dark square.
+- The games button of a call is filled like the buttons beside it.
+- Coming events on the tall screen show their names.
+- The last word of a message no longer falls to a second line where the first had room for it.
+- A custom emoji or a flag inside a hidden spoiler no longer shows before the spoiler is opened.
+
 ## [27.1.0] - 2027-01-01
 
 Zrzur 27.1.0 for the desktop: forums, private threads, followed channels, activities, and better screen sharing. It works with a server of 27.0 too; what needs a newer server stays hidden or works as before.

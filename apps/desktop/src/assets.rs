@@ -56,6 +56,8 @@ const FILES: &[(&str, &[u8])] = &[
     ("frame/icons/headphones-slash.svg", include_bytes!("../assets/frame/icons/headphones-slash.svg")),
     ("frame/icons/headphones.svg", include_bytes!("../assets/frame/icons/headphones.svg")),
     ("frame/icons/call-answer.svg", include_bytes!("../assets/hugeicons/call-answer.svg")),
+    ("frame/icons/call-activities.svg", include_bytes!("../assets/hugeicons/call-activities.svg")),
+    ("frame/icons/call-sound.svg", include_bytes!("../assets/hugeicons/call-sound.svg")),
     ("frame/icons/call-camera.svg", include_bytes!("../assets/hugeicons/call-camera.svg")),
     ("frame/icons/call-camera-off.svg", include_bytes!("../assets/hugeicons/call-camera-off.svg")),
     ("frame/icons/call-end.svg", include_bytes!("../assets/hugeicons/call-end.svg")),

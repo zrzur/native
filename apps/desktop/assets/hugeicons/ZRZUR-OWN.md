@@ -23,3 +23,8 @@ These files in this folder are Zrzur's own drawings, not from Hugeicons, and fal
 - `house.svg`: a house with a round-topped door, for Home; the drawing without a door read as a plain pentagon.
 - `chart-bar.svg`: three upright bars, for a server's insights; the sound wave there read as audio.
 - `activities.svg`: a game controller with a round stick and two buttons, for activities in a voice room; `game-controller` has a cross as its direction pad, and we draw no crosses.
+- `call-activities.svg`: the same gamepad filled, for the games button among the buttons of a call.
+- `call-sound.svg`: two filled notes, for the soundboard button of a call.
+- `arrow-clockwise.svg`, `arrow-counter-clockwise.svg`, `arrows-clockwise.svg`: one open ring of one line with its arrowhead, for trying again, turning back and syncing; the upstream drawings broke half the ring into dashes, which read as loading.
+- `arrow-square-out.svg`: one arrow up and out, for what opens elsewhere (the name stays); with its box it was three loose lines at 16 px.
+- `clock-counter-clockwise.svg`, `magnifying-glass-plus.svg`, `magnifying-glass-minus.svg`, `circle-half.svg`: whole lines in place of dashes and hatching, which blur at 16 px.

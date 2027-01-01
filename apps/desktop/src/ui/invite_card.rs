@@ -171,6 +171,22 @@ pub fn message_invite_codes(content: &str) -> Vec<String> {
         return Vec::new();
     }
     let mut codes: Vec<String> = Vec::new();
+    for word in open_text(content).into_iter().flat_map(words_of) {
+        let Some(code) = url::Url::parse(word).ok().as_ref().and_then(crate::ui::modals::misc::own_invite_code) else {
+            continue;
+        };
+        if !codes.contains(&code) {
+            codes.push(code);
+        }
+        if codes.len() == CARDS {
+            return codes;
+        }
+    }
+    codes
+}
+
+/// What of a message may have a card: nothing in code or behind a spoiler.
+pub fn open_text(content: &str) -> Vec<&str> {
     // the pieces outside a pair of marks: every second one is inside, but
     // for the last after a mark that is never closed
     fn outside<'a>(text: &'a str, mark: &str) -> Vec<&'a str> {
@@ -178,26 +194,14 @@ pub fn message_invite_codes(content: &str) -> Vec<String> {
         let n = all.len();
         all.into_iter().enumerate().filter(|(i, _)| i % 2 == 0 || i + 1 == n).map(|(_, s)| s).collect()
     }
-    for open in outside(content, "```") {
-        for open in outside(open, "`") {
-            for open in outside(open, "||") {
-                for word in open.split(|c: char| c.is_whitespace() || matches!(c, '(' | ')' | '[' | ']' | '"' | '«' | '»')) {
-                    let word = word.trim_end_matches(['.', ',', '!', '?', ';', ':', '،', '؛', '؟', '*', '_', '~']);
-                    let word = word.trim_start_matches(['*', '_', '~']);
-                    let Some(code) = url::Url::parse(word).ok().as_ref().and_then(crate::ui::modals::misc::own_invite_code) else {
-                        continue;
-                    };
-                    if !codes.contains(&code) {
-                        codes.push(code);
-                    }
-                    if codes.len() == CARDS {
-                        return codes;
-                    }
-                }
-            }
-        }
-    }
-    codes
+    outside(content, "```").into_iter().flat_map(|s| outside(s, "`")).flat_map(|s| outside(s, "||")).collect()
+}
+
+/// The words of a text without the marks around them (an address among them
+/// stands alone; one in `<…>` keeps them and asks for no card).
+pub fn words_of(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| c.is_whitespace() || matches!(c, '(' | ')' | '[' | ']' | '"' | '«' | '»'))
+        .map(|w| w.trim_end_matches(['.', ',', '!', '?', ';', ':', '،', '؛', '؟', '*', '_', '~']).trim_start_matches(['*', '_', '~']))
 }
 
 /// The invitations of a message, one card under the other, on the side

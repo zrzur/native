@@ -195,6 +195,17 @@ fn join_refusal(store: &Store, channel: &str, me: Option<&str>) -> Option<Refusa
     (!can_join(store, channel, me)).then_some(Refusal::Locked)
 }
 
+/// Why this person cannot join the room now, in words
+pub(crate) fn refused_words(store: &Store, channel: &str, me: Option<&str>) -> Option<String> {
+    match join_refusal(store, channel, me) {
+        Some(Refusal::Permission) => return Some(t("You don't have permission to join.").into_owned()),
+        Some(Refusal::Locked) => return Some(t("This room is locked. Its owner can let you in.").into_owned()),
+        None => {}
+    }
+    let full = room(store, channel).and_then(|r| r.max_users).is_some_and(|m| participants(store, channel).len() >= m);
+    full.then(|| t("This voice channel is full.").into_owned())
+}
+
 /// What a person found by the room's search is, seen from this room.
 enum Found {
     Owner,
@@ -300,7 +311,7 @@ impl VoiceRoom {
 }
 
 /// Opens the room's page and joins its call.
-fn join_room(state: &Entity<AppState>, channel: &str, cx: &mut App) {
+pub(crate) fn join_room(state: &Entity<AppState>, channel: &str, cx: &mut App) {
     let server = room(&state.read(cx).store, channel).map(|r| r.server);
     if let Some(server) = server {
         state.update(cx, |s, cx| {
@@ -324,16 +335,7 @@ impl Render for VoiceRoom {
         let r = room(&s.store, &self.channel);
         let ids = participants(&s.store, &self.channel);
         let count = ids.len();
-        let refused = join_refusal(&s.store, &self.channel, me.as_deref()).map(|r| match r {
-            Refusal::Permission => t("You don't have permission to join.").into_owned(),
-            Refusal::Locked => t("This room is locked. Its owner can let you in.").into_owned(),
-        });
-        let full = r
-            .as_ref()
-            .and_then(|r| r.max_users)
-            .is_some_and(|m| count >= m);
-        let refused =
-            refused.or_else(|| full.then(|| t("This voice channel is full.").into_owned()));
+        let refused = refused_words(&s.store, &self.channel, me.as_deref());
         let description = refused.clone().unwrap_or_else(|| match count {
             0 => t("No one is here yet. Start the call and others can join.").into_owned(),
             1 => t("1 person is here").into_owned(),

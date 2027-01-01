@@ -774,7 +774,7 @@ fn coming(state: &Entity<AppState>, cx: &mut App) -> AnyElement {
     for v in list {
         let server = events::js(&v, "server").unwrap_or_default().to_owned();
         let id = events::js(&v, "_id").unwrap_or_default().to_owned();
-        let name = events::js(&v, "name").unwrap_or_default().to_owned();
+        let name = events::js(&v, "title").unwrap_or_default().to_owned();
         let of = s.store.servers.get(&server).map(|sv| sv.name.clone()).unwrap_or_default();
         let (day, month) = events::event_day(&v);
         let st = state.clone();

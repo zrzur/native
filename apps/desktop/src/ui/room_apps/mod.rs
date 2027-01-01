@@ -56,6 +56,8 @@ use crate::voice::{Phase, VoiceState};
 
 /// The line icon of activities, the same everywhere
 pub const SIGN: &str = "activities";
+/// Among the buttons of a call: filled, like the microphone and the camera
+pub const CALL_SIGN: &str = "call-activities";
 
 /// Activities also in text channels, direct messages and groups
 pub fn in_chats(s: &AppState) -> bool {
@@ -98,7 +100,7 @@ fn room_allows(s: &AppState, channel: &str) -> bool {
 pub fn button(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Option<AnyElement> {
     let (inside, press) = press(state, vs, cx)?;
     let (label, tone) = (t("Activities"), if inside { Tone::On } else { Tone::Neutral });
-    Some(control("vc-activities", SIGN, label.into_owned(), tone, vs.phase != Phase::Connected, press))
+    Some(control("vc-activities", CALL_SIGN, label.into_owned(), tone, vs.phase != Phase::Connected, press))
 }
 
 /// The same button in the row of the voice panel under the channels: its

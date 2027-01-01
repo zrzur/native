@@ -39,6 +39,7 @@ pub mod home_kit;
 pub use zrzur_ui_kit::dir_text; // (K38 split) in the kit crate
 pub mod inbox;
 pub mod invite_card;
+pub mod voice_room_card;
 pub mod requests;
 pub mod discover;
 // (lane dmove) Move your server from Discord (proposal 0047)

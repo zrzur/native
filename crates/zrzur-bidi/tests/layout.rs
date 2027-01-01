@@ -751,3 +751,18 @@ fn emoji_at_start_middle_end_and_doubled() {
     let second = line.runs.iter().find(|r| r.atom == Some(1)).unwrap();
     assert!(first.x < second.x);
 }
+
+/// The words of a line measured one by one add up to more than the line
+/// (kerning, rounding). A box as wide as its text still holds it in one line.
+#[test]
+fn a_line_that_fits_as_a_whole_keeps_its_last_word() {
+    let text = "come in: Living room";
+    // 10 a letter, and half a unit more for every piece measured
+    let measure = |s: &str, _: std::ops::Range<usize>| s.chars().count() as f32 * 10.0 + 0.5;
+    let lines = |max_width: f32| {
+        let options = LayoutOptions { base: BaseDirection::Auto { fallback: Direction::Rtl }, max_width, atoms: &[] };
+        layout_paragraph(text, &options, measure).lines.len()
+    };
+    assert_eq!(lines(200.5), 1);
+    assert_eq!(lines(190.0), 2);
+}
