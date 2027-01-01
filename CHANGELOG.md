@@ -4,6 +4,10 @@ Every version of Zrzur Desktop, newest first. The files of each version are on i
 
 ## [Unreleased]
 
+## [27.2.0] - 2027-01-02
+
+Zrzur 27.2.0 for the desktop: the last version you have to install by hand on Windows, and profile designs that show everywhere. It works with a server of 27.0 and 27.1 too. To update from an older version, download the installer for your system here and run it; your sign-in and settings stay.
+
 ### New
 
 - A voice room named in a message, by a mention or by its address, has a card under the text: its server, its name, who is in it right now, and **Join call**. A room that is full, locked or not open to you says so instead.
@@ -204,6 +208,7 @@ Servers with text and voice channels, direct messages and groups (end-to-end enc
 
 
 
+[27.2.0]: https://github.com/zrzur/native/releases/tag/v27.2.0
 [27.1.0]: https://github.com/zrzur/native/releases/tag/v27.1.0
 [27.0.4]: https://github.com/zrzur/native/releases/tag/v27.0.4
 [27.0.3]: https://github.com/zrzur/native/releases/tag/v27.0.3
