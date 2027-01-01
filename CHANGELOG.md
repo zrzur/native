@@ -17,6 +17,7 @@ Every version of Zrzur Desktop, newest first. The files of each version are on i
 
 ### Fixed
 
+- Zrzur's own account has the logo as its picture, as on the web.
 - Somebody who is offline: the picture no longer shows through the mark at its corner.
 - The soundboard and games buttons of the small voice panel are filled like the ones beside them.
 - A server named in two scripts shows letters of one: «س», not «سa».

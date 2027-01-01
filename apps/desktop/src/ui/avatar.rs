@@ -126,6 +126,8 @@ pub fn user_avatar(state: &AppState, user: &str, server: Option<&str>) -> Option
     let file = member_file.or_else(|| state.store.user(user).and_then(|u| u.avatar.as_ref()));
     match file {
         Some(f) => file_url(state, f),
+        // an official account wears the logo (the server's `default_avatar?v=2`)
+        None if state.store.user(user).is_some_and(|u| u.official) => Some("frame/avatars/official.webp".to_owned()),
         None => Some(default_avatar_for(user)),
     }
 }
