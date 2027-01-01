@@ -10,6 +10,7 @@ use gpui::{AssetSource, Result, SharedString};
 mod icons;
 
 const FILES: &[(&str, &[u8])] = &[
+    ("frame/avatars/official.webp", include_bytes!("../assets/frame/avatars/official.webp")),
     ("frame/avatars/avatar-01-raspberry.webp", include_bytes!("../assets/frame/avatars/avatar-01-raspberry.webp")),
     ("frame/avatars/avatar-02-cherry.webp", include_bytes!("../assets/frame/avatars/avatar-02-cherry.webp")),
     ("frame/avatars/avatar-03-coral.webp", include_bytes!("../assets/frame/avatars/avatar-03-coral.webp")),
