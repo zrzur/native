@@ -999,26 +999,34 @@ impl Render for ProfileView {
             // AvatarDecoration: a creator's picture, 1.5x the avatar, centred on it
             .when_some(decoration, |d, picture| {
                 let at = px((ring - pic_size * 1.5) / 2.);
-                d.child(picture.absolute().top(at).left(at))
+                let inset = px((ring - pic_size) / 2.);
+                let dot = (!no_dot).then(|| {
+                    crate::ui::avatar::dot_above(presence_of(&p, user.as_ref()), pic_size, &p)
+                });
+                d.child(picture.absolute().top(at).left(at)).child(
+                    div()
+                        .absolute()
+                        .top(inset)
+                        .left(inset)
+                        .size(px(pic_size))
+                        .children(dot),
+                )
             });
 
         // ---- edge: status bubble and actions
-        // `statusLine`: the emoji (a Unicode one; a custom emoji's code
-        // means nothing as text), then the words
-        let status = if locked {
-            None
-        } else {
-            user.as_ref()
-                .and_then(|u| u.status.as_ref())
-                .and_then(|st| {
-                    let emoji = st
-                        .emoji
-                        .as_deref()
-                        .filter(|e| !e.chars().all(|c| c.is_ascii_alphanumeric()));
-                    zrzur_logic::common::status_write::status_line(emoji, st.text.as_deref())
-                })
-        }
-        .filter(|t| !t.trim().is_empty());
+        // `statusLine`: the emoji as a picture, then the words
+        let status_mark = user
+            .as_ref()
+            .filter(|_| !locked)
+            .and_then(|u| crate::ui::sidebar::status_emoji(s, u, 14.));
+        let status = user
+            .as_ref()
+            .filter(|_| !locked)
+            .and_then(|u| u.status.as_ref())
+            .and_then(|st| st.text.as_deref())
+            .map(|t| t.trim().to_owned())
+            .filter(|t| !t.is_empty())
+            .or_else(|| status_mark.is_some().then(String::new));
         // someone who could not be found (yet): nothing to do with them
         let unknown = user.is_none();
         let mut actions = crate::ui::kit::hrow().gap(px(8.)).flex_wrap();
@@ -1213,8 +1221,15 @@ impl Render for ProfileView {
                                     .flex()
                                     .min_w(px(0.))
                                     .max_w_full()
-                                    .tooltip(glass::tooltip(text.clone()))
-                                    .child(glass::status_bubble(text, theme.map(|t| t.top), rtl)),
+                                    .when(!text.is_empty(), |d| {
+                                        d.tooltip(glass::tooltip(text.clone()))
+                                    })
+                                    .child(glass::status_bubble(
+                                        status_mark,
+                                        text,
+                                        theme.map(|t| t.top),
+                                        rtl,
+                                    )),
                             ),
                         ),
                 )

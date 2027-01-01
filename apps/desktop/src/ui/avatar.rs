@@ -334,6 +334,13 @@ pub fn avatar_on(
         .into_any_element()
 }
 
+/// The dot once more, without the hole round it, for a place that draws
+/// something over the picture (a decoration). Goes into a `relative` box of
+/// the picture's size.
+pub fn dot_above(kind: Presence, size: f32, p: &Palette) -> AnyElement {
+    status_dot(kind, size, p, &Ring::on(gpui::transparent_black()))
+}
+
 /// The presence of a user (`User.presence` of the SDK: their own choice
 /// while online, else `Invisible`, which the web draws as the offline ring).
 pub use zrzur_ui_kit::badge::Presence;
@@ -372,6 +379,10 @@ impl Ring {
     pub fn fade(mut self, strength: f32) -> Self {
         self.fade = strength;
         self
+    }
+    /// See [`Ring::fade`].
+    pub fn strength(&self) -> f32 {
+        self.fade
     }
     /// The fill the row (`.group(group)`) takes on hover.
     pub fn hover(mut self, group: impl Into<SharedString>, fill: Hsla) -> Self {

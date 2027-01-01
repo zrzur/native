@@ -50,12 +50,11 @@ pub fn overlay(cx: &App) -> AnyElement {
     let n = kinds.len().max(1);
     // `PreviewStack`: the icons fanned out, 80 px across in all
     let stack =
-        h_flex()
+        h_flex() // ltr-ok: absolutely placed fan, symmetric
             .relative()
             .h(px(64.))
             .w(px(64.))
             .children(kinds.iter().take(5).enumerate().map(|(i, k)| {
-                // ltr-ok: absolutely placed fan, symmetric
                 let shift = i as f32 * (80. / n as f32) - (n as f32 - 1.) * (40. / n as f32);
                 div()
                     .absolute()

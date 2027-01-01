@@ -156,6 +156,11 @@ fn row(id: SharedString, h: f32) -> gpui::Stateful<gpui::Div> {
 }
 
 fn two_lines(name: String, sub: String) -> gpui::Div {
+    let sub = crate::ui::dir_text::auto_one(&sub).into_any_element();
+    two_lines_of(name, sub)
+}
+
+fn two_lines_of(name: String, sub: AnyElement) -> gpui::Div {
     v_flex()
         .flex_1()
         .min_w_0()
@@ -177,7 +182,7 @@ fn two_lines(name: String, sub: String) -> gpui::Div {
                 .text_size(px(12.))
                 .line_height(px(16.))
                 .text_color(tok::fg_muted())
-                .child(crate::ui::dir_text::auto_one(&sub)),
+                .child(sub),
         )
 }
 
@@ -909,13 +914,21 @@ fn friends(state: &Entity<AppState>, at: Rect, cx: &App) -> AnyElement {
                 .unwrap_or_default();
             let (st2, uid) = (st.clone(), id.clone());
             row(SharedString::from(format!("widget-friend-{id}")), 44.)
-                .child(crate::ui::avatar::avatar(
-                    crate::ui::avatar::user_avatar(s, id, None),
+                .child(crate::ui::profile::worn::person(
+                    s,
+                    user.and_then(|u| u.style.as_ref()),
                     32.,
-                    &p,
+                    &format!("widget-friend:{id}"),
+                    crate::ui::avatar::user_avatar(s, id, None),
                     Some(crate::ui::avatar::presence_of(&p, user)),
+                    crate::ui::avatar::Ring::on(p.bg_sidebar),
+                    &p,
+                    cx,
                 ))
-                .child(two_lines(name.clone(), sub))
+                .child(two_lines_of(
+                    name.clone(),
+                    crate::ui::sidebar::status_words(s, user, &sub, 14.),
+                ))
                 .on_click(move |_, _, cx| st2.update(cx, |s, cx| s.open_dm(&uid, cx)))
                 .into_any_element()
         },

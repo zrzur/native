@@ -189,7 +189,7 @@ fn build(state: &Entity<AppState>, cx: &mut App) -> Menu {
                     .min_w_0()
                     .gap(px(4.))
                     .when_some(emoji.clone(), |d, e| {
-                        d.child(emoji_mark(&e, files.as_deref()))
+                        d.child(emoji_mark(&e, files.as_deref(), 16.))
                     })
                     .when_some(line.clone(), |d, l| d.child(div().truncate().child(l)))
                     .into_any_element(),
@@ -713,14 +713,14 @@ fn notice(text: String, error: bool) -> gpui::Div {
 
 /// The status emoji: a custom emoji (a 26-letter id) as its picture,
 /// otherwise the character itself
-fn emoji_mark(emoji: &str, files: Option<&str>) -> AnyElement {
+pub fn emoji_mark(emoji: &str, files: Option<&str>, size: f32) -> AnyElement {
     let custom = emoji.len() == 26 && emoji.chars().all(|c| c.is_ascii_alphanumeric());
     match files.filter(|_| custom) {
         Some(base) => img(SharedString::from(format!("{base}/emojis/{emoji}")))
-            .size(px(16.))
+            .size(px(size))
             .flex_none()
             .into_any_element(),
-        None => crate::ui::emoji_box::unicode(emoji, 16.),
+        None => crate::ui::emoji_box::unicode(emoji, size),
     }
 }
 

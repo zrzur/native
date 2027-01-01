@@ -825,18 +825,20 @@ mod icon_tests {
     #[test]
     fn every_place_has_its_drawing() {
         let mut seen = 0;
-        for part in include_str!("frame.rs")
-            .split("Place::Icon { icon: \"")
-            .skip(1)
-        {
+        // however the code is laid out: one space between its words
+        let source = include_str!("frame.rs");
+        let source = source.split_whitespace().collect::<Vec<_>>().join(" ");
+        let table = include_str!("../assets.rs").replace('(', "( ");
+        let table = table.split_whitespace().collect::<Vec<_>>().join(" ");
+        for part in source.split("Place::Icon { icon: \"").skip(1) {
             let name = part.split('"').next().unwrap_or_default();
             if name.is_empty() || !name.chars().all(|c| c.is_ascii_lowercase() || c == '-') {
                 continue; // this test's own text
             }
             // the table the app draws from (assets.rs), not the folder
-            let line = format!("(\"frame/icons/{name}.svg\",");
+            let line = format!("( \"frame/icons/{name}.svg\",");
             assert!(
-                include_str!("../assets.rs").contains(&line),
+                table.contains(&line),
                 "no drawing for {name}"
             );
             seen += 1;

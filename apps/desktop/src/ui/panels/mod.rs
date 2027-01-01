@@ -893,7 +893,14 @@ pub fn message_link(
             let _ = route;
             move |_, _, cx| crate::ui::jump::jump_to(&st, &ch, &id, cx)
         })
-        .child(super::avatar::avatar(picture, 36., p, None))
+        .child(crate::ui::profile::worn::around_author(
+            s,
+            m,
+            36.,
+            &format!("result:{}", m.id),
+            super::avatar::avatar(picture, 36., p, None).into_any_element(),
+            cx,
+        ))
         .child(
             v_flex()
                 .flex_1()

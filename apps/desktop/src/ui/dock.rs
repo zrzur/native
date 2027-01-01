@@ -240,12 +240,15 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
         // so the round picture keeps 8 px of card around it and does not
         // fill the card's rounded corner
         // (lane worn) `AvatarDecoration`: your decoration round the picture
-        .child(crate::ui::profile::worn::decorated(
+        .child(crate::ui::profile::worn::person(
             s,
             my_style,
             40.,
             "dock",
-            avatar_in_dock(picture, 40., presence, &p, tok::bg_dock()),
+            picture,
+            presence,
+            dock_ring(tok::bg_dock()),
+            &p,
             cx,
         ))
         .child(
@@ -286,7 +289,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
                         .text_size(px(13.))
                         .line_height(px(16.))
                         .text_color(tok::fg_secondary())
-                        .child(status),
+                        .child(super::sidebar::status_words(s, me, &status, 14.)),
                 ),
         );
 
@@ -354,12 +357,15 @@ pub fn render_compact(state: &Entity<AppState>, cx: &App) -> AnyElement {
                     }
                 })
                 // no card under it: the dot is cut out of the frame colour
-                .child(crate::ui::profile::worn::decorated(
+                .child(crate::ui::profile::worn::person(
                     s,
                     me.and_then(|u| u.style.as_ref()),
                     44.,
                     "dock",
-                    avatar_in_dock(picture, 44., presence, &p, tok::bg_frame()),
+                    picture,
+                    presence,
+                    dock_ring(tok::bg_frame()),
+                    &p,
                     cx,
                 )),
         )
@@ -369,18 +375,10 @@ pub fn render_compact(state: &Entity<AppState>, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-/// The dock's picture (`size` px) with its status dot cut out of the dock colour.
-fn avatar_in_dock(
-    picture: Option<String>,
-    size: f32,
-    presence: Option<super::avatar::Presence>,
-    p: &crate::theme::Palette,
-    cut: gpui::Hsla,
-) -> AnyElement {
-    // the status dot's cut-out matches what is under it, not the channel
-    // list, and the card's hover fill over it
-    let ring = super::avatar::Ring::on(cut).hover("dock-identity", tok::fg_primary().opacity(0.06));
-    super::avatar::avatar_on(picture, size, p, presence, ring)
+/// What the status dot is cut out of in the dock: the surface under it, not
+/// the channel list, and the card's hover fill over it.
+fn dock_ring(cut: gpui::Hsla) -> super::avatar::Ring {
+    super::avatar::Ring::on(cut).hover("dock-identity", tok::fg_primary().opacity(0.06))
 }
 
 /// `controlButton`: 32 x 32, radius 8, `--z-icon-neutral`; hover only
@@ -486,18 +484,17 @@ fn chevron(
 
 /// The status line: the person's own text, else their presence in words.
 fn status_line(u: &v0::User) -> String {
-    // `statusLine` (zrzur_logic): the emoji, then the text. A custom emoji
-    // would show as its `:id:` code in plain text, so only a Unicode one.
-    let emoji = u
+    // `statusLine`: the emoji stands before it as a picture ([`status_emoji`])
+    let (emoji, text) = u
         .status
         .as_ref()
-        .and_then(|s| s.emoji.as_deref())
-        .filter(|e| !e.chars().all(|c| c.is_ascii_alphanumeric()));
-    if let Some(line) = zrzur_logic::common::status_write::status_line(
-        emoji,
-        u.status.as_ref().and_then(|s| s.text.as_deref()),
-    ) {
-        return line;
+        .map(|s| (s.emoji.as_deref(), s.text.as_deref()))
+        .unwrap_or_default();
+    if let Some(text) = text.map(str::trim).filter(|t| !t.is_empty()) {
+        return text.to_owned();
+    }
+    if emoji.is_some_and(|e| !e.is_empty()) {
+        return String::new();
     }
     let presence = u
         .status

@@ -1038,7 +1038,24 @@ impl Inbox {
                     .children(note)
                     .into_any_element()
             } else {
-                avatar(picture, 36., &p, None)
+                let face = avatar(picture, 36., &p, None).into_any_element();
+                // somebody else's picture: no decoration of the author's
+                let other = ["masquerade", "webhook"]
+                    .iter()
+                    .any(|k| m.get(*k).is_some_and(|v| !v.is_null()));
+                if other {
+                    face
+                } else {
+                    let id = kit::js(m, "_id").unwrap_or_default();
+                    crate::ui::profile::worn::around(
+                        s,
+                        &author,
+                        36.,
+                        &format!("inbox:{id}"),
+                        face,
+                        cx,
+                    )
+                }
             })
             .child(body)
             .children(actions)

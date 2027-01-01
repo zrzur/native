@@ -59,7 +59,7 @@ Get it from [zrzur.com/download](https://zrzur.com/download) or from the [newest
 ### Good to know before you start
 
 - The installers are not code-signed yet. On Windows choose **More info**, then **Run anyway**. On macOS open it once from **System Settings**, **Privacy & Security**, **Open Anyway**
-- The app does not update itself yet. Install a new version over the old one: your sign-in and settings stay
+- On Windows, versions after 27.1.0 say when a newer one is out: press the download mark in the title bar, then restart. 27.1.0 and older: install the new version over the old one, your sign-in and settings stay. On macOS and Linux the mark opens the download page
 - Voice, video and screen sharing were tested on Windows. The computer's sound in a share, game keys and the overlay are for Windows only for now
 
 ## What is where

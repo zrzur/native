@@ -17,8 +17,8 @@
 //!   profile's inks ([`float_look`]).
 
 use gpui::{
-    App, BoxShadow, Hsla, IntoElement, ParentElement, Styled, Window, div, linear_color_stop,
-    linear_gradient, point, prelude::FluentBuilder, px,
+    AnyElement, App, BoxShadow, Hsla, IntoElement, ParentElement, Styled, Window, div,
+    linear_color_stop, linear_gradient, point, prelude::FluentBuilder, px,
 };
 use gpui::{InteractiveElement, StatefulInteractiveElement};
 use gpui_component::h_flex;
@@ -86,7 +86,12 @@ fn dark_glass(d: gpui::Div) -> gpui::Div {
 /// (Maher 2026-12-18) Drawn as a thought: two glass dots rise from the
 /// picture to a round cloud, the small one nearest the picture and lowest,
 /// as if the person is thinking the words. `under` is kept for the callers.
-pub fn status_bubble(text: String, under: Option<Hsla>, rtl: bool) -> gpui::Div {
+pub fn status_bubble(
+    emoji: Option<AnyElement>,
+    text: String,
+    under: Option<Hsla>,
+    rtl: bool,
+) -> gpui::Div {
     let _ = under;
     let dot = |size: f32, lift: f32| {
         dark_glass(div().flex_none().size(px(size)).rounded_full().mb(px(lift)))
@@ -127,7 +132,20 @@ pub fn status_bubble(text: String, under: Option<Hsla>, rtl: bool) -> gpui::Div 
                 // `text-overflow: ellipsis` as a browser draws it in Arabic
                 // (GPUI's truncate cut the Arabic words); plain text is cut
                 // by `truncate`
-                .child(crate::ui::dir_text::auto_one(&text)),
+                .child(
+                    crate::ui::kit::hrow()
+                        .min_w_0()
+                        .gap(px(4.))
+                        .children(emoji)
+                        .when(!text.is_empty(), |d| {
+                            d.child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .child(crate::ui::dir_text::auto_one(&text)),
+                            )
+                        }),
+                ),
         )
 }
 

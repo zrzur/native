@@ -64,14 +64,62 @@ pub struct EmbedCtx<'a> {
     /// The message's direction ([`message_rtl`], the interface's): every
     /// card, player and remove X starts on this side (Maher 2026-12-18).
     pub rtl: bool,
-    /// A small room (a call's chat, a split side): see [`is_narrow`]
-    pub narrow: bool,
+    /// The width a card may take ([`card_room`]); 0 where it is not known
+    pub room: f32,
 }
 
-/// Whether a chat `view_w` px wide is too narrow for a card's wide layout:
-/// its words get less than about 400 px beside the pictures.
-pub fn is_narrow(view_w: f32) -> bool {
-    view_w > 0. && view_w < 490.
+/// What a message's picture column and margins take from a chat's width.
+const BESIDE_CARD: f32 = 98.;
+
+/// The width a card may take in a chat `view_w` px wide (0: not measured).
+pub fn card_room(view_w: f32) -> f32 {
+    if view_w <= 0. {
+        0.
+    } else {
+        (view_w - BESIDE_CARD).max(1.)
+    }
+}
+
+/// A card has one layout in every room (Maher 2027-01-02). Under 400 px it is
+/// drawn smaller as a whole, in steps of 5 % down to 75 %, and at 70 % under
+/// 250 px; the web does the same (`TextEmbed.tsx`).
+pub fn card_scale(room: f32) -> f32 {
+    if room <= 0. {
+        return 1.;
+    }
+    if room < 250. {
+        return 0.7;
+    }
+    ((room / 20.).floor() * 0.05).clamp(0.75, 1.)
+}
+
+thread_local! {
+    /// [`card_room`] of the chat being drawn, for a bot's private answer
+    static CHAT_ROOM: std::cell::Cell<f32> = const { std::cell::Cell::new(0.) };
+    /// [`card_scale`] of the card being drawn, for the bar inside it
+    static SCALE: std::cell::Cell<f32> = const { std::cell::Cell::new(1.) };
+}
+
+pub fn set_chat_room(room: f32) {
+    CHAT_ROOM.with(|r| r.set(room));
+}
+
+pub fn chat_room() -> f32 {
+    CHAT_ROOM.with(|r| r.get())
+}
+
+/// The scale of the card being drawn (1 outside a card).
+pub fn scale_now() -> f32 {
+    SCALE.with(|s| s.get())
+}
+
+/// `w` x `h` made to fit `room`, in its own shape.
+fn within(room: f32, (w, h): (f32, f32)) -> (f32, f32) {
+    if room > 0. && w > room {
+        (room, (h * room / w).round())
+    } else {
+        (w, h)
+    }
 }
 
 impl EmbedCtx<'_> {
@@ -408,7 +456,13 @@ fn media_box(
     (w, h): (f32, f32),
     gif: bool,
 ) -> AnyElement {
-    let (fw, fh) = fit(w, h);
+    // in its own shape in a small room too, in a card and under a message
+    let room = if scale_now() < 1. {
+        cx.room - 32. * scale_now()
+    } else {
+        cx.room
+    };
+    let (fw, fh) = within(room, fit(w, h));
     let viewer = if gif {
         Viewer::gif(shown_url.clone(), link.clone(), w, h, Some(cx.channel))
     } else {
@@ -1339,6 +1393,43 @@ fn field_rows(fields: &[v0::EmbedField]) -> Vec<Vec<&v0::EmbedField>> {
     rows
 }
 
+/// The least width of each field in a row, in card units: its name's longest
+/// word, so that a small card never breaks a name in the middle of a word.
+/// Nothing when the words need more than the row has.
+fn field_widths(row: &[&v0::EmbedField], room: f32) -> Vec<f32> {
+    // how wide a bold letter of a field's name is, about
+    fn letter(c: char) -> f32 {
+        match c {
+            'i' | 'j' | 'l' | 'I' | '.' | ',' | ':' | '!' | '\'' | '|' => 4.5,
+            'f' | 't' | 'r' | '(' | ')' | '-' => 6.,
+            'm' | 'w' | 'M' | 'W' => 13.,
+            c if c.is_uppercase() => 10.,
+            // full-width letters may break anywhere
+            c if c as u32 >= 0x2E80 => 0.,
+            _ => 8.5,
+        }
+    }
+    let need: Vec<f32> = row
+        .iter()
+        .map(|f| {
+            let words: Vec<f32> = f
+                .name
+                .split_whitespace()
+                .map(|w| w.chars().map(letter).sum())
+                .collect();
+            let widest = words.iter().copied().fold(0., f32::max);
+            // the space after a word needs its place too, else it starts
+            // the next line
+            widest + if words.len() > 1 { 5. } else { 0. }
+        })
+        .collect();
+    let gaps = 8. * row.len().saturating_sub(1) as f32;
+    if need.iter().sum::<f32>() + gaps > room {
+        return vec![0.; row.len()];
+    }
+    need
+}
+
 fn link_text(
     id: String,
     text: String,
@@ -1374,6 +1465,15 @@ fn link_text(
 /// The card and the side it starts on (its message's, [`card_dir`]).
 fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElement, Option<bool>) {
     let p = cx.p;
+    let k = card_scale(cx.room);
+    SCALE.with(|s| s.set(k));
+    let z = move |v: f32| px(v * k);
+    // what stands under the words has the card's whole width
+    let inner = if cx.room > 0. {
+        (cx.room.min(MAX_W) - 32. * k - 1.).max(1.)
+    } else {
+        0.
+    };
     let (website, rich) = match e {
         v0::Embed::Website(w) => (Some(w), None),
         v0::Embed::Text(t) => (None, Some(t)),
@@ -1440,7 +1540,7 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
     let mut content = v_flex()
         .flex_1()
         .min_w_0()
-        .gap(px(8.))
+        .gap(z(8.))
         .when(rtl, |d| d.items_end());
 
     // `Author`
@@ -1450,7 +1550,7 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
             row()
                 .w_full()
                 .items_center()
-                .gap(px(8.))
+                .gap(z(8.))
                 .min_w_0()
                 .when_some(pic, |d, src| {
                     d.child(
@@ -1458,7 +1558,7 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
                             &src, 20., 20.,
                         )))
                         .flex_none()
-                        .size(px(20.))
+                        .size(z(20.))
                         .rounded_full()
                         .object_fit(ObjectFit::Cover),
                     )
@@ -1467,7 +1567,7 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
                     format!("{key}:author"),
                     author.name.clone(),
                     author.url.clone(),
-                    14.,
+                    14. * k,
                     FontWeight::SEMIBOLD,
                     p.fg_primary,
                 )),
@@ -1480,22 +1580,22 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
             row()
                 .w_full()
                 .items_center()
-                .gap(px(8.))
+                .gap(z(8.))
                 .when_some(icon.clone(), |d, src| {
                     d.child(
                         img(SharedString::from(crate::image_cache::fit_shown(
                             &src, 14., 14.,
                         )))
                         .flex_none()
-                        .size(px(14.)),
+                        .size(z(14.)),
                     )
                 })
                 .child(
                     div()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(11.))
-                        .line_height(px(14.))
+                        .text_size(z(11.))
+                        .line_height(z(14.))
                         .font_weight(FontWeight::MEDIUM)
                         .child(site),
                 ),
@@ -1514,28 +1614,24 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
             row()
                 .w_full()
                 .items_center()
-                .gap(px(8.))
+                .gap(z(8.))
                 .when_some(icon.clone().filter(|_| website.is_none()), |d, src| {
                     d.child(
                         img(SharedString::from(crate::image_cache::fit_shown(
                             &src, 14., 14.,
                         )))
                         .flex_none()
-                        .size(px(14.)),
+                        .size(z(14.)),
                     )
                 })
-                .child(if cx.narrow {
-                    title_lines(format!("{key}:title"), text, url.clone(), colour, rtl)
-                } else {
-                    link_text(
-                        format!("{key}:title"),
-                        text,
-                        url.clone(),
-                        16.,
-                        FontWeight::SEMIBOLD,
-                        colour,
-                    )
-                }),
+                .child(title_lines(
+                    format!("{key}:title"),
+                    text,
+                    url.clone(),
+                    colour,
+                    rtl,
+                    k,
+                )),
         );
     }
 
@@ -1556,40 +1652,27 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
             });
             long_description(cx, key, &d, el)
         } else {
-            align(div().w_full().text_size(px(14.)).line_height(px(20.)))
+            align(div().w_full().text_size(z(14.)).line_height(z(20.)))
                 .child(crate::ui::dir_text::auto_at(&d, rtl))
                 .into_any_element()
         };
         content = content.child(el);
     }
 
-    // a small room: the picture stands beside the title and the words only,
-    // everything under them has the whole card (beside a call the fields were
-    // squeezed to three letters a line)
-    let narrow = cx.narrow;
-    let head = narrow.then(|| {
-        std::mem::replace(
-            &mut content,
-            v_flex()
-                .w_full()
-                .min_w_0()
-                .gap(px(8.))
-                .when(rtl, |d| d.items_end()),
-        )
-    });
-
     // the live bar, under the words; it moves by itself
     if let Some(progress) = live {
         content = content.child(bars(&mut || super::progress_bar::live(p, progress, rtl)));
     }
 
-    // `FieldRow`s: gap 8 between rows, 16 between fields
+    // `FieldRow`s: gap 8 between rows and between fields
     for (r, fs) in rows.iter().enumerate() {
-        let mut line = row()
-            .w_full()
-            .items_start()
-            .gap(px(if narrow { 12. } else { 16. }))
-            .when(narrow, |d| d.flex_wrap());
+        let mut line = row().w_full().items_start().gap(z(8.));
+        let beside = if rich.is_some_and(|r| r.thumbnail.is_some() || r.thumbnail_url.is_some()) {
+            88. + 16.
+        } else {
+            0.
+        };
+        let least = field_widths(fs, inner / k - beside);
         for (i, f) in fs.iter().enumerate() {
             let doc = zrzur_markdown::parse(&f.value);
             let ctx = Ctx {
@@ -1604,27 +1687,20 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
             let frtl = card_rtl(&format!("{} {}", f.name, f.value)).unwrap_or(words_rtl);
             let name = align(
                 div()
-                    .text_size(px(14.))
-                    .line_height(px(18.))
+                    .text_size(z(14.))
+                    .line_height(z(18.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(p.fg_primary),
             );
             line =
                 line.child(
                     v_flex()
-                        .min_w_0()
-                        // a small room: each as wide as its words, as many side by
-                        // side as fit, a long one on a line of its own
-                        .map(|d| {
-                            if narrow {
-                                d.flex_auto().min_w(px(FIELD_MIN)).max_w_full()
-                            } else {
-                                d.flex_1()
-                            }
-                        })
-                        .gap(px(2.))
+                        // up to three side by side, each the same share
+                        .min_w(z(least[i]))
+                        .flex_1()
+                        .gap(z(2.))
                         .child(name.child(crate::ui::dir_text::auto(markdown_shortcodes(&f.name))))
-                        .child(div().text_size(px(14.)).line_height(px(20.)).child(bars(
+                        .child(div().text_size(z(14.)).line_height(z(20.)).child(bars(
                             &mut || {
                                 markdown::with_start_side(rtl, || {
                                     markdown::with_fixed_dir(frtl, || markdown::render(&ctx, &doc))
@@ -1636,6 +1712,17 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
         content = content.child(line);
     }
 
+    // the small picture stands beside everything above; the large one and the
+    // footer have the card's whole width
+    let head = std::mem::replace(
+        &mut content,
+        v_flex()
+            .w_full()
+            .min_w_0()
+            .gap(z(8.))
+            .when(rtl, |d| d.items_end()),
+    );
+
     // `Attachment` for a bot's uploaded file (`embed.media`): the web shows
     // it in the card; here the card stayed empty (Sanad's posts on Zrzur
     // Team, Maher 2026-12-17). A picture opens the viewer, a song or video
@@ -1646,7 +1733,7 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
         let el: AnyElement = if matches!(file.metadata, v0::Metadata::Image { .. })
             || file.content_type.starts_with("image/")
         {
-            let (w, h) = super::chat::fit_message_media(&file.metadata);
+            let (w, h) = within(inner, super::chat::fit_message_media(&file.metadata));
             let viewer = Viewer::file(cx.s, file, Some(cx.channel));
             let on_view = cx.on_view.clone();
             div()
@@ -1655,7 +1742,7 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
                 .w(px(w))
                 .h(px(h))
                 .max_w_full()
-                .rounded(px(10.))
+                .rounded(z(10.))
                 .overflow_hidden()
                 .cursor_pointer()
                 .on_click(move |_, window, cx| {
@@ -1668,7 +1755,7 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
                         &src, w, h,
                     )))
                     .size_full()
-                    .rounded(px(10.))
+                    .rounded(z(10.))
                     .object_fit(ObjectFit::Contain),
                 )
                 .into_any_element()
@@ -1679,10 +1766,10 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
             row()
                 .id(SharedString::from(format!("{key}:media")))
                 .min_w_0()
-                .gap(px(8.))
+                .gap(z(8.))
                 .items_center()
                 .cursor_pointer()
-                .text_size(px(14.))
+                .text_size(z(14.))
                 .text_color(p.fg_primary)
                 .child(
                     div()
@@ -1715,8 +1802,8 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
                 &src, 440., 320.,
             )))
             .max_w_full()
-            .max_h(px(320.))
-            .rounded(px(10.))
+            .max_h(z(320.))
+            .rounded(z(10.))
             .into_any_element()
         });
     }
@@ -1776,8 +1863,8 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
         content = content.child(
             row()
                 .items_center()
-                .gap(px(8.))
-                .text_size(px(12.))
+                .gap(z(8.))
+                .text_size(z(12.))
                 .text_color(p.fg_muted)
                 .w_full()
                 .min_w_0()
@@ -1787,7 +1874,7 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
                             &src, 20., 20.,
                         )))
                         .flex_none()
-                        .size(px(20.))
+                        .size(z(20.))
                         .rounded_full()
                         .object_fit(ObjectFit::Cover),
                     )
@@ -1801,8 +1888,9 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
         );
     }
 
-    // the small picture beside the words (`PreviewImage`, at most 88)
-    let side = if narrow { 64. } else { 88. };
+    // the small picture beside the words (`PreviewImage`, at most 88): whole,
+    // in its own shape, never cut to a square
+    let side = 88. * k;
     let thumb: Option<AnyElement> = if let Some(file) = rich.and_then(|r| r.thumbnail.as_ref()) {
         crate::ui::avatar::file_url(cx.s, file).map(|src| {
             let viewer = Viewer::file(cx.s, file, Some(cx.channel));
@@ -1820,10 +1908,10 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
                     img(SharedString::from(crate::image_cache::fit_shown(
                         &src, 88., 88.,
                     )))
-                    .max_w(px(side))
+                    .w(px(side))
                     .max_h(px(side))
-                    .rounded(px(6.))
-                    .object_fit(ObjectFit::Cover),
+                    .rounded(z(6.))
+                    .object_fit(ObjectFit::ScaleDown),
                 )
                 .into_any_element()
         })
@@ -1845,10 +1933,10 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
                 &src, 88., 88.,
             )))
             .flex_none()
-            .max_w(px(side))
+            .w(px(side))
             .max_h(px(side))
-            .rounded(px(6.))
-            .object_fit(ObjectFit::Cover)
+            .rounded(z(6.))
+            .object_fit(ObjectFit::ScaleDown)
             .into_any_element()
         })
     } else if let Some(w) = website
@@ -1874,42 +1962,33 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
                 &src, 88., 88.,
             )))
             .flex_none()
-            .max_w(px(side))
+            .w(px(side))
             .max_h(px(side))
-            .rounded(px(6.))
-            .object_fit(ObjectFit::Cover)
+            .rounded(z(6.))
+            .object_fit(ObjectFit::ScaleDown)
             .into_any_element()
         })
     } else {
         None
     };
 
-    // whether anything stands under the title and the words
-    let more = live.is_some()
-        || !rows.is_empty()
-        || rich.is_some_and(|r| {
-            r.media.is_some()
-                || r.image_url.is_some()
-                || r.footer.is_some()
-                || r.timestamp.is_some()
-        })
-        || (website.is_some() && large)
+    // whether anything stands under the words and the small picture
+    let more = rich.is_some_and(|r| {
+        r.media.is_some() || r.image_url.is_some() || r.footer.is_some() || r.timestamp.is_some()
+    }) || (website.is_some() && large)
         || website.is_some_and(|w| is_player(w.special.as_ref()));
     // the measures people know from other chats (Maher, 2026-12-31): 16 all
     // round, as wide as its large picture (432) or up to 516 for words, the
     // corners of a bot's card, and always a stripe, grey without a colour.
     // (Maher 2026-12-16: in the narrow side chat a card ran off the right
-    // edge) never wider than the message column: it shrinks with it and its
-    // fields wrap
+    // edge) never wider than the message column: it is drawn smaller with it
     let framed = row()
         .relative()
         .flex_shrink(1.)
         .min_w_0()
-        .max_w(px(if large && rows.is_empty() { 432. } else { 516. }))
+        .max_w(px(if large { LARGE_W } else { MAX_W }))
         .items_start()
-        .gap(px(16.))
-        .p(px(if narrow { 12. } else { 16. }))
-        .when(narrow, |d| d.w_full())
+        .p(z(16.))
         .rounded(px(CARD_RADIUS))
         // no border under the stripe: GPUI draws borders over the children
         .border_t_1()
@@ -1918,27 +1997,24 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
         .bg(tokens::box_bg())
         .border_color(tokens::box_border())
         .text_color(p.fg_secondary)
-        .text_size(px(13.))
-        .line_height(px(20.))
-        .map(|d| match head {
-            None => d.child(content).children(thumb),
-            Some(head) => d.child(
-                v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .gap(px(8.))
-                    .child(
-                        row()
-                            .w_full()
-                            .min_w_0()
-                            .items_start()
-                            .gap(px(12.))
-                            .child(head)
-                            .children(thumb),
-                    )
-                    .when(more, |d| d.child(content)),
-            ),
-        })
+        .text_size(z(13.))
+        .line_height(z(20.))
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .gap(z(8.))
+                .child(
+                    row()
+                        .w_full()
+                        .min_w_0()
+                        .items_start()
+                        .gap(z(16.))
+                        .child(head)
+                        .children(thumb),
+                )
+                .when(more, |d| d.child(content)),
+        )
         .child({
             let stripe = crate::ui::kit::shape::start_stripe_dir(
                 4.,
@@ -1953,26 +2029,29 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
                 stripe.left_0()
             }
         });
+    SCALE.with(|s| s.set(1.));
     (framed.into_any_element(), dir)
 }
 
-/// The narrowest column a field gets in a small room.
-const FIELD_MIN: f32 = 56.;
+/// A card's width for words, and with a large picture.
+const MAX_W: f32 = 516.;
+const LARGE_W: f32 = 432.;
 
-/// A card's title in a small room: all its words, on as many lines as it takes.
+/// A card's title: all its words, on as many lines as it takes.
 fn title_lines(
     id: String,
     text: String,
     url: Option<String>,
     colour: gpui::Hsla,
     rtl: bool,
+    k: f32,
 ) -> AnyElement {
     let el = div()
         .id(SharedString::from(id))
         .flex_1()
         .min_w_0()
-        .text_size(px(16.))
-        .line_height(px(20.))
+        .text_size(px(16. * k))
+        .line_height(px(20. * k))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(colour)
         .when(rtl, |d| d.text_right())
@@ -2160,7 +2239,7 @@ impl gpui::Render for Preview {
                 can_remove: false,
                 app: cx,
                 rtl,
-                narrow: false,
+                room: 0.,
             };
             v_flex()
                 .flex_1()
@@ -2168,7 +2247,7 @@ impl gpui::Render for Preview {
                 .gap(px(12.))
                 .children(message_embeds(&ecx, Some(&self.embeds)))
         };
-        h_flex()
+        h_flex() // ltr-ok: both directions side by side
             .p(px(24.))
             .gap(px(32.))
             .size_full()
@@ -2182,7 +2261,7 @@ impl gpui::Render for Preview {
                     .children(event)
                     .child(side(false)),
             )
-            .child(side(true)) // ltr-ok: both directions side by side
+            .child(side(true))
     }
 }
 
@@ -2199,7 +2278,7 @@ pub fn dev_narrow_preview(state: Entity<AppState>, cx: &mut App) -> gpui::AnyVie
         ) -> impl IntoElement {
             let p = crate::ui::colors(cx);
             let s = self.0.read(cx);
-            let one = |width: f32, rtl: bool, narrow: bool| {
+            let one = |width: f32, rtl: bool| {
                 let ecx = EmbedCtx {
                     s,
                     channel: "",
@@ -2213,7 +2292,7 @@ pub fn dev_narrow_preview(state: Entity<AppState>, cx: &mut App) -> gpui::AnyVie
                     can_remove: false,
                     app: cx,
                     rtl,
-                    narrow,
+                    room: width,
                 };
                 v_flex()
                     .flex_none()
@@ -2232,11 +2311,11 @@ pub fn dev_narrow_preview(state: Entity<AppState>, cx: &mut App) -> gpui::AnyVie
                 .items_start()
                 .text_color(p.fg_primary)
                 .children([
-                    one(230., false, true),
-                    one(270., false, true),
-                    one(270., true, true),
-                    one(380., false, true),
-                    one(540., false, false),
+                    one(230., false),
+                    one(270., false),
+                    one(270., true),
+                    one(380., false),
+                    one(540., false),
                 ])
         }
     }
@@ -2250,7 +2329,7 @@ pub fn dev_narrow_preview(state: Entity<AppState>, cx: &mut App) -> gpui::AnyVie
         .and_then(|i| serde_json::to_value(i).ok());
     let card: v0::Embed = serde_json::from_value(json!({
         "type": "Text", "title": "A song with quite a long title [Official Video]", "url": "https://example.org/", "colour": "#D9F26B",
-        "author": { "name": "Now playing" }, "description": "The band - الفرقة", "thumbnail": picture,
+        "author": { "name": "Now playing" }, "description": "The band - الفرقة", "thumbnail": picture.clone(), "media": picture,
         "fields": [
             { "name": "Requested by", "value": "Lina", "inline": true },
             { "name": "Volume", "value": "80%", "inline": true },
@@ -2358,10 +2437,35 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_small_room_is_known_by_its_width() {
-        assert!(!is_narrow(0.), "not measured yet");
-        assert!(is_narrow(368.), "the chat beside a call");
-        assert!(!is_narrow(900.));
+    fn a_field_name_keeps_its_words_whole_while_the_row_has_room() {
+        let f = |name: &str| v0::EmbedField {
+            name: name.into(),
+            value: "x".into(),
+            inline: true,
+        };
+        let (a, b, c) = (f("Requested by"), f("Volume"), f("Loop"));
+        let w = field_widths(&[&a, &b, &c], 300.);
+        assert!(w[0] > w[1] && w[1] > w[2] && w[2] > 30., "{w:?}");
+        // the smallest chat with a picture beside the words: 230 px at 70 %
+        assert_eq!(field_widths(&[&a, &b, &c], 191.), w);
+        // no room for all of them: equal columns
+        assert_eq!(field_widths(&[&a, &b, &c], 120.), vec![0.; 3]);
+        let long = f(&"a".repeat(80));
+        assert_eq!(field_widths(&[&long], 300.), vec![0.]);
+    }
+
+    #[test]
+    fn a_card_is_drawn_smaller_in_a_small_room() {
+        assert_eq!(card_scale(card_room(0.)), 1., "not measured yet");
+        assert_eq!(card_scale(card_room(368.)), 0.75, "the chat beside a call");
+        assert!((card_scale(399.) - 0.95).abs() < 0.001);
+        assert!((card_scale(345.) - 0.85).abs() < 0.001);
+        assert_eq!(card_scale(400.), 1.);
+        assert_eq!(card_scale(250.), 0.75);
+        assert_eq!(card_scale(230.), 0.7);
+        assert_eq!(card_scale(card_room(900.)), 1.);
+        assert_eq!(within(200., (400., 300.)), (200., 150.));
+        assert_eq!(within(0., (400., 300.)), (400., 300.));
     }
 
     #[test]

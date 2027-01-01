@@ -127,6 +127,7 @@ pub fn everyone(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Vec<Tile
             name: crate::ui::people::name_in(&s.store, &id, server.as_deref()),
             look: crate::ui::profile::name_style::member_look(s, server.as_deref(), &id).on_plate(),
             avatar: user_avatar(s, &id, server.as_deref()),
+            frame: crate::ui::profile::worn::still_of(s, &id),
             me: is_me,
             speaking: vs.is_speaking(&id),
             muted,

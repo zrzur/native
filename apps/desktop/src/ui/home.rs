@@ -20,7 +20,7 @@ use serde_json::Value;
 use zrzur_core::models as v0;
 use zrzur_i18n::{t, t_args, t_ctx};
 
-use super::avatar::{Ring, avatar, avatar_on, presence_of, user_avatar};
+use super::avatar::{Ring, avatar, presence_of, user_avatar};
 use super::frame::square_avatar;
 use super::home_kit::{self as kit, hrow, icon, tok};
 use crate::state::{AppState, Phase, Route, SettingsTarget, StateEvent};
@@ -574,18 +574,15 @@ impl Render for HomeView {
                     .gap(px(16.))
                     .min_w_0()
                     // (lane worn) `AvatarDecoration size 64`: your decoration
-                    .child(crate::ui::profile::worn::decorated(
+                    .child(crate::ui::profile::worn::person(
                         s,
                         me.as_ref().and_then(|u| u.style.as_ref()),
                         64.,
                         "home-hero",
-                        avatar_on(
-                            me.as_ref().and_then(|u| user_avatar(s, &u.id, None)),
-                            64.,
-                            &p,
-                            Some(presence_of(&p, me.as_ref())),
-                            Ring::on(tok::box_bg()),
-                        ),
+                        me.as_ref().and_then(|u| user_avatar(s, &u.id, None)),
+                        Some(presence_of(&p, me.as_ref())),
+                        Ring::on(tok::box_bg()),
+                        &p,
                         cx,
                     ))
                     .child(
@@ -661,7 +658,17 @@ impl Render for HomeView {
                         })
                         .child(match channel {
                             v0::Channel::DirectMessage { .. } => {
-                                avatar(conversation_picture(s, channel), 32., &p, None)
+                                let face = avatar(conversation_picture(s, channel), 32., &p, None)
+                                    .into_any_element();
+                                let who = s.store.dm_partner(channel);
+                                crate::ui::profile::worn::decorated(
+                                    s,
+                                    who.and_then(|u| u.style.as_ref()),
+                                    32.,
+                                    &format!("home-waiting:{id}"),
+                                    face,
+                                    cx,
+                                )
                             }
                             // (lane rtlfix) `GroupPicture`: initials on primary
                             v0::Channel::Group { id, .. } => super::avatar::chat_picture(
@@ -898,22 +905,18 @@ impl Render for HomeView {
                         })
                         .on_click(move |_, _, cx| st.update(cx, |s, cx| s.open_dm(&fid, cx)))
                         // (lane worn) `AvatarDecoration size 32` round the friend's picture
-                        .child(crate::ui::profile::worn::decorated(
+                        .child(crate::ui::profile::worn::person(
                             s,
                             friend.style.as_ref(),
                             32.,
                             &format!("home-friend:{}", friend.id),
-                            avatar_on(
-                                user_avatar(s, &friend.id, None),
-                                32.,
-                                &p,
-                                Some(presence_of(&p, Some(friend))),
-                                // the page under the chip, and its hover fill
-                                Ring::on(tok::bg_page()).hover(
-                                    SharedString::from(format!("home-friend-{}", friend.id)),
-                                    tok::bg_raised(),
-                                ),
+                            user_avatar(s, &friend.id, None),
+                            Some(presence_of(&p, Some(friend))),
+                            Ring::on(tok::bg_page()).hover(
+                                SharedString::from(format!("home-friend-{}", friend.id)),
+                                tok::bg_raised(),
                             ),
+                            &p,
                             cx,
                         ))
                         .child(crate::ui::profile::name_style::name_in_look(

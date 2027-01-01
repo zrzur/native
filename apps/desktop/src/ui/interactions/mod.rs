@@ -1323,7 +1323,7 @@ pub fn timeline_row(
             can_remove: false,
             app: cx,
             rtl: msg_rtl,
-            narrow: false,
+            room: crate::ui::embeds::chat_room(),
         };
         body = body.child(
             v_flex()

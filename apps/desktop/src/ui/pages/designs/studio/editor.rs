@@ -1688,10 +1688,10 @@ impl Editor {
                 gpui::linear_color_stop(p.bg_sidebar.opacity(0.), 0.65),
             );
             let row = if rtl {
-                gpui_component::h_flex().flex_row_reverse()
+                gpui_component::h_flex().flex_row_reverse() // ltr-ok: mirrored by hand from the preview side (rtl flag)
             } else {
-                gpui_component::h_flex()
-            }; // ltr-ok: mirrored by hand from the preview side (rtl flag)
+                gpui_component::h_flex() // ltr-ok: mirrored by hand from the preview side (rtl flag)
+            };
             row.relative()
                 .w_full()
                 .h(px(48.))

@@ -514,11 +514,14 @@ fn unavailable(state: &Entity<AppState>, channel: &str, name: &str, cx: &App) ->
                 .text_size(px(12.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(tok::fg_secondary())
-                .child(avatar(
-                    user_avatar(s, &person.id, server.as_deref()),
+                .child(crate::ui::profile::worn::around(
+                    s,
+                    &person.id,
                     48.,
-                    &p,
-                    None,
+                    "vc-lobby",
+                    avatar(user_avatar(s, &person.id, server.as_deref()), 48., &p, None)
+                        .into_any_element(),
+                    cx,
                 ))
                 .child(div().max_w_full().truncate().child(who)),
         );

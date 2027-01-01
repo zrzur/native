@@ -188,6 +188,7 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyEl
             name: String::new(),
             look: Default::default(),
             avatar: None,
+            frame: None,
             me: false,
             speaking: row.speaking,
             muted: row.muted,
@@ -248,11 +249,14 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyEl
                         .border_color(ring)
                         .p(px(1.))
                         .m(px(-3.))
-                        .child(avatar(
-                            user_avatar(s, &row.id, server.as_deref()),
+                        .child(crate::ui::profile::worn::around(
+                            s,
+                            &row.id,
                             24.,
-                            &p,
-                            None,
+                            &format!("vc-side:{channel}"),
+                            avatar(user_avatar(s, &row.id, server.as_deref()), 24., &p, None)
+                                .into_any_element(),
+                            cx,
                         )),
                 )
                 .child(div().flex_1().min_w_0().overflow_hidden().child(

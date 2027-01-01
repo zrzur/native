@@ -87,6 +87,13 @@ pub struct Settings {
     pub profile_effects: bool,
     #[serde(rename = "appearance:name_styles")]
     pub name_styles: bool,
+    /// As [`Self::name_styles_chosen`], for frames, nameplates and effects
+    #[serde(
+        rename = "appearance:profile_effects_chosen",
+        default,
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub profile_effects_chosen: bool,
     /// The switch was used by hand. Before 27.2 "off" was the default and was
     /// saved with any other setting, so an "off" without this was never chosen
     #[serde(
@@ -145,8 +152,9 @@ impl StoreKind for Settings {
             unicode_emoji: DEFAULT_EMOJI_PACK.to_owned(),
             show_send_button: true,
             compact_mode: false,
-            profile_effects: false,
-            // on, as on the web (Maher 2027-01-01)
+            // on, as on the web (Maher 2027-01-01 and 02)
+            profile_effects: true,
+            profile_effects_chosen: false,
             name_styles: true,
             name_styles_chosen: false,
             copy_id: false,
@@ -186,7 +194,7 @@ impl StoreKind for Settings {
                         s.notifications_push = v;
                     }
                 }
-                "appearance:name_styles_chosen" => {}
+                "appearance:name_styles_chosen" | "appearance:profile_effects_chosen" => {}
                 k => {
                     if let Some(v) = value.as_bool() {
                         s.set_bool(k, v);
@@ -194,12 +202,11 @@ impl StoreKind for Settings {
                 }
             }
         }
-        let chosen = map
-            .get("appearance:name_styles_chosen")
-            .and_then(Value::as_bool)
-            == Some(true);
-        s.name_styles |= !chosen;
-        s.name_styles_chosen = chosen;
+        let chosen = |key: &str| map.get(key).and_then(Value::as_bool) == Some(true);
+        s.name_styles_chosen = chosen("appearance:name_styles_chosen");
+        s.name_styles |= !s.name_styles_chosen;
+        s.profile_effects_chosen = chosen("appearance:profile_effects_chosen");
+        s.profile_effects |= !s.profile_effects_chosen;
         s
     }
 }
@@ -240,8 +247,10 @@ impl Settings {
     /// `setValue(key, value)` for a boolean key. Returns whether it changed
     /// (false for an unknown key).
     pub fn set_bool(&mut self, key: &str, value: bool) -> bool {
-        if key == "appearance:name_styles" {
-            self.name_styles_chosen = true;
+        match key {
+            "appearance:name_styles" => self.name_styles_chosen = true,
+            "appearance:profile_effects" => self.profile_effects_chosen = true,
+            _ => {}
         }
         let slot: &mut bool = match key {
             "appearance:show_send_button" => &mut self.show_send_button,
@@ -352,7 +361,7 @@ mod tests {
                 "appearance:unicode_emoji": "system",
                 "appearance:show_send_button": true,
                 "appearance:compact_mode": false,
-                "appearance:profile_effects": false,
+                "appearance:profile_effects": true,
                 "appearance:name_styles": true,
                 "advanced:copy_id": false,
                 "advanced:admin_panel": false,
@@ -378,6 +387,13 @@ mod tests {
         let again = Settings::clean(&to_value(&s));
         assert!(!again.name_styles);
         assert_eq!(again, s);
+        // frames, nameplates and effects the same
+        let old = Settings::clean(&json!({ "appearance:profile_effects": false }));
+        assert!(old.profile_effects);
+        let mut s = old;
+        assert!(s.set_bool("appearance:profile_effects", false));
+        assert_eq!(Settings::clean(&to_value(&s)), s);
+        assert!(!s.profile_effects);
     }
 
     #[test]

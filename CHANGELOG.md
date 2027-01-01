@@ -8,9 +8,12 @@ Every version of Zrzur Desktop, newest first. The files of each version are on i
 
 - A voice room named in a message, by a mention or by its address, has a card under the text: its server, its name, who is in it right now, and **Join call**. A room that is full, locked or not open to you says so instead.
 
+- **Updates from inside the app, on Windows.** When a newer version is out, a download mark appears in the title bar. Press it, and the app fetches the version, checks that it comes from us, and offers to restart. On macOS and Linux it opens the download page. Version 27.1.0 and older cannot do this yet: install this version over the old one once.
+
 ### Changed
 
 - Name styles show from the start, as in the web app: the font, colours and effect somebody chose, or those of their role. They now show in every list: replies, forum posts, threads, pins and search, the people in a voice room and on the tiles of a call, and friends on the home page. Whoever wants plain names switches them off under Advanced.
+- Profile designs show from the start: avatar frames, nameplates, profile frames and effects. They were behind one switch that was off until somebody found it. Who had never used the switch, or has it off from before, sees them now; whoever does not want them switches them off under Advanced, and that choice stays.
 - Beside a name: a small bell for a message sent without a notification, and a clock for somebody in a timeout (only for those who may give timeouts), as in the web app.
 - The list of devices says "Windows": 10 and 11 cannot be told apart there.
 - Icons: trying again, turning back, syncing, history, zooming in and out, light and dark, and "opens elsewhere" are drawn anew with whole lines; the old ones broke into dashes at small sizes.
@@ -18,7 +21,9 @@ Every version of Zrzur Desktop, newest first. The files of each version are on i
 
 ### Fixed
 
-- A bot's card in a small room, such as the chat beside a call, uses the whole width: the picture stands beside the title only, the fields go beside each other as far as there is room, and the progress bar stays inside. Five emoji buttons stay on one line.
+- A bot's card has one shape in every room. In a small one, such as the chat beside a call, the whole card is drawn smaller, picture, words and fields alike, and nothing in it changes place. Five emoji buttons stay on one line.
+- Avatar frames also show on the tiles of a call, under a voice room, in a room's lobby, in pins and search, in the inbox and on the home page, and a nameplate stands behind its person in the list of conversations.
+- A custom emoji in somebody's status is shown as its picture; it was left out.
 - The reactions of a call no longer stick out of their box.
 - A message with `@everyone`, `@online` or one of your roles is marked as one for you, not only a message with your name.
 - Zrzur's own account has the logo as its picture, as on the web.

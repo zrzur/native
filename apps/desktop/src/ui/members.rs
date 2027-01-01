@@ -489,8 +489,12 @@ fn member_row(
     let name = crate::ui::people::name_in(&s.store, &uid, server);
     let status = user
         .and_then(|u| u.status.as_ref())
-        .and_then(|st| st.text.clone())
-        .filter(|t| !t.is_empty());
+        .filter(|st| {
+            [&st.text, &st.emoji]
+                .iter()
+                .any(|v| v.as_ref().is_some_and(|v| !v.is_empty()))
+        })
+        .map(|st| st.text.clone().unwrap_or_default());
     // (lane features) `userInformation().colour`: the member's top
     // coloured role (`ServerMember.roleColour`); muted when offline
     let role = server.and_then(|sv| crate::ui::panels::role_colour(s, sv, &uid));
@@ -625,25 +629,20 @@ fn member_row(
             },
         )
         // `AvatarDecoration size 32` round the picture, paler while offline
-        .child(crate::ui::profile::worn::decorated_faded(
+        .child(crate::ui::profile::worn::person(
             s,
             style,
             32.,
             &format!("member:{uid}"),
-            avatar_on(
-                user_avatar(s, &uid, server),
-                32.,
-                &p,
-                Some(presence_of(&p, user)),
-                // the list's own surface, and the row's hover fill over it
-                Ring::on(p.bg_chat)
-                    .hover(
-                        gpui::SharedString::from(format!("member-row:{uid}")),
-                        p.hover,
-                    )
-                    .fade(picture_fade),
-            ),
-            picture_fade,
+            user_avatar(s, &uid, server),
+            Some(presence_of(&p, user)),
+            Ring::on(p.bg_chat)
+                .hover(
+                    gpui::SharedString::from(format!("member-row:{uid}")),
+                    p.hover,
+                )
+                .fade(picture_fade),
+            &p,
             cx,
         ))
         .child(
@@ -706,7 +705,7 @@ fn member_row(
                         // (fixE) in its own direction (`dir="auto"`): an Arabic
                         // status read left to right put its "/help" first;
                         // a slash command keeps its `/` in front either way
-                        .child(crate::ui::dir_text::name_one(&st))
+                        .child(crate::ui::sidebar::status_words(s, user, &st, 14.))
                 })),
         )
         .into_any_element()

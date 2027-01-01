@@ -118,6 +118,17 @@ pub fn menu_button(
     icon_el: impl IntoElement,
     icon_follows_text: bool,
 ) -> gpui::Stateful<gpui::Div> {
+    menu_button_over(id, attention, icon_el, icon_follows_text, None)
+}
+
+/// [`menu_button`] with a layer under its content (a nameplate).
+fn menu_button_over(
+    id: impl Into<gpui::ElementId>,
+    attention: Attention,
+    icon_el: impl IntoElement,
+    icon_follows_text: bool,
+    under: Option<AnyElement>,
+) -> gpui::Stateful<gpui::Div> {
     let id: gpui::ElementId = id.into();
     let group = menu_button_group(&id);
     let rtl = super::is_rtl();
@@ -146,6 +157,7 @@ pub fn menu_button(
         .line_height(px(20.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(color)
+        .children(under)
         .when(attention == Attention::Selected, |d| {
             d.bg(tok::nav_selected()).child(
                 div()
@@ -683,20 +695,42 @@ fn conversation(
     // (lane worn) a DM: the person's `AvatarDecoration size 32` round the
     // picture, and their name in its style (`nameStyle`: font, colours,
     // effect, still)
-    let partner_style = if group {
+    let partner = if group {
         None
     } else {
-        s.store.dm_partner(channel).and_then(|u| u.style.as_ref())
+        s.store.dm_partner(channel)
     };
+    let partner_style = partner.and_then(|u| u.style.as_ref());
+    // their nameplate behind the row, as in a member list
+    let plate_key = SharedString::from(format!("plate-conv:{id}"));
+    let pointed = crate::ui::profile::worn::hovered(&plate_key);
+    let plate = crate::ui::profile::worn::nameplate(
+        s,
+        partner_style,
+        pointed && crate::ui::profile::looks::motion(cx),
+        if attention == Attention::Selected {
+            tok::bg_sidebar().blend(tok::nav_selected())
+        } else if pointed {
+            tok::bg_sidebar().blend(tok::nav_hover())
+        } else {
+            tok::bg_sidebar()
+        },
+        8.,
+    );
+    let plated = plate.is_some();
+    let plate_ink = tok::current().plate_ink;
     let picture = if group {
         super::avatar::chat_picture(s, &id, url, &name, 32.)
     } else {
-        crate::ui::profile::worn::decorated(
+        crate::ui::profile::worn::person(
             s,
             partner_style,
             32.,
             &format!("conv:{id}"),
-            super::avatar::avatar_on(url, 32., &p, presence, ring),
+            url,
+            presence,
+            ring,
+            &p,
             cx,
         )
     };
@@ -704,6 +738,7 @@ fn conversation(
     let styled =
         name_look.font.is_some() || name_look.has_own_colour() || name_look.effect.is_some();
     let name_ink = match attention {
+        _ if plated => plate_ink,
         Attention::Muted => tok::fg_muted(),
         Attention::Normal => tok::fg_secondary(),
         Attention::Active | Attention::Selected => tok::fg_primary(),
@@ -713,8 +748,11 @@ fn conversation(
     } else {
         FontWeight::MEDIUM
     };
-    menu_button(row_id, attention, picture, true)
+    menu_button_over(row_id, attention, picture, true, plate)
         .h(px(44.))
+        .when(plated, |d| {
+            d.on_hover(crate::ui::profile::worn::track_hover(plate_key))
+        })
         .on_click(move |_, _, cx| {
             st.update(cx, |s, cx| {
                 s.navigate(Route::Conversation(open.clone()), cx)
@@ -755,7 +793,8 @@ fn conversation(
                             .text_size(px(12.))
                             .line_height(px(18.))
                             .font_weight(FontWeight::NORMAL)
-                            .child(crate::ui::dir_text::name_one(&line)),
+                            .when(plated, |d| d.text_color(plate_ink))
+                            .child(status_words(s, partner, &line, 14.)),
                     )
                 })
                 .children(activity),
@@ -777,6 +816,33 @@ fn conversation(
             }
         })
         .into_any_element()
+}
+
+/// The emoji of a person's status, a custom one as its picture.
+pub fn status_emoji(s: &AppState, u: &v0::User, size: f32) -> Option<AnyElement> {
+    let emoji = u
+        .status
+        .as_ref()?
+        .emoji
+        .as_deref()
+        .filter(|e| !e.is_empty())?;
+    let files = s.config.as_ref().and_then(|c| c.files_url());
+    let files = files.as_deref().map(|f| f.trim_end_matches('/'));
+    Some(super::menus::account::emoji_mark(emoji, files, size))
+}
+
+/// A status line (`statusLine`): the emoji, then `line` in its own direction.
+pub fn status_words(s: &AppState, u: Option<&v0::User>, line: &str, size: f32) -> AnyElement {
+    let words = crate::ui::dir_text::name_one(line);
+    match u.and_then(|u| status_emoji(s, u, size)) {
+        None => words.into_any_element(),
+        Some(mark) => crate::ui::kit::hrow()
+            .min_w_0()
+            .gap(px(4.))
+            .child(mark)
+            .child(div().min_w_0().truncate().child(words))
+            .into_any_element(),
+    }
 }
 
 /// A person's status line: their own text, else their presence.

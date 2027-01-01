@@ -29,6 +29,8 @@ pub struct TileData {
     /// Their name style, as everywhere in the server
     pub look: crate::ui::profile::name_style::NameLook,
     pub avatar: Option<String>,
+    /// Their avatar decoration ([`crate::ui::profile::worn::still_of`])
+    pub frame: Option<String>,
     pub me: bool,
     pub speaking: bool,
     pub muted: bool,
@@ -75,6 +77,7 @@ impl TileData {
             name: id.to_owned(),
             look: Default::default(),
             avatar: None,
+            frame: None,
             me: false,
             speaking: false,
             muted: false,
@@ -219,7 +222,11 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
                 .justify_center()
                 .when(low, |d| d.items_start().pt(px(h * 0.12)))
                 .when(words, |d| d.pb(px(92.)))
-                .child(avatar(d.avatar.clone(), size, p, None))
+                .child(crate::ui::profile::worn::with_still(
+                    d.frame.as_deref(),
+                    size,
+                    avatar(d.avatar.clone(), size, p, None).into_any_element(),
+                ))
                 .into_any_element()
         }
     };

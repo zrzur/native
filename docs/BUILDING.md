@@ -128,7 +128,13 @@ A feed entry may give `signature_url` (on the same hosts as `url`) instead of
   workspace, not part of the app build).
 - CI: the key goes in as a repository secret `ZRZUR_UPDATE_KEY` (the key
   file's text) and, for the encrypted key, `ZRZUR_UPDATE_KEY_PASSWORD`; the
-  script reads both from the environment. Not set up yet.
+  script reads both from the environment. Not set up: the key stays with the
+  maintainer, who signs the finished installer on their own computer.
+- By hand on Windows: without `-Key`, `sign-update.ps1` opens a window for the
+  key file and asks for the password hidden. `-Check` only tells whether the
+  key is the one the app trusts.
+- The feed: official builds look at `https://zrzur.com/desktop/latest.json`
+  (`native-build.yml`); a fork's builds look nowhere.
 - Keys: `zrzur-sign keygen --out <dir>` writes the public key and the
   encrypted secret key only; the new password is shown once (store it in
   the password manager or CI secret) unless `--password-out <file>` names a

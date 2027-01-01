@@ -390,11 +390,12 @@ pub fn bar(
                 .rounded(px(SEGMENT_HEIGHT / 2.))
                 .bg(if on { fill } else { track })
         }));
+    let k = crate::ui::embeds::scale_now();
     let time = |t: String, colour: Hsla| {
         div()
             .flex_none()
-            .text_size(px(12.))
-            .line_height(px(16.))
+            .text_size(px(12. * k))
+            .line_height(px(16. * k))
             .text_color(colour)
             .font_features(FontFeatures(Arc::new(vec![("tnum".into(), 1)])))
             .child(t)

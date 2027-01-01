@@ -478,14 +478,14 @@ fn stage(state: &Entity<AppState>, channel: &str, window: &mut Window, cx: &mut 
             // as many tiles as fit side by side, 16:9, within the stage
             let n = list.len().max(1) as f32;
             let h = inner_h.min(((vw * 0.6) / n - 12.) * 9. / 16.).max(80.);
-            let mut row = h_flex()
+            let mut row = h_flex() // ltr-ok: scroll row (GPUI cannot scroll a reversed row)
                 .id("dm-tiles")
                 .flex_1()
                 .min_h_0()
                 .gap(px(12.))
                 .justify_center()
                 .items_center()
-                .overflow_x_scroll(); // ltr-ok: scroll row (GPUI cannot scroll a reversed row)
+                .overflow_x_scroll();
             for d in &list {
                 row = row.child(tile::render(d, h * 16. / 9., h, &p));
             }

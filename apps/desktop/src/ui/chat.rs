@@ -627,8 +627,8 @@ pub struct ChatView {
     /// (lane voicex) the view's own width: a narrow chat (split view, a
     /// Screen layout part) leaves the member list out
     view_w: std::rc::Rc<std::cell::Cell<f32>>,
-    /// the cards were last laid out for a small room
-    was_narrow: bool,
+    /// the size the cards were last drawn at ([`super::embeds::card_scale`])
+    card_scale: f32,
     /// the account's age was asked for (the message-request banner's
     /// `minor`), once per view
     age_asked: bool,
@@ -967,7 +967,7 @@ impl ChatView {
             box_off: None,
             composer_w: Default::default(),
             view_w: Default::default(),
-            was_narrow: false,
+            card_scale: 1.,
             age_asked: false,
             placeholder: String::new(),
             _subs: subs,
@@ -3517,7 +3517,7 @@ impl ChatView {
                 can_remove,
                 app: cx,
                 rtl: msg_rtl,
-                narrow: super::embeds::is_narrow(self.view_w.get()),
+                room: super::embeds::card_room(self.view_w.get()),
             };
             super::embeds::message_embeds(&ectx, m.embeds.as_deref())
         };
@@ -5748,9 +5748,11 @@ impl Render for ChatView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let dialog = gpui_component::WindowExt::has_active_dialog(window, cx);
         crate::ui::messages::scroll_perf::frame_start();
-        // the cards change their layout in a small room: measured again
-        let narrow = super::embeds::is_narrow(self.view_w.get());
-        if std::mem::replace(&mut self.was_narrow, narrow) != narrow {
+        // the cards get smaller in a small room: measured again
+        let room = super::embeds::card_room(self.view_w.get());
+        super::embeds::set_chat_room(room);
+        let scale = super::embeds::card_scale(room);
+        if std::mem::replace(&mut self.card_scale, scale) != scale {
             self.list.remeasure();
         }
         // (scrolling) the scrollbar and the keys move the list without a wheel
@@ -6038,7 +6040,8 @@ impl Render for ChatView {
                 let w = f32::from(b.size.width);
                 let old = view_w.replace(w);
                 if (old > 0. && old < 720.) != (w > 0. && w < 720.)
-                    || super::embeds::is_narrow(old) != super::embeds::is_narrow(w)
+                    || super::embeds::card_scale(super::embeds::card_room(old))
+                        != super::embeds::card_scale(super::embeds::card_room(w))
                 {
                     crate::ui::kit::remeasure::redraw(window, cx);
                 }

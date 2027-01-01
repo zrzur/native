@@ -98,9 +98,9 @@ pub fn frame_url(s: &AppState, style: Option<&v0::UserStyle>, moving: bool) -> O
     })
 }
 
-static EFFECTS_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static EFFECTS_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
-/// "Show profile effects" (Advanced > Display, off by default): profile
+/// "Show profile effects" (Advanced > Display, on by default): profile
 /// effects, avatar decorations and nameplates of other people. Before
 /// 27.0.1 the switch was saved but nothing read it.
 pub fn effects_shown() -> bool {

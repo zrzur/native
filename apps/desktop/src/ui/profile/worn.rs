@@ -109,7 +109,7 @@ pub fn art(still: &str, w: f32, h: f32, fit: ObjectFit, moving: bool) -> gpui::I
 
 /// `AvatarDecoration`: `avatar` (`size` px square) with the person's
 /// decoration round it, the art 1.5x the avatar and centred on it, drawn
-/// over the picture and its status dot. Still until the pointer rests on
+/// over the picture; [`person`] keeps the status dot above it. Still until the pointer rests on
 /// it (when motion is allowed); the still stays until the moving copy has
 /// loaded. Without a decoration the avatar is returned as it is. `key`
 /// names this place (unique on screen).
@@ -121,18 +121,39 @@ pub fn decorated(
     avatar: AnyElement,
     cx: &App,
 ) -> AnyElement {
-    decorated_faded(s, style, size, key, avatar, 1., cx)
+    framed(s, style, size, key, avatar, 1., None, cx)
 }
 
-/// [`decorated`] with the decoration at `fade` strength; the avatar fades its
-/// own picture (`Ring::fade`).
-pub fn decorated_faded(
+/// A person's picture with its status dot and their decoration between the
+/// two: the dot is never under the frame, as on the web. The ring's own
+/// strength (somebody who is offline) fades the frame too.
+#[allow(clippy::too_many_arguments)]
+pub fn person(
+    s: &AppState,
+    style: Option<&v0::UserStyle>,
+    size: f32,
+    key: &str,
+    picture: Option<String>,
+    presence: Option<crate::ui::avatar::Presence>,
+    ring: crate::ui::avatar::Ring,
+    p: &crate::theme::Palette,
+    cx: &App,
+) -> AnyElement {
+    let fade = ring.strength();
+    let dot = presence.map(|kind| crate::ui::avatar::dot_above(kind, size, p));
+    let avatar = crate::ui::avatar::avatar_on(picture, size, p, presence, ring);
+    framed(s, style, size, key, avatar, fade, dot, cx)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn framed(
     s: &AppState,
     style: Option<&v0::UserStyle>,
     size: f32,
     key: &str,
     avatar: AnyElement,
     fade: f32,
+    dot: Option<AnyElement>,
     cx: &App,
 ) -> AnyElement {
     if !looks::effects_shown() {
@@ -171,6 +192,72 @@ pub fn decorated_faded(
                 .left(px(-room))
                 .size(px(art))
                 .when(fade < 1., |d| d.opacity(fade)),
+        )
+        .children(dot)
+        .into_any_element()
+}
+
+/// [`decorated`] for a person by id. `key` names the place, the id is added.
+pub fn around(
+    s: &AppState,
+    user: &str,
+    size: f32,
+    key: &str,
+    avatar: AnyElement,
+    cx: &App,
+) -> AnyElement {
+    let style = s.store.user(user).and_then(|u| u.style.as_ref());
+    decorated(s, style, size, &format!("{key}:{user}"), avatar, cx)
+}
+
+/// [`decorated`] for a message's picture: never on a masquerade or a
+/// webhook's post, which show somebody else's picture.
+pub fn around_author(
+    s: &AppState,
+    m: &v0::Message,
+    size: f32,
+    key: &str,
+    avatar: AnyElement,
+    cx: &App,
+) -> AnyElement {
+    if m.masquerade.is_some() || m.webhook.is_some() {
+        return avatar;
+    }
+    around(s, &m.author, size, key, avatar, cx)
+}
+
+/// The still of a person's decoration, for a place drawn without the store
+/// (a call's tile): see [`with_still`].
+pub fn still_of(s: &AppState, user: &str) -> Option<String> {
+    if !looks::effects_shown() {
+        return None;
+    }
+    let style = s.store.user(user)?.style.as_ref()?;
+    let file = looks::community(
+        style.decoration.as_deref(),
+        style.decoration_file.as_deref(),
+    )?;
+    Some(format!("{}/decorations/{file}", looks::media_base(s)?))
+}
+
+/// `avatar` with the decoration `still` ([`still_of`]) round it.
+pub fn with_still(still: Option<&str>, size: f32, avatar: AnyElement) -> AnyElement {
+    let Some(still) = still else {
+        return avatar;
+    };
+    let art = (size * 1.5).round();
+    let room = (art - size) / 2.;
+    div()
+        .relative()
+        .flex_none()
+        .size(px(size))
+        .child(avatar)
+        .child(
+            self::art(still, art, art, ObjectFit::Contain, false)
+                .absolute()
+                .top(px(-room))
+                .left(px(-room))
+                .size(px(art)),
         )
         .into_any_element()
 }

@@ -22,7 +22,7 @@ use gpui_component::{
 use zrzur_core::models::{Presence, RelationshipStatus, User};
 use zrzur_i18n::t;
 
-use super::avatar::{Ring, avatar_on, presence_of, user_avatar};
+use super::avatar::{Ring, presence_of, user_avatar};
 use super::home_kit::{self as kit, Art, hrow, icon, tok};
 use super::settings::parts::{self, Variant};
 use crate::state::{AppState, Phase, Relation, StateEvent};
@@ -770,19 +770,15 @@ impl FriendsView {
                 )
             })
             // (lane worn) `AvatarDecoration size 36` round the picture
-            .child(crate::ui::profile::worn::decorated(
+            .child(crate::ui::profile::worn::person(
                 s,
                 user.style.as_ref(),
                 36.,
                 &format!("friend:{uid}"),
-                avatar_on(
-                    user_avatar(s, &uid, None),
-                    36.,
-                    &p,
-                    presence,
-                    // the card under the row, and the row's hover fill over it
-                    Ring::on(tok::box_bg()).hover(group.clone(), tok::card_bg_hover()),
-                ),
+                user_avatar(s, &uid, None),
+                presence,
+                Ring::on(tok::box_bg()).hover(group.clone(), tok::card_bg_hover()),
+                &p,
                 cx,
             ))
             .child(
@@ -830,11 +826,18 @@ impl FriendsView {
                             ),
                     )
                     .child(
-                        kit::auto_dir(&status)
+                        div()
+                            .min_w_0()
                             .truncate()
                             .text_size(px(14.))
                             .line_height(px(18.))
-                            .text_color(tok::fg_muted()),
+                            .text_color(tok::fg_muted())
+                            .child(super::sidebar::status_words(
+                                s,
+                                (kind == Kind::Friend).then_some(user),
+                                &status,
+                                16.,
+                            )),
                     ),
             )
             .child(actions)

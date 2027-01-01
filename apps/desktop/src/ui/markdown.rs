@@ -1020,10 +1020,9 @@ fn block(cx: &Ctx, b: &Block, path: String) -> AnyElement {
             .into_any_element(),
         Block::Table { header, rows, .. } => {
             let row = |cells: &[zrzur_markdown::TableCell], head: bool, key: String| {
-                h_flex()
+                h_flex() // ltr-ok: the block's direction
                     .when(layout_rtl(), |d| d.flex_row_reverse())
                     .children(cells.iter().enumerate().map(|(i, c)| {
-                        // ltr-ok: the block's direction
                         div()
                             .flex_1()
                             .px_2()
