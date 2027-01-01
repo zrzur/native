@@ -492,7 +492,8 @@ pub fn sidebar_participants(state: &Entity<AppState>, channel: &str, cx: &App) -
 pub fn may_set_status(s: &AppState, channel: &str) -> bool {
     use zrzur_core::permissions::Permission as P;
     let Some(people) = s.store.voice.get(channel).filter(|l| !l.is_empty()) else { return false };
-    if !is_voice(s, channel) || super::voice::stage::is_stage(s, channel) {
+    // a server before 27.1 has no status lines
+    if !crate::ui::modals::thread_follow::known(s) || !is_voice(s, channel) || super::voice::stage::is_stage(s, channel) {
         return false;
     }
     let here = s.store.me.as_ref().is_some_and(|me| people.iter().any(|p| &p.id == me));

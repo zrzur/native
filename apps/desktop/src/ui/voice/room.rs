@@ -695,10 +695,11 @@ pub fn actions(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, cx:
                     .on_click(move |_, window, cx| crate::ui::modals::voice_dialogs::open_call_room_controls(&st5, window, cx)),
             )
         })
-        .child({
+        // a server before 27.1 passes none on
+        .children(crate::ui::modals::thread_follow::known(state.read(cx)).then(|| {
             let st = state.clone();
             control_in("vc-react", "call-react", t("React").into_owned(), Tone::Neutral, !connected, move |window, cx| super::reactions::open(&st, window, cx))
-        })
+        }))
         .child(leave_control("vc-leave", state))
         .into_any_element()
 }

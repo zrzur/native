@@ -28,7 +28,8 @@ use crate::ui::{arg, colors, tf};
 /// The bit of `MessageFlags::Published` (not in the pinned models yet)
 pub const PUBLISHED: u32 = 1 << 5;
 
-/// The server knows private threads, quiet times and following
+/// The server is 27.1 or newer: it knows private threads, quiet times,
+/// following, the status of a voice room and reactions in calls
 pub fn known(s: &AppState) -> bool {
     s.config.as_ref().is_some_and(|c| c.features.get("channel_follows").is_some())
 }
