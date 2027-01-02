@@ -28,8 +28,8 @@
     },
     {
       "path": ".github/workflows/native-build.yml",
-      "sha256": "176317e5f7a4d0ed4805c8820935ed973defc11cd9d533a56dec30a226ac4f23",
-      "bytes": 7756,
+      "sha256": "ae51ed9e59ab4e08b10b20c95872b0873c07dd21a41c7e7c96270b70008e6c38",
+      "bytes": 7954,
       "category": "reviewed-build-and-ci"
     },
     {
@@ -46,8 +46,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "sha256": "e3bf9764858c376006151c68a937289871e92fc631f64bbf36cfacd134b352ae",
-      "bytes": 20738,
+      "sha256": "3a7fbceb02d4734636312f4f2a75cb980ffb96b998c8dc247c18d2843ce186ff",
+      "bytes": 21125,
       "category": "public-documentation"
     },
     {
@@ -5212,8 +5212,8 @@
     },
     {
       "path": "apps/desktop/src/ui/activity/crowd.rs",
-      "sha256": "15d179d5db9cec8ffd5ef8a9393bc872ee37f0505b8277395958fc37302f5d1c",
-      "bytes": 24235,
+      "sha256": "6d87c70f81426dab5751e1aed2544a440450e567d57018cd1fc96dc2d7ac47fb",
+      "bytes": 24453,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5380,8 +5380,8 @@
     },
     {
       "path": "apps/desktop/src/ui/chat.rs",
-      "sha256": "64102cf28195eb5865716b65177e8cdfbe4b051df0f601138d3ce314ee328c84",
-      "bytes": 290888,
+      "sha256": "ec2efdfca4dab0b5cd11a628e669303babcc600e025b80881a09249a42603384",
+      "bytes": 292729,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5992,8 +5992,8 @@
     },
     {
       "path": "apps/desktop/src/ui/modals/channel.rs",
-      "sha256": "5b5e63645e9bad7706a971f35bf1f0a97a455bd6860ba99224698138b673588a",
-      "bytes": 44662,
+      "sha256": "beb087b6f382d14b806a053303afc3e6dcdee1d16a1fa34acf3c07285ac71c91",
+      "bytes": 45522,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6040,14 +6040,14 @@
     },
     {
       "path": "apps/desktop/src/ui/modals/manage.rs",
-      "sha256": "3b4271ccc165d33d42dc79bf122886d97ee1039f6dbeeb8479d338a1479bf36d",
-      "bytes": 54621,
+      "sha256": "9d50166e3ae3213286df9a80c9b965399342f5435c897767cd9bf6f5ff305248",
+      "bytes": 55589,
       "category": "product-source-or-build-manifest"
     },
     {
       "path": "apps/desktop/src/ui/modals/message.rs",
-      "sha256": "cdd51fa26c653ee0ed15403605948cc8bb5b8b2e16ef64a67172e140f5312dd0",
-      "bytes": 55040,
+      "sha256": "684c609d271f468692c7c0f49ea152b3397d39660963e3d2d7390061e6a52c74",
+      "bytes": 55823,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6184,8 +6184,8 @@
     },
     {
       "path": "apps/desktop/src/ui/pages/applications.rs",
-      "sha256": "387061859b2b852af22dbf6b3858a6adf3d0e1630ee33a69b496c30285cce29b",
-      "bytes": 56977,
+      "sha256": "d8f48ea406a5d9c2b50d8f963e328dc1cbe65f84002f47be92b15519829265e0",
+      "bytes": 57230,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6196,8 +6196,8 @@
     },
     {
       "path": "apps/desktop/src/ui/pages/applications/detail.rs",
-      "sha256": "7c2de2c5555d15140d42778c412ca54e5d8ea3f9c77f7e788ad496b2ac0cf6d8",
-      "bytes": 39198,
+      "sha256": "9f2fa69dda4aefaaa5bf8f8b902ebc1a2eaa10c3d929c4ed9bdf4d8d43423a22",
+      "bytes": 39358,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6436,8 +6436,8 @@
     },
     {
       "path": "apps/desktop/src/ui/pages/event_side.rs",
-      "sha256": "c819f97731f64e85ea70848b52f116c5ee97e2579508cd78596e6ec056739614",
-      "bytes": 62283,
+      "sha256": "03555ecb1d9f7aa39b19f7fd61119bf00654a6b9721134e474949d09fcb3c7d0",
+      "bytes": 63008,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -7414,8 +7414,8 @@
     },
     {
       "path": "apps/desktop/src/ui/settings/server/members.rs",
-      "sha256": "8afbaa25e2b0d73d2c8b3e3a44dd1d7ca03eaba76fb3bddece40102cd36671d4",
-      "bytes": 49321,
+      "sha256": "91ebf89c6865b936cd9c24221c116ed5c9491824ce1dc748eccc6dc14b0681c5",
+      "bytes": 49539,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -7738,8 +7738,8 @@
     },
     {
       "path": "apps/desktop/src/ui/voice/dm_call.rs",
-      "sha256": "db7a4663291f410fe1507d1906a557352a9318ae167fd099c91b5ea5d9f638b9",
-      "bytes": 24925,
+      "sha256": "12370522ad91bc583c7c3dc67490bc04bc1e4148b0bd5e2e8f01b4406410c411",
+      "bytes": 25172,
       "category": "product-source-or-build-manifest"
     },
     {
