@@ -680,15 +680,37 @@ impl Render for HomeView {
                             ),
                             _ => square_avatar(conversation_picture(s, channel), &title, 32.),
                         })
-                        .child(
-                            kit::auto_dir(&title)
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .text_size(px(15.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(tok::fg_primary()),
-                        )
+                        .child({
+                            // a person's name in their own look, a group's as it is
+                            let look = s
+                                .store
+                                .dm_partner(channel)
+                                .filter(|_| matches!(channel, v0::Channel::DirectMessage { .. }))
+                                .map(|u| {
+                                    crate::ui::profile::name_style::member_look(s, None, &u.id)
+                                })
+                                .unwrap_or_default();
+                            if look.is_plain() {
+                                kit::auto_dir(&title)
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_size(px(15.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(tok::fg_primary())
+                            } else {
+                                div().flex_1().min_w_0().overflow_hidden().child(
+                                    crate::ui::profile::name_style::name_in_look(
+                                        title.clone(),
+                                        look,
+                                        15.,
+                                        20.,
+                                        FontWeight::SEMIBOLD,
+                                        tok::fg_primary(),
+                                    ),
+                                )
+                            }
+                        })
                         .when(mentions > 0, |d| d.child(kit::list_count(mentions))),
                 );
             }

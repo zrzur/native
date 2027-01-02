@@ -577,8 +577,13 @@ pub fn name_in_look(
     if look.is_plain() {
         line.truncate().child(text).into_any_element()
     } else {
-        line.flex()
-            .child(styled_name(text, look, size, line_height, weight, fallback))
+        // the name starts where the line starts, on the right in Arabic
+        let line = if crate::ui::is_rtl() {
+            line.flex().flex_row_reverse()
+        } else {
+            line.flex()
+        };
+        line.child(styled_name(text, look, size, line_height, weight, fallback))
             .into_any_element()
     }
 }

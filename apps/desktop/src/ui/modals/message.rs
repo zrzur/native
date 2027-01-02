@@ -164,7 +164,14 @@ impl DeleteMessage {
                         .gap(px(16.))
                         .pl(px(16.))
                         .py(px(2.))
-                        .child(avatar(url, 40., &p, None))
+                        .child(crate::ui::profile::worn::around_author(
+                            s,
+                            &m,
+                            40.,
+                            "message-dialog",
+                            avatar(url, 40., &p, None).into_any_element(),
+                            cx,
+                        ))
                         .child(
                             v_flex()
                                 .flex_1()
@@ -173,13 +180,18 @@ impl DeleteMessage {
                                     hrow()
                                         .gap(px(8.))
                                         .items_center()
-                                        .child(
-                                            div()
-                                                .text_size(px(15.))
-                                                .font_weight(FontWeight::SEMIBOLD)
-                                                .text_color(p.fg_primary)
-                                                .child(name),
-                                        )
+                                        .child(crate::ui::profile::name_style::name_in_look(
+                                            name,
+                                            crate::ui::profile::name_style::author_look(
+                                                s,
+                                                server.as_deref(),
+                                                &m,
+                                            ),
+                                            15.,
+                                            20.,
+                                            FontWeight::SEMIBOLD,
+                                            p.fg_primary,
+                                        ))
                                         .child(
                                             div()
                                                 .text_size(px(12.))

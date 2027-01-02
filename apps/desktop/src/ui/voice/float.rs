@@ -109,6 +109,14 @@ impl CardSize {
             _ => 8.,
         }
     }
+    /// Between the faces: room for the avatar frames, half as wide again
+    /// as the picture
+    fn face_gap(self) -> f32 {
+        match self {
+            CardSize::Small => 10.,
+            _ => 14.,
+        }
+    }
     /// The small card keeps mute, deafen and hang up in its row; camera,
     /// screen and its own window go under "More"
     pub fn every_button(self) -> bool {
@@ -675,7 +683,7 @@ pub fn card(
                 .flex_wrap()
                 .justify_center()
                 .items_center()
-                .gap(px(size.gap()));
+                .gap(px(size.face_gap()));
             let mut people: Vec<(String, bool)> =
                 vec![(me.clone(), vs.muted() || vs.deafened() || !vs.can_speak)];
             people.extend(vs.people.iter().map(|p| (p.id.clone(), p.muted)));
@@ -696,11 +704,11 @@ pub fn card(
                         } else {
                             gpui::transparent_black()
                         })
-                        .child(avatar(
-                            user_avatar(s, &id, server.as_deref()),
+                        .child(crate::ui::profile::worn::with_still(
+                            crate::ui::profile::worn::still_of(s, &id).as_deref(),
                             face,
-                            &p,
-                            None,
+                            avatar(user_avatar(s, &id, server.as_deref()), face, &p, None)
+                                .into_any_element(),
                         ))
                         .when(muted, |d| {
                             d.child(

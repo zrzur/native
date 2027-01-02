@@ -571,7 +571,7 @@ fn folded(state: &Entity<AppState>, channel: &str, unfolds: bool, cx: &App) -> A
             .map(|at| call_duration(at.elapsed().as_secs()))
             .unwrap_or_default(),
     };
-    let mut faces = crate::ui::kit::hrow().flex_none().gap(px(8.));
+    let mut faces = crate::ui::kit::hrow().flex_none().gap(px(14.));
     let me = vs.me.clone().unwrap_or_default();
     for id in std::iter::once(me).chain(vs.people.iter().map(|p| p.id.clone())) {
         let speaking = vs.is_speaking(&id);
@@ -586,7 +586,11 @@ fn folded(state: &Entity<AppState>, channel: &str, unfolds: bool, cx: &App) -> A
                 .rounded_full()
                 .border_2()
                 .border_color(ring)
-                .child(avatar(user_avatar(s, &id, None), 28., &p, None))
+                .child(crate::ui::profile::worn::with_still(
+                    crate::ui::profile::worn::still_of(s, &id).as_deref(),
+                    28.,
+                    avatar(user_avatar(s, &id, None), 28., &p, None).into_any_element(),
+                ))
                 // z-dmcall-speak (lane motion)
                 .when(speaking, |d| {
                     d.child(crate::ui::kit::presence::speak_ripple(
