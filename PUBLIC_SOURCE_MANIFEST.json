@@ -7138,8 +7138,8 @@
     },
     {
       "path": "apps/desktop/src/ui/room_apps/mod.rs",
-      "sha256": "5db5957a8547b0a2ca22270f8df14afe3eb4a71e0c28eb6dbd4c2c81fbaa39ef",
-      "bytes": 15777,
+      "sha256": "abe608f1c61a71c84cfdfa7b54069f98a9185af0f2c897e6fd3c00cdb4824fce",
+      "bytes": 16575,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -7168,8 +7168,8 @@
     },
     {
       "path": "apps/desktop/src/ui/room_apps/shelf.rs",
-      "sha256": "6ad55ecb5871189085bb92d3a7cc9b165245d681f2a3b0b5c6b5d596586ea0bd",
-      "bytes": 73469,
+      "sha256": "5a8cceed4fe9c83920fc76ea6539eec927e40478653bdf37c3b4e482e9d29563",
+      "bytes": 74827,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -8134,44 +8134,44 @@
     },
     {
       "path": "assets/i18n/ar/messages.po",
-      "sha256": "8f39977e22cd891cab879c578fc4be610f85da2483a7e6efbf2c8035d8cff11b",
-      "bytes": 2264293,
+      "sha256": "74242648a17a8b136981aaff23e0c01e034b60390ac061b5b4403f744084d061",
+      "bytes": 2264438,
       "category": "reviewed-product-asset"
     },
     {
       "path": "assets/i18n/de/messages.po",
-      "sha256": "98a064eab838ef9d32b6531dd613b7db4bf0c7e24c6c7a1f55f36d651e96d744",
-      "bytes": 2070551,
+      "sha256": "3261fcfc629c4c564cff18b9c6e4d8aac2b3f953eb32ed33bc3583f97cf0f00e",
+      "bytes": 2070693,
       "category": "reviewed-product-asset"
     },
     {
       "path": "assets/i18n/en/messages.po",
-      "sha256": "4cb7313b602468c40c1211b2515e0499a78c80430d1ad6b64be4e9d884989155",
-      "bytes": 1991007,
+      "sha256": "10b2a6d4e6375f57125b6051111ef175298fecca5ef90092e5eaf2eedf85ad5f",
+      "bytes": 1991140,
       "category": "reviewed-product-asset"
     },
     {
       "path": "assets/i18n/es/messages.po",
-      "sha256": "7a99f76ae846969559bf8d89d2e686ab2d699bea6294725bbcb35a30821d8308",
-      "bytes": 1962035,
+      "sha256": "9fad30073e8b268bbdd76cab1442cd87a966a078671651d277c7bc7aa156277d",
+      "bytes": 1962180,
       "category": "reviewed-product-asset"
     },
     {
       "path": "assets/i18n/fr/messages.po",
-      "sha256": "ac4b774e27877fbfa1ecd60cb2c129aa10468788fcaa14de80e8dff5f61f041f",
-      "bytes": 1994375,
+      "sha256": "69a74f55b7af03b87b8c58cc520fb4d74bab38b917683c0b865fd2f662871bea",
+      "bytes": 1994516,
       "category": "reviewed-product-asset"
     },
     {
       "path": "assets/i18n/ru/messages.po",
-      "sha256": "c7c6c044d5d58b5f5d2d1f9af7f37793760a30e0ade52f8128ce7758e59ffea7",
-      "bytes": 2282615,
+      "sha256": "217fa637b8bf73e9e080d1bdeaae6c2979730dbe8e6786bd23e69c34c6714602",
+      "bytes": 2282776,
       "category": "reviewed-product-asset"
     },
     {
       "path": "assets/i18n/zh-Hans/messages.po",
-      "sha256": "d6bbcc5d9c02bd8079e2bbea68745b41c6489018c57cc3a8e6e8ee5f8e2d9c8e",
-      "bytes": 1899861,
+      "sha256": "87606f6b9fabf10a3f3b76fca05bcf602cf14f5dbc09dc8bbf4afccbc63e3be7",
+      "bytes": 1899987,
       "category": "reviewed-product-asset"
     },
     {
