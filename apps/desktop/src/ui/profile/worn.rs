@@ -81,7 +81,24 @@ pub fn track_hover(key: SharedString) -> impl Fn(&bool, &mut Window, &mut App) +
 /// (`.../decorations/<file>`), the moving file is its `/original`. Moving, the
 /// still stands until the moving copy is in, so a design never blinks away.
 pub fn art(still: &str, w: f32, h: f32, fit: ObjectFit, moving: bool) -> gpui::Img {
-    let shown = SharedString::from(crate::image_cache::fit_shown(still, w, h));
+    art_as(still, w, h, fit, moving, |sized| sized)
+}
+
+/// [`art`] of a whole profile frame: its art fades out at the picture's edge,
+/// as it does round a profile (`looks::frame_slices`).
+pub fn frame_art(still: &str, w: f32, h: f32, moving: bool) -> gpui::Img {
+    art_as(still, w, h, ObjectFit::Fill, moving, crate::image_cache::soft)
+}
+
+fn art_as(
+    still: &str,
+    w: f32,
+    h: f32,
+    fit: ObjectFit,
+    moving: bool,
+    edge: fn(String) -> String,
+) -> gpui::Img {
+    let shown = SharedString::from(edge(crate::image_cache::fit_shown(still, w, h)));
     if !moving {
         return img(shown).object_fit(fit);
     }
@@ -92,11 +109,11 @@ pub fn art(still: &str, w: f32, h: f32, fit: ObjectFit, moving: bool) -> gpui::I
         _ => ObjectFit::Contain,
     };
     let still_fit = again(&fit);
-    let original = SharedString::from(crate::image_cache::fit_shown(
+    let original = SharedString::from(edge(crate::image_cache::fit_shown(
         &format!("{still}/original"),
         w,
         h,
-    ));
+    )));
     img(original)
         .with_loading(move || {
             img(shown.clone())

@@ -778,6 +778,7 @@ impl Asset for ImageAssetLoader {
         let svg_renderer = cx.svg_renderer();
         let asset_source = cx.asset_source().clone();
         async move {
+            let soft = is_soft(&source);
             let (source, fit) = split_fit(source);
             let bytes = match source.clone() {
                 Resource::Path(path) => read_local_image(&path, MAX_LOCAL_IMAGE_BYTES)?,
@@ -797,7 +798,7 @@ impl Asset for ImageAssetLoader {
             };
 
             if let Ok(format) = image::guess_format(&bytes) {
-                let data = match format {
+                let mut data = match format {
                     ImageFormat::Gif => decode_gif_image_fit(&bytes, fit)?,
                     ImageFormat::WebP => decode_webp_image_fit(&bytes, fit)?,
                     // (Zrzur) an APNG plays
@@ -805,6 +806,11 @@ impl Asset for ImageAssetLoader {
                     _ => decode_static_image_fit(&bytes, format, fit)?,
                 };
 
+                if soft {
+                    for frame in data.iter_mut() {
+                        soften_edges(frame.buffer_mut());
+                    }
+                }
                 Ok(Arc::new(RenderImage::new(data)))
             } else {
                 svg_renderer
@@ -821,10 +827,52 @@ impl Asset for ImageAssetLoader {
 /// stays in the resource, so each size is cached on its own.
 pub const IMAGE_FIT_FRAGMENT: &str = "#zrzur-fit=";
 
+/// (Zrzur) After the size of [`IMAGE_FIT_FRAGMENT`]: the picture fades out
+/// towards its own edges, so art drawn up to them does not end in a straight cut.
+pub const IMAGE_SOFT_HINT: &str = "~soft";
+
+fn is_soft(source: &Resource) -> bool {
+    match source {
+        Resource::Uri(uri) => uri.as_ref().ends_with(IMAGE_SOFT_HINT),
+        Resource::Path(path) => path.to_str().is_some_and(|p| p.ends_with(IMAGE_SOFT_HINT)),
+        Resource::Embedded(_) => false,
+    }
+}
+
+/// The fade of [`IMAGE_SOFT_HINT`] and the rounding of its corners, as shares
+/// of the picture's width.
+const SOFT_EDGE: f32 = 0.0325;
+const SOFT_CORNER: f32 = 0.125;
+
+fn soften_edges(image: &mut image::RgbaImage) {
+    let (w, h) = image.dimensions();
+    let edge = (w as f32 * SOFT_EDGE).max(1.);
+    let corner = (w as f32 * SOFT_CORNER).max(edge);
+    // how far inside the nearest side a pixel lies
+    let side = |at: u32, of: u32| at.min(of - 1 - at) as f32 + 0.5;
+    for (y, row) in image.rows_mut().enumerate() {
+        let down = side(y as u32, h);
+        for (x, pixel) in row.enumerate() {
+            let across = side(x as u32, w);
+            let inside = if down < corner && across < corner {
+                corner - (corner - across).hypot(corner - down)
+            } else {
+                down.min(across)
+            };
+            if inside < edge {
+                // eased, so that no line shows where the fade ends
+                let t = (inside / edge).max(0.);
+                let keep = t * t * (3. - 2. * t);
+                pixel.0[3] = (pixel.0[3] as f32 * keep).round() as u8;
+            }
+        }
+    }
+}
+
 fn split_fit(source: Resource) -> (Resource, crate::ImageFit) {
     if let Resource::Uri(uri) = &source
         && let Some((base, hint)) = uri.as_ref().rsplit_once(IMAGE_FIT_FRAGMENT)
-        && let Some((w, h)) = hint.split_once('x')
+        && let Some((w, h)) = hint.trim_end_matches(IMAGE_SOFT_HINT).split_once('x')
         && let (Ok(w), Ok(h)) = (w.parse::<u32>(), h.parse::<u32>())
     {
         return (Resource::Uri(SharedUri::from(base.to_owned())), Some((w, h)));
@@ -832,7 +880,7 @@ fn split_fit(source: Resource) -> (Resource, crate::ImageFit) {
     // (Zrzur) a file of the person's own the same way
     if let Resource::Path(path) = &source
         && let Some((base, hint)) = path.to_str().and_then(|p| p.rsplit_once(IMAGE_FIT_FRAGMENT))
-        && let Some((w, h)) = hint.split_once('x')
+        && let Some((w, h)) = hint.trim_end_matches(IMAGE_SOFT_HINT).split_once('x')
         && let (Ok(w), Ok(h)) = (w.parse::<u32>(), h.parse::<u32>())
     {
         return (Resource::Path(Path::new(base).into()), Some((w, h)));

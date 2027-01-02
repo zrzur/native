@@ -224,8 +224,12 @@ pub fn frame_slices(url: String, started: Rc<Cell<Option<Instant>>>) -> gpui::Di
                 // decoded at the size it is drawn (the whole template at
                 // `s`): a full-size frame was cut to a few frames by the
                 // animation memory cap and played choppy
-                let url =
-                    crate::image_cache::fit(&url, T_WIDTH * s, T_HEIGHT * s, window.scale_factor());
+                let url = crate::image_cache::soft(crate::image_cache::fit(
+                    &url,
+                    T_WIDTH * s,
+                    T_HEIGHT * s,
+                    window.scale_factor(),
+                ));
                 // the still stands until the moving copy is in (the frame
                 // was missing for a second or two when a card opened)
                 let (data, frame) = match load(&url, window, cx) {

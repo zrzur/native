@@ -177,6 +177,7 @@ pub fn open<V: Render>(
     persistent: bool,
     view: Entity<V>,
 ) {
+    crate::ui::profile::card_gives_way(cx);
     // a game over the whole screen goes back first
     #[cfg(windows)]
     if crate::ui::activity::full::here(window) {
@@ -218,6 +219,7 @@ pub fn open_dismissable<V: Render>(
     view: Entity<V>,
     on_dismiss: impl Fn(&mut Window, &mut App) + 'static,
 ) {
+    crate::ui::profile::card_gives_way(cx);
     #[cfg(windows)]
     if crate::ui::activity::full::here(window) {
         crate::ui::activity::full::leave_first(window, cx, move |window, cx| {

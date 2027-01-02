@@ -372,7 +372,7 @@ impl Page {
                                 ),
                         )
                         .children(url.map(|u| {
-                            crate::ui::profile::worn::art(&u, inner_w, fh, ObjectFit::Fill, moving)
+                            crate::ui::profile::worn::frame_art(&u, inner_w, fh, moving)
                                 .absolute()
                                 .inset_0()
                                 .size_full()
