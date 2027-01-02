@@ -95,19 +95,36 @@ fn card(state: &Entity<AppState>, ring: &Ring, cx: &App) -> Option<AnyElement> {
                 inset: false,
             }])
             .text_color(tok::fg_primary())
-            .child(avatar(picture, 48., &p, None))
+            .child({
+                let face = avatar(picture, 48., &p, None).into_any_element();
+                if group {
+                    face
+                } else {
+                    crate::ui::profile::worn::around(s, &ring.initiator, 48., "ring", face, cx)
+                }
+            })
             .child(
                 v_flex()
                     .flex_1()
                     .min_w_0()
                     .gap(px(2.))
                     .child(
-                        div()
-                            .text_size(px(15.))
-                            .line_height(px(20.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .truncate()
-                            .child(name),
+                        crate::ui::kit::hrow().w_full().min_w_0().child(crate::ui::profile::name_style::name_in_look(
+                            name,
+                            if group {
+                                Default::default()
+                            } else {
+                                crate::ui::profile::name_style::member_look(
+                                    s,
+                                    None,
+                                    &ring.initiator,
+                                )
+                            },
+                            15.,
+                            20.,
+                            FontWeight::SEMIBOLD,
+                            tok::fg_primary()),
+                        ),
                     )
                     .child(
                         div()

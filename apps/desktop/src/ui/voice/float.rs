@@ -105,8 +105,9 @@ impl CardSize {
     }
     fn gap(self) -> f32 {
         match self {
-            CardSize::Small => 6.,
-            _ => 8.,
+            // room for the avatar frames, half as wide again as the picture
+            CardSize::Small => 10.,
+            _ => 14.,
         }
     }
     /// The small card keeps mute, deafen and hang up in its row; camera,
@@ -696,11 +697,11 @@ pub fn card(
                         } else {
                             gpui::transparent_black()
                         })
-                        .child(avatar(
-                            user_avatar(s, &id, server.as_deref()),
+                        .child(crate::ui::profile::worn::with_still(
+                            crate::ui::profile::worn::still_of(s, &id).as_deref(),
                             face,
-                            &p,
-                            None,
+                            avatar(user_avatar(s, &id, server.as_deref()), face, &p, None)
+                                .into_any_element(),
                         ))
                         .when(muted, |d| {
                             d.child(

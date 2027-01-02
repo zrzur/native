@@ -264,7 +264,6 @@ fn people(state: &Entity<AppState>, channel: &str, server: Option<&str>, cx: &Ap
     let voice_list = s.store.voice.get(channel);
     let mut ids = vec![me.clone()];
     ids.extend(vs.people.iter().map(|p| p.id.clone()));
-    let rtl = crate::ui::is_rtl();
     let mut grid = crate::ui::kit::hrow()
         .id("call-part-people")
         .flex_wrap()
@@ -303,7 +302,12 @@ fn people(state: &Entity<AppState>, channel: &str, server: Option<&str>, cx: &Ap
                 .rounded(px(8.))
                 .when(speaking, |d| d.bg(green.opacity(0.12)))
                 .child({
-                    let face = crate::ui::avatar::avatar(url, 36., &p, None);
+                    let still = crate::ui::profile::worn::still_of(s, &id);
+                    let face = crate::ui::profile::worn::with_still(
+                        still.as_deref(),
+                        36.,
+                        crate::ui::avatar::avatar(url, 36., &p, None).into_any_element(),
+                    );
                     // (lane motion) `outline-color 0.08s linear`
                     crate::ui::kit::presence::tweened(
                         gpui::SharedString::from(format!("call-person-ring:{id}")),
@@ -324,15 +328,17 @@ fn people(state: &Entity<AppState>, channel: &str, server: Option<&str>, cx: &Ap
                     )
                 })
                 .child(
-                    div()
+                    crate::ui::kit::hrow()
                         .flex_1()
                         .min_w_0()
-                        .truncate()
-                        .when(rtl, |d| d.text_right())
-                        .text_size(px(15.))
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .text_color(tok::fg_primary())
-                        .child(name),
+                        .child(crate::ui::profile::name_style::name_in_look(
+                            name,
+                            crate::ui::profile::name_style::member_look(s, server, &id),
+                            15.,
+                            20.,
+                            gpui::FontWeight::SEMIBOLD,
+                            tok::fg_primary(),
+                        )),
                 )
                 .child(
                     crate::ui::kit::hrow()

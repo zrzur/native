@@ -1212,15 +1212,22 @@ impl Render for PollVoters {
                     .items_center()
                     .gap(px(12.))
                     .min_h(px(44.))
-                    .child(crate::ui::avatar::avatar(url, 32., &p, None))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(px(14.))
-                            .text_color(p.fg_primary)
-                            .child(name),
-                    );
+                    .child(crate::ui::profile::worn::around(
+                        s,
+                        &u.id,
+                        32.,
+                        "poll-voter",
+                        crate::ui::avatar::avatar(url, 32., &p, None).into_any_element(),
+                        cx,
+                    ))
+                    .child(crate::ui::profile::name_style::name_in_look(
+                        name,
+                        crate::ui::profile::name_style::member_look(s, server.as_deref(), &u.id),
+                        14.,
+                        20.,
+                        gpui::FontWeight::NORMAL,
+                        p.fg_primary,
+                    ));
                 list = list.child(crate::ui::people::opens_profile(
                     SharedString::from(format!("poll-voter-{}", u.id)),
                     &self.state,

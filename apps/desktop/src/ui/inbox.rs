@@ -909,6 +909,15 @@ impl Inbox {
                 .text_color(tok::fg_secondary())
                 .child(text)
         };
+        // a masquerade or a webhook wears nobody's look
+        let other = ["masquerade", "webhook"]
+            .iter()
+            .any(|k| m.get(*k).is_some_and(|v| !v.is_null()));
+        let look = if other {
+            Default::default()
+        } else {
+            crate::ui::profile::name_style::member_look(s, server.as_deref(), &author)
+        };
         let mut body = v_flex().flex_1().min_w_0().gap(px(2.));
         if !more {
             body = body
@@ -918,12 +927,25 @@ impl Inbox {
                         .items_baseline()
                         .min_w_0()
                         .child(
-                            kit::auto_name(&name)
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .text_size(px(15.))
-                                .font_weight(FontWeight::SEMIBOLD),
+                            if look.is_plain() {
+                                kit::auto_name(&name)
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_size(px(15.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                            } else {
+                                hrow().flex_1().min_w_0().overflow_hidden().child(
+                                    crate::ui::profile::name_style::styled_name(
+                                        name.clone(),
+                                        look,
+                                        15.,
+                                        20.,
+                                        FontWeight::SEMIBOLD,
+                                        tok::fg_primary(),
+                                    ),
+                                )
+                            },
                         )
                         .when_some(note.clone(), |d, n| {
                             d.child(
@@ -1040,9 +1062,6 @@ impl Inbox {
             } else {
                 let face = avatar(picture, 36., &p, None).into_any_element();
                 // somebody else's picture: no decoration of the author's
-                let other = ["masquerade", "webhook"]
-                    .iter()
-                    .any(|k| m.get(*k).is_some_and(|v| !v.is_null()));
                 if other {
                     face
                 } else {
