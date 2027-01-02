@@ -55198,3 +55198,44 @@ msgstr "Jelly"
 
 msgid "The first colour fills the letters, the second draws the border or the shadow."
 msgstr "The first colour fills the letters, the second draws the border or the shadow."
+
+msgid "Sets"
+msgstr "Sets"
+
+msgid "Every colour"
+msgstr "Every colour"
+
+msgid "Show the designs of {0}"
+msgstr "Show the designs of {0}"
+
+msgctxt "design colour"
+msgid "Pink"
+msgstr "Pink"
+
+msgctxt "design colour"
+msgid "Red"
+msgstr "Red"
+
+msgctxt "design colour"
+msgid "Gold"
+msgstr "Gold"
+
+msgctxt "design colour"
+msgid "Green"
+msgstr "Green"
+
+msgctxt "design colour"
+msgid "Blue"
+msgstr "Blue"
+
+msgctxt "design colour"
+msgid "Purple"
+msgstr "Purple"
+
+msgctxt "design colour"
+msgid "Light"
+msgstr "Light"
+
+msgctxt "design colour"
+msgid "Dark"
+msgstr "Dark"

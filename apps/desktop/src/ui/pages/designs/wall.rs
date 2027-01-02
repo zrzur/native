@@ -27,7 +27,7 @@ use zrzur_i18n::t;
 use crate::image_cache::fit_shown;
 
 use super::super::super::home_kit::{self as kit, hrow, tok};
-use super::data::{self, s};
+use super::data::{self, Filter, View, s};
 use super::{Page, Tile, try_on};
 
 /// The 8 px gap of the wall's grid, both ways.
@@ -127,6 +127,15 @@ pub fn pack(items: &[(usize, f32)], cols: usize) -> (Vec<(usize, f32)>, f32) {
     (spots, total)
 }
 
+/// Between a set's nameplate and its card
+const SET_GAP: f32 = 10.;
+
+/// How tall a whole set is drawn in this width: the nameplate, then the card
+/// with the room of its frame
+fn set_art(width: f32) -> f32 {
+    (width * 84. / 448.).max(48.) + SET_GAP + width * 510. / 400.
+}
+
 /// `captionBase`: 4 / 12 / 8 round the name (13/20) and the maker (12/16).
 fn caption_height(maker: bool) -> f32 {
     4. + 20. + if maker { 16. } else { 0. } + 8.
@@ -163,6 +172,7 @@ impl Page {
             Tile::Type { .. } => (1, art(36.) + caption_height(false)),
             Tile::Ink { .. } => (1, art(24.) + caption_height(false)),
             Tile::Look { .. } => (1, art(LOOK_CARD) + caption_height(true)),
+            Tile::Set { .. } => (1, set_art(lane - 24.) + 24. + caption_height(true)),
             Tile::Community { item, big, .. } => match s(item, "kind") {
                 "Nameplate" => (
                     1,
@@ -220,18 +230,21 @@ impl Page {
                 .when(rtl, |d| d.right(px(x)));
             grid = grid.child(piece.child(self.tile(i, tile, w, h, cx)));
         }
-        let list = if favourites {
-            &self.favourites
+        let sets = !favourites && matches!(data::view_of(&self.path(cx)), View::Wall(Filter::Sets));
+        let (loading, more) = if sets {
+            (self.sets.loading, self.sets.more)
+        } else if favourites {
+            (self.favourites.loading, self.favourites.more)
         } else {
-            &self.wall
+            (self.wall.loading, self.wall.more)
         };
         let state = if total == 0 {
             "none"
         } else if shown < total {
             "more"
-        } else if list.loading {
+        } else if loading {
             "loading"
-        } else if list.more {
+        } else if more {
             "more"
         } else if total > data::PAGE_TILES {
             "end"
@@ -269,6 +282,13 @@ impl Page {
                 s(item, "name").to_owned(),
                 Some(maker.clone()),
                 Some(Ok(item.clone())),
+            ),
+            Tile::Set { set, maker } => (
+                data::wear_of_set(set),
+                s(set, "name").to_owned(),
+                Some(maker.clone()),
+                // its caption shows its pieces, one by one
+                Some(Err(s(set, "name").to_owned())),
             ),
             Tile::Look { id } => (
                 data::look_style(id).unwrap_or_default(),
@@ -310,6 +330,13 @@ impl Page {
         let worn: Value = {
             // the style as it would be with this on (a look keeps the rest)
             let mut v = style.clone();
+            if let (Tile::Set { .. }, Some(o)) = (&tile, v.as_object_mut()) {
+                // a set shows its own pieces, not what you wear beside them
+                for field in ["decoration", "nameplate"] {
+                    o.remove(field);
+                    o.remove(&format!("{field}_file"));
+                }
+            }
             if let (Some(o), Some(add)) = (v.as_object_mut(), wear.as_object()) {
                 for (k, val) in add {
                     o.insert(k.clone(), val.clone());
@@ -391,6 +418,7 @@ impl Page {
                         .into_any_element()
                 }
             },
+            Tile::Set { set, .. } => self.set_card(set, &worn, inner_w, moving, cx),
             Tile::Look { id } => match data::look(id) {
                 Some(l) => {
                     let (avatar, _) = self.wearer(cx);
@@ -532,6 +560,7 @@ impl Page {
                 let me = me.clone();
                 let state = self.state.clone();
                 let may_erase = self.may_erase();
+                let pieces = matches!(tile, Tile::Set { .. });
                 div()
                     .id(SharedString::from(format!("designs-cap-{index}")))
                     .group(SharedString::from(format!("designs-cap-{index}")))
@@ -546,6 +575,9 @@ impl Page {
                             item.clone(),
                             may_erase,
                         ),
+                        Err(name) if pieces => {
+                            let _ = me.update(cx, |v, cx| v.search_for(name, window, cx));
+                        }
                         Err(slug) => {
                             let _ = me.update(cx, |v, cx| v.go(slug, cx));
                         }
@@ -670,6 +702,86 @@ impl Page {
                                 tok::fg_secondary()
                             }),
                     ),
+            )
+            .into_any_element()
+    }
+
+    /// A whole set on you: its nameplate as a member list shows it, and the
+    /// card in its frame with the decoration and the effect.
+    fn set_card(
+        &self,
+        set: &Value,
+        worn: &Value,
+        width: f32,
+        moving: bool,
+        cx: &App,
+    ) -> AnyElement {
+        let of = |kind: &str| {
+            data::designs_of(set)
+                .find(|d| s(d, "kind") == kind)
+                .and_then(|d| self.file_url(d, cx))
+        };
+        let fh = width * 510. / 400.;
+        let (cw, ch) = (width * 340. / 400., fh * 400. / 510.);
+        let effect = of("Effect").map(|url| {
+            let play = moving.then(|| {
+                crate::ui::profile::looks::effect_layer(
+                    format!("{url}/original"),
+                    14.,
+                    self.film.clone(),
+                )
+            });
+            div()
+                .absolute()
+                .inset_0()
+                .rounded(px(14.))
+                .overflow_hidden()
+                // still until the pointer rests on it, as the effects' tiles
+                .when(play.is_none(), |d| {
+                    d.child(
+                        img(fit_shown(&url, cw, ch))
+                            .size_full()
+                            .object_fit(ObjectFit::Cover),
+                    )
+                })
+                .children(play)
+        });
+        let card = div()
+            .absolute()
+            .top(px(fh * 70. / 510.))
+            .left(px(width * 30. / 400.))
+            .w(px(cw))
+            .h(px(ch))
+            .rounded(px(14.))
+            .bg(tok::bg_page())
+            .border_1()
+            .border_color(tok::card_border())
+            .child(
+                v_flex()
+                    .items_center()
+                    .pt(px(ch * 0.2))
+                    .px(px(12.))
+                    .gap(px(18.))
+                    .child(self.worn_avatar_in(worn, 76., false, moving, cx))
+                    .child(self.styled_name(worn, 18., cx)),
+            )
+            .children(effect);
+        v_flex()
+            .w(px(width))
+            .gap(px(SET_GAP))
+            .child(self.plate_row(worn, width, moving, cx))
+            .child(
+                div()
+                    .relative()
+                    .w(px(width))
+                    .h(px(fh))
+                    .child(card)
+                    .children(of("Frame").map(|u| {
+                        crate::ui::profile::worn::frame_art(&u, width, fh, moving)
+                            .absolute()
+                            .inset_0()
+                            .size_full()
+                    })),
             )
             .into_any_element()
     }

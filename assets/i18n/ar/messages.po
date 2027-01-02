@@ -55361,3 +55361,44 @@ msgstr "جيلي"
 
 msgid "The first colour fills the letters, the second draws the border or the shadow."
 msgstr "اللون الأول يملأ الحروف، والثاني يرسم الإطار أو الظل."
+
+msgid "Sets"
+msgstr "أطقم"
+
+msgid "Every colour"
+msgstr "كل الألوان"
+
+msgid "Show the designs of {0}"
+msgstr "إظهار تصاميم {0}"
+
+msgctxt "design colour"
+msgid "Pink"
+msgstr "وردي"
+
+msgctxt "design colour"
+msgid "Red"
+msgstr "أحمر"
+
+msgctxt "design colour"
+msgid "Gold"
+msgstr "ذهبي"
+
+msgctxt "design colour"
+msgid "Green"
+msgstr "أخضر"
+
+msgctxt "design colour"
+msgid "Blue"
+msgstr "أزرق"
+
+msgctxt "design colour"
+msgid "Purple"
+msgstr "بنفسجي"
+
+msgctxt "design colour"
+msgid "Light"
+msgstr "فاتح"
+
+msgctxt "design colour"
+msgid "Dark"
+msgstr "داكن"

@@ -53519,3 +53519,44 @@ msgstr "Желе"
 
 msgid "The first colour fills the letters, the second draws the border or the shadow."
 msgstr "Первый цвет заполняет буквы, второй рисует контур или тень."
+
+msgid "Sets"
+msgstr "Наборы"
+
+msgid "Every colour"
+msgstr "Все цвета"
+
+msgid "Show the designs of {0}"
+msgstr "Показать дизайны набора {0}"
+
+msgctxt "design colour"
+msgid "Pink"
+msgstr "Розовый"
+
+msgctxt "design colour"
+msgid "Red"
+msgstr "Красный"
+
+msgctxt "design colour"
+msgid "Gold"
+msgstr "Золотой"
+
+msgctxt "design colour"
+msgid "Green"
+msgstr "Зелёный"
+
+msgctxt "design colour"
+msgid "Blue"
+msgstr "Синий"
+
+msgctxt "design colour"
+msgid "Purple"
+msgstr "Фиолетовый"
+
+msgctxt "design colour"
+msgid "Light"
+msgstr "Светлый"
+
+msgctxt "design colour"
+msgid "Dark"
+msgstr "Тёмный"

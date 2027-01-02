@@ -46,8 +46,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "sha256": "be80a3706c92f4df5043729b283c12f79bcd615c3e3e21825a36dccacc4d2666",
-      "bytes": 22985,
+      "sha256": "acf84386dbcfd1b6167fef97a4e6785ab502979aca9faa28994bd9e9e1effb01",
+      "bytes": 23177,
       "category": "public-documentation"
     },
     {
@@ -6472,14 +6472,14 @@
     },
     {
       "path": "apps/desktop/src/ui/pages/designs.rs",
-      "sha256": "0f6cc226be30b04d2aae68ca00d9494ea12c5b928dba1370b96ed8bb36b655e3",
-      "bytes": 117879,
+      "sha256": "c11468302c49282fc84cec008ffde0f3edcd6b3560f1ec874bb630a04431d5b0",
+      "bytes": 126450,
       "category": "product-source-or-build-manifest"
     },
     {
       "path": "apps/desktop/src/ui/pages/designs/data.rs",
-      "sha256": "5c8e428cf1f04f658f4e1fc06e62d14f29fd735c1f601f35f49a0b46fec705d1",
-      "bytes": 17588,
+      "sha256": "fba32d8c81084c9802874d6f5c10bb350d94e81182ab8bfe7ee4fdd701f72843",
+      "bytes": 19809,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6562,8 +6562,8 @@
     },
     {
       "path": "apps/desktop/src/ui/pages/designs/wall.rs",
-      "sha256": "d07fbc4d89cc89ff1c6cb8a65be1800ac84168a0f10f06bbc0b1ef5e1cda399e",
-      "bytes": 43358,
+      "sha256": "d732d2a60025cfc84fa1176833c0f070cd7cf424873822bd6e5f1a7ef3d91960",
+      "bytes": 47623,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -8140,44 +8140,44 @@
     },
     {
       "path": "assets/i18n/ar/messages.po",
-      "sha256": "74242648a17a8b136981aaff23e0c01e034b60390ac061b5b4403f744084d061",
-      "bytes": 2264438,
+      "sha256": "daa85e70721e02cb9a13aca3008b68c8a76306b40b8b65bd42646f5adc2f8744",
+      "bytes": 2265046,
       "category": "reviewed-product-asset"
     },
     {
       "path": "assets/i18n/de/messages.po",
-      "sha256": "3261fcfc629c4c564cff18b9c6e4d8aac2b3f953eb32ed33bc3583f97cf0f00e",
-      "bytes": 2070693,
+      "sha256": "3a32752350082b43fe4e029bc91d00e003a20de1d50b2067ecab5ec3d55e4378",
+      "bytes": 2071253,
       "category": "reviewed-product-asset"
     },
     {
       "path": "assets/i18n/en/messages.po",
-      "sha256": "10b2a6d4e6375f57125b6051111ef175298fecca5ef90092e5eaf2eedf85ad5f",
-      "bytes": 1991140,
+      "sha256": "7df0c734552875d41f9b496800466875171b797a231016bf548d1564fe9735ec",
+      "bytes": 1991700,
       "category": "reviewed-product-asset"
     },
     {
       "path": "assets/i18n/es/messages.po",
-      "sha256": "9fad30073e8b268bbdd76cab1442cd87a966a078671651d277c7bc7aa156277d",
-      "bytes": 1962180,
+      "sha256": "ed3b2de59d6fa1667d129fef8308736abd6522ab0ea4fe69d18c95de8d4ead97",
+      "bytes": 1962759,
       "category": "reviewed-product-asset"
     },
     {
       "path": "assets/i18n/fr/messages.po",
-      "sha256": "69a74f55b7af03b87b8c58cc520fb4d74bab38b917683c0b865fd2f662871bea",
-      "bytes": 1994516,
+      "sha256": "4e251d94bf57c860ce5effb08e36936f284c19b3dada1573b38069ce5e384e6e",
+      "bytes": 1995096,
       "category": "reviewed-product-asset"
     },
     {
       "path": "assets/i18n/ru/messages.po",
-      "sha256": "217fa637b8bf73e9e080d1bdeaae6c2979730dbe8e6786bd23e69c34c6714602",
-      "bytes": 2282776,
+      "sha256": "4d46b74005b0399925f941813146fab565c99a637950d1845d5c9c3af519d47d",
+      "bytes": 2283451,
       "category": "reviewed-product-asset"
     },
     {
       "path": "assets/i18n/zh-Hans/messages.po",
-      "sha256": "87606f6b9fabf10a3f3b76fca05bcf602cf14f5dbc09dc8bbf4afccbc63e3be7",
-      "bytes": 1899987,
+      "sha256": "05165990506b03279eee12e3875e66c33818695a82c565f74fd5a3bab1eaf246",
+      "bytes": 1900559,
       "category": "reviewed-product-asset"
     },
     {
@@ -8416,8 +8416,8 @@
     },
     {
       "path": "crates/zrzur-core/src/routes_core.rs",
-      "sha256": "f2a2ddc37a4805ac4aba53506798c4718a0ad1c5dfe3ef2479cd3a3e530e1f1f",
-      "bytes": 87820,
+      "sha256": "92a449572853ed2c2cb3287455185c4d5864439e58d0d87ba14470413b334077",
+      "bytes": 88528,
       "category": "product-source-or-build-manifest"
     },
     {

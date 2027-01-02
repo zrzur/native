@@ -13,6 +13,8 @@ use zrzur_i18n::{t, t_ctx};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Filter {
     All,
+    /// whole sets: a decoration, nameplate, effect and frame of one name
+    Sets,
     Looks,
     Decorations,
     Nameplates,
@@ -27,6 +29,7 @@ impl Filter {
     pub fn path(self) -> &'static str {
         match self {
             Filter::All => "",
+            Filter::Sets => "sets",
             Filter::Looks => "looks",
             Filter::Decorations => "decorations",
             Filter::Nameplates => "nameplates",
@@ -39,9 +42,10 @@ impl Filter {
     }
 
     /// The kinds the wall offers, as `DesignsHome` lists them.
-    pub fn tabs() -> [(Filter, std::borrow::Cow<'static, str>); 7] {
+    pub fn tabs() -> [(Filter, std::borrow::Cow<'static, str>); 8] {
         [
             (Filter::All, t("Everything")),
+            (Filter::Sets, t("Sets")),
             (Filter::Decorations, t("Decorations")),
             (Filter::Nameplates, t("Nameplates")),
             (Filter::Effects, t("Effects")),
@@ -81,6 +85,7 @@ pub fn view_of(path: &[String]) -> View {
         return View::Design(first.to_owned());
     }
     match first {
+        "sets" => View::Wall(Filter::Sets),
         "decorations" => View::Wall(Filter::Decorations),
         "nameplates" => View::Wall(Filter::Nameplates),
         "effects" => View::Wall(Filter::Effects),
@@ -433,6 +438,51 @@ pub fn wear_of(item: &Value) -> Value {
     Value::Object(m)
 }
 
+/// What a whole set puts on you: every design in it.
+pub fn wear_of_set(set: &Value) -> Value {
+    let mut all = Map::new();
+    for design in designs_of(set) {
+        if let Value::Object(one) = wear_of(design) {
+            all.extend(one);
+        }
+    }
+    Value::Object(all)
+}
+
+pub fn designs_of(set: &Value) -> impl Iterator<Item = &Value> {
+    set.get("designs")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+}
+
+/// The colours sets are found by, as the server names them, each with the
+/// colour of its dot.
+pub const TONES: &[(&str, u32)] = &[
+    ("pink", 0xf472b6),
+    ("red", 0xe5484d),
+    ("gold", 0xe0a030),
+    ("green", 0x3fae6a),
+    ("blue", 0x4a8df0),
+    ("purple", 0x9466e8),
+    ("light", 0xe6e6ec),
+    ("dark", 0x44444f),
+];
+
+pub fn tone_label(tone: &str) -> std::borrow::Cow<'static, str> {
+    let key = match tone {
+        "pink" => "Pink",
+        "red" => "Red",
+        "gold" => "Gold",
+        "green" => "Green",
+        "blue" => "Blue",
+        "purple" => "Purple",
+        "light" => "Light",
+        _ => "Dark",
+    };
+    t_ctx("design colour", key)
+}
+
 /// `creatorName`
 pub fn creator_name(c: Option<&Value>) -> String {
     let Some(c) = c else { return String::new() };
@@ -454,6 +504,8 @@ pub fn frames_open(state: &crate::state::AppState) -> bool {
 
 /// `PAGE`: community designs asked for at once, per kind.
 pub const PAGE: usize = 48;
+/// Whole sets asked for at once.
+pub const SET_PAGE: usize = 24;
 /// `PAGE_TILES`: tiles one "Show more" adds.
 pub const PAGE_TILES: usize = 24;
 
@@ -550,7 +602,26 @@ mod tests {
         assert_eq!(parse_slug("studio"), None);
         assert_eq!(parse_slug("frames"), None);
         assert_eq!(view_of(&["frames".into()]), View::Wall(Filter::Frames));
+        assert_eq!(view_of(&["sets".into()]), View::Wall(Filter::Sets));
         assert_eq!(slug_of(&Ref::Colours("Ocean".into())), "colours-Ocean");
+    }
+
+    #[test]
+    fn a_set_is_worn_and_taken_off_whole() {
+        let set = json!({ "designs": [
+            { "_id": "A", "kind": "Decoration", "file": { "_id": "a" } },
+            { "_id": "B", "kind": "Effect", "file": { "_id": "b" } },
+            { "_id": "C", "kind": "Frame", "file": { "_id": "c" } },
+        ]});
+        let wear = wear_of_set(&set);
+        let mine = json!({ "nameplate": "c:N", "decoration": "c:old" });
+        let on = toggled(&mine, &wear);
+        assert!(is_on(&on, &wear));
+        assert_eq!(on["nameplate"], "c:N");
+        assert_eq!(on["profile_frame"], "c:C");
+        assert_eq!(on["effect_file"], "b");
+        let off = toggled(&on, &wear);
+        assert_eq!(off, json!({ "nameplate": "c:N" }));
     }
 
     #[test]

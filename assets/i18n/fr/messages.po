@@ -53519,3 +53519,44 @@ msgstr "Gelée"
 
 msgid "The first colour fills the letters, the second draws the border or the shadow."
 msgstr "La première couleur remplit les lettres, la seconde dessine le contour ou l’ombre."
+
+msgid "Sets"
+msgstr "Ensembles"
+
+msgid "Every colour"
+msgstr "Toutes les couleurs"
+
+msgid "Show the designs of {0}"
+msgstr "Afficher les designs de {0}"
+
+msgctxt "design colour"
+msgid "Pink"
+msgstr "Rose"
+
+msgctxt "design colour"
+msgid "Red"
+msgstr "Rouge"
+
+msgctxt "design colour"
+msgid "Gold"
+msgstr "Doré"
+
+msgctxt "design colour"
+msgid "Green"
+msgstr "Vert"
+
+msgctxt "design colour"
+msgid "Blue"
+msgstr "Bleu"
+
+msgctxt "design colour"
+msgid "Purple"
+msgstr "Violet"
+
+msgctxt "design colour"
+msgid "Light"
+msgstr "Clair"
+
+msgctxt "design colour"
+msgid "Dark"
+msgstr "Sombre"

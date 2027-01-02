@@ -1438,6 +1438,28 @@ impl Api {
             .await
     }
 
+    /// `GET /community/sets`: designs of one name that dress a profile together
+    pub async fn community_sets(
+        &self,
+        query: &str,
+        tone: Option<&str>,
+        offset: usize,
+        limit: usize,
+    ) -> Result<Value> {
+        let mut q = vec![format!("limit={limit}"), "sort=popular".to_owned()];
+        let query = query.trim();
+        if !query.is_empty() {
+            q.push(format!("query={}", seg(query)));
+        }
+        if let Some(tone) = tone {
+            q.push(format!("tone={}", seg(tone)));
+        }
+        if offset > 0 {
+            q.push(format!("offset={offset}"));
+        }
+        self.get(&format!("/community/sets?{}", q.join("&"))).await
+    }
+
     /// `GET /community/creators/:user/designs`: what someone made
     pub async fn creator_designs(&self, user: &str) -> Result<Value> {
         self.get(&format!("/community/creators/{}/designs", seg(user)))
