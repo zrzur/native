@@ -7744,8 +7744,8 @@
     },
     {
       "path": "apps/desktop/src/ui/voice/float.rs",
-      "sha256": "d3b31f07c213a0c50048b0a0c37c1a4ab578065ddeb56b6e73bc16f78c4a35f7",
-      "bytes": 38730,
+      "sha256": "f328109e223d6d718655badf5ef5aad0cd70f69b9144e378aa221a4bc415c90a",
+      "bytes": 38879,
       "category": "product-source-or-build-manifest"
     },
     {
