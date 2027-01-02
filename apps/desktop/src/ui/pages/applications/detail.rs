@@ -257,8 +257,15 @@ pub fn render(
         (roles, give.join(", "))
     };
 
-    let avatar =
-        crate::ui::avatar::avatar(person_avatar(state.read(cx), server, &user), 56., &p, None);
+    let avatar = crate::ui::profile::worn::around(
+        state.read(cx),
+        &user,
+        56.,
+        "application",
+        crate::ui::avatar::avatar(person_avatar(state.read(cx), server, &user), 56., &p, None)
+            .into_any_element(),
+        cx,
+    );
     let mut facts = hrow().flex_wrap().gap(px(24.)).child(fact(
         t_ctx("application sent", "Sent").into_owned(),
         isolate(&date(sent_at(application), true)),

@@ -488,7 +488,8 @@ enum Row {
         id: String,
         head: bool,
     },
-    Pending(String),
+    /// A message on its way out, and whether it starts a group
+    Pending(String, bool),
     /// A command on its way or a bot's private answer (`EphemeralMessages`),
     /// after the last message: `ix-p:<id>` / `ix-e:<id>`
     Interaction(String),
@@ -501,7 +502,7 @@ impl Row {
             Row::Day(id) => format!("day:{id}"),
             Row::Unread(id) => format!("unread:{id}"),
             Row::Message { id, .. } => id.clone(),
-            Row::Pending(n) => format!("pending:{n}"),
+            Row::Pending(n, _) => format!("pending:{n}"),
             Row::Interaction(k) => k.clone(),
         }
     }
@@ -2357,8 +2358,20 @@ impl ChatView {
             });
             prev = Some(m);
         }
+        // what is on its way stands as it will once it is sent: under one's own
+        // last message without the picture and the name again
+        let me = s.store.me.as_deref().unwrap_or_default();
+        let mut follows = prev.is_some_and(|m| {
+            m.author == me
+                && m.system.is_none()
+                && m.masquerade.is_none()
+                && time::ulid_ms(&m.id) + GROUP_MINUTES * 60_000
+                    > chrono::Utc::now().timestamp_millis()
+        });
         for p in s.pending_in(channel) {
-            rows.push(Row::Pending(p.nonce.clone()));
+            let head = !follows || !p.replies.is_empty();
+            rows.push(Row::Pending(p.nonce.clone(), head));
+            follows = true;
         }
         // the web's `pendingMessages` slot: at the end of the timeline, so
         // only while the newest messages are held
@@ -2428,7 +2441,7 @@ impl ChatView {
                         .into_any_element(),
                 }
             }
-            Row::Pending(nonce) => self.render_pending(&nonce, &p, cx),
+            Row::Pending(nonce, head) => self.render_pending(&nonce, head, &p, cx),
             Row::Interaction(key) => {
                 let ch = self.channel.clone().unwrap_or_default();
                 crate::ui::interactions::timeline_row(&self.state, &ch, &key, &mut self.docs, cx)
@@ -3767,7 +3780,13 @@ impl ChatView {
             .into_any_element()
     }
 
-    fn render_pending(&mut self, nonce: &str, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+    fn render_pending(
+        &mut self,
+        nonce: &str,
+        head: bool,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let s = self.state.read(cx);
         let Some(pending) = s.outbox.iter().find(|x| x.nonce == nonce) else {
             return div().into_any_element();
@@ -3830,7 +3849,34 @@ impl ChatView {
             }))
         });
         let me = s.store.me.clone().unwrap_or_default();
-        let picture = user_avatar(s, &me, s.current_server());
+        let server = s.current_server().map(str::to_owned);
+        // the picture with its frame and the name in its look, as on the message
+        // that takes this row's place
+        let face = head.then(|| {
+            crate::ui::profile::worn::around(
+                s,
+                &me,
+                36.,
+                &format!("pending:{nonce}"),
+                avatar(user_avatar(s, &me, server.as_deref()), 36., p, None),
+                cx,
+            )
+        });
+        let who = head.then(|| {
+            crate::ui::kit::hrow().h(px(24.)).items_center().child(
+                crate::ui::profile::name_style::name_in_look(
+                    crate::ui::people::name_in(&s.store, &me, server.as_deref()),
+                    crate::ui::profile::name_style::member_look(s, server.as_deref(), &me),
+                    16.,
+                    20.,
+                    FontWeight::MEDIUM,
+                    server
+                        .as_deref()
+                        .and_then(|sv| role_colour(s, sv, &me))
+                        .unwrap_or(p.fg_primary),
+                ),
+            )
+        });
         let text = pending.content.clone();
         let kind = match &pending.status {
             Status::Failed { error } => Some(error.clone()),
@@ -3866,7 +3912,7 @@ impl ChatView {
                     )
                 },
             )
-            .pt(px(16.))
+            .when(head, |d| d.pt(px(16.)))
             .gap(px(8.))
             .items_start()
             .when(!crate::ui::is_rtl(), |d| d.border_l(px(2.)))
@@ -3878,8 +3924,8 @@ impl ChatView {
                     .flex_none()
                     .flex()
                     .justify_center()
-                    .pt(px(4.))
-                    .child(avatar(picture, 36., p, None)),
+                    .pt(px(2.))
+                    .children(face),
             )
             .child(
                 v_flex()
@@ -3888,6 +3934,7 @@ impl ChatView {
                     .gap(px(4.))
                     .text_size(px(16.))
                     .line_height(px(24.))
+                    .children(who)
                     .when(!text.is_empty(), |d| {
                         d.child(
                             div()

@@ -793,6 +793,8 @@ struct Target {
     name: String,
     place: String,
     image: Option<String>,
+    /// The person of a private chat: their frame stands around the picture
+    person: Option<String>,
     updated: i64,
 }
 
@@ -891,6 +893,11 @@ fn forward_targets(state: &AppState, source: &str, query: &str, limit: usize) ->
             name,
             place,
             image,
+            person: match c {
+                v0::Channel::DirectMessage { .. } => store.dm_partner(c).map(|u| u.id.clone()),
+                v0::Channel::SavedMessages { user, .. } => Some(user.clone()),
+                _ => None,
+            },
             updated,
         });
     }
@@ -1377,7 +1384,18 @@ impl Render for ForwardMessage {
                     }))
                     .into_any_element()
             } else {
-                avatar(target.image.clone(), 32., &p, None)
+                let face = avatar(target.image.clone(), 32., &p, None).into_any_element();
+                match &target.person {
+                    Some(id) => crate::ui::profile::worn::around(
+                        self.state.read(cx),
+                        id,
+                        32.,
+                        "forward",
+                        face,
+                        cx,
+                    ),
+                    None => face,
+                }
             };
             let id = target.id.clone();
             let w = me.downgrade();
@@ -1567,6 +1585,7 @@ mod tests {
     #[test]
     fn a_text_of_ours_goes_only_where_the_person_said() {
         let place = |id: &str| Target {
+            person: None,
             id: id.into(),
             kind: "TextChannel",
             name: id.into(),

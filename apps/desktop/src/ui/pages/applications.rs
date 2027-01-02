@@ -1174,6 +1174,14 @@ impl Page {
                 &p,
                 None,
             );
+            let avatar = crate::ui::profile::worn::around(
+                self.state.read(cx),
+                &user,
+                36.,
+                "application-row",
+                avatar.into_any_element(),
+                cx,
+            );
             let st = self.state.clone();
             let sv = server.to_owned();
             rows = rows.child(

@@ -849,7 +849,7 @@ impl MembersPage {
                     div().into_any_element(),
                 ));
                 for m in list.iter().take(self.shown) {
-                    body = body.child(self.member_row(&p, s, m, &page));
+                    body = body.child(self.member_row(&p, s, m, &page, cx));
                 }
                 let more = list.len() > self.shown;
                 if more || self.next.is_some() {
@@ -891,6 +891,7 @@ impl MembersPage {
         s: &AppState,
         m: &v0::Member,
         page: &Entity<Self>,
+        cx: &App,
     ) -> AnyElement {
         let sv = &s.store.servers[&self.server];
         let uid = m.id.user.clone();
@@ -923,7 +924,14 @@ impl MembersPage {
             .gap(px(10.))
             .items_center()
             .min_w_0()
-            .child(avatar(url, 36., p, None))
+            .child(crate::ui::profile::worn::around(
+                s,
+                &uid,
+                36.,
+                "member-row",
+                avatar(url, 36., p, None).into_any_element(),
+                cx,
+            ))
             .child(
                 v_flex()
                     .flex_1()

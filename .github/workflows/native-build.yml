@@ -155,9 +155,11 @@ jobs:
           $exe = Join-Path $env:LOCALAPPDATA "Programs\Zrzur\zrzur.exe"
           Start-Process $setup -ArgumentList "/S" -Wait
           if (-not (Test-Path $exe)) { throw "not installed" }
+          # before the start: the file of a running program cannot be touched
+          (Get-Item $exe).LastWriteTime = "2020-01-01"
           $old = Start-Process $exe -PassThru
           Start-Sleep 5
-          (Get-Item $exe).LastWriteTime = "2020-01-01"
+          if ($old.HasExited) { throw "the app closed by itself: $($old.ExitCode)" }
           Start-Process $setup -ArgumentList "/S", "/relaunch" -Wait
           Start-Sleep 5
           if ((Get-Item $exe).LastWriteTime.Year -eq 2020) { throw "the file was not replaced" }
@@ -166,6 +168,7 @@ jobs:
           if (-not $new) { throw "the new copy was not started" }
           $new | Stop-Process -Force
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: success() || failure()
         with:
           name: zrzur-windows
           path: dist/*

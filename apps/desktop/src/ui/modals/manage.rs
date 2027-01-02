@@ -1469,8 +1469,26 @@ impl AddMembers {
                                     .min_w_0()
                                     .items_center()
                                     .gap(px(8.))
-                                    .child(avatar(url, 32., &p, None))
-                                    .child(div().min_w_0().truncate().child(name)),
+                                    .child(crate::ui::profile::worn::around(
+                                        self.state.read(cx),
+                                        &id,
+                                        32.,
+                                        "pick",
+                                        avatar(url, 32., &p, None).into_any_element(),
+                                        cx,
+                                    ))
+                                    .child(crate::ui::profile::name_style::name_in_look(
+                                        name,
+                                        crate::ui::profile::name_style::member_look(
+                                            self.state.read(cx),
+                                            None,
+                                            &id,
+                                        ),
+                                        16.,
+                                        24.,
+                                        gpui::FontWeight::NORMAL,
+                                        p.fg_primary,
+                                    )),
                             ),
                     )
                     .into_any_element(),
