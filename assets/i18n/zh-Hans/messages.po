@@ -53519,3 +53519,44 @@ msgstr "果冻"
 
 msgid "The first colour fills the letters, the second draws the border or the shadow."
 msgstr "第一种颜色填充文字，第二种颜色绘制描边或阴影。"
+
+msgid "Sets"
+msgstr "套装"
+
+msgid "Every colour"
+msgstr "所有颜色"
+
+msgid "Show the designs of {0}"
+msgstr "显示 {0} 的设计"
+
+msgctxt "design colour"
+msgid "Pink"
+msgstr "粉色"
+
+msgctxt "design colour"
+msgid "Red"
+msgstr "红色"
+
+msgctxt "design colour"
+msgid "Gold"
+msgstr "金色"
+
+msgctxt "design colour"
+msgid "Green"
+msgstr "绿色"
+
+msgctxt "design colour"
+msgid "Blue"
+msgstr "蓝色"
+
+msgctxt "design colour"
+msgid "Purple"
+msgstr "紫色"
+
+msgctxt "design colour"
+msgid "Light"
+msgstr "浅色"
+
+msgctxt "design colour"
+msgid "Dark"
+msgstr "深色"

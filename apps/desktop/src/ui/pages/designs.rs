@@ -104,6 +104,24 @@ pub struct Community {
     ask: u64,
 }
 
+/// Whole sets, a page at a time. A server without them leaves `tones` empty
+/// and the gallery shows no "Sets".
+#[derive(Default)]
+pub struct Sets {
+    /// what was asked for: the search and the colour
+    key: Option<(String, Option<String>)>,
+    items: Vec<Value>,
+    creators: HashMap<String, Value>,
+    tones: Vec<String>,
+    /// the server has sets (it answered with some once)
+    known: bool,
+    more: bool,
+    loading: bool,
+    failed: bool,
+    offset: usize,
+    ask: u64,
+}
+
 /// A resolved design page (`Resolved` of `DesignPage.tsx`).
 #[derive(Clone)]
 struct Resolved {
@@ -124,6 +142,11 @@ enum Tile {
         item: Value,
         maker: String,
         big: bool,
+    },
+    /// designs of one name, worn together
+    Set {
+        set: Value,
+        maker: String,
     },
     Look {
         id: String,
@@ -151,7 +174,7 @@ impl Tile {
                 "Frame" => "card",
                 _ => "frame",
             },
-            Tile::Look { .. } => "look",
+            Tile::Set { .. } | Tile::Look { .. } => "look",
             Tile::Type { .. } => "type",
             Tile::Ink { .. } => "ink",
             Tile::Paint => "paint",
@@ -204,6 +227,9 @@ pub struct Page {
     style: Option<Value>,
     style_asked: bool,
     wall: Community,
+    sets: Sets,
+    /// the colour chosen among the sets
+    tone: Option<String>,
     favourites: Community,
     /// tiles shown so far (`usePaged`)
     shown: usize,
@@ -272,6 +298,8 @@ impl Page {
             style: None,
             style_asked: false,
             wall: Community::default(),
+            sets: Sets::default(),
+            tone: None,
             favourites: Community::default(),
             shown: data::PAGE_TILES,
             mood: None,
@@ -313,6 +341,13 @@ impl Page {
                     .collect();
                 self.state
                     .update(cx, |s, cx| s.navigate(Route::Designs { path }, cx));
+                true
+            }
+            // `designs-tone <colour>`: the sets of a colour (none: every one)
+            "designs-tone" => {
+                self.tone = Some(arg.trim().to_owned()).filter(|t| !t.is_empty());
+                self.shown = data::PAGE_TILES;
+                cx.notify();
                 true
             }
             "designs-search" => {
@@ -389,6 +424,17 @@ impl Page {
             .update(cx, |s, cx| s.navigate(Route::Designs { path }, cx));
     }
 
+    /// The gallery, searched for these words.
+    fn search_for(&mut self, words: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.query
+            .update(cx, |q, cx| q.set_value(words.to_owned(), window, cx));
+        self.asked_query = words.to_owned();
+        self.shown = data::PAGE_TILES;
+        self.mood = None;
+        self.go("", cx);
+        cx.notify();
+    }
+
     fn typed(&mut self, cx: &mut Context<Self>) {
         let value = self.query.read(cx).value().trim().to_owned();
         // typing on another page leads to the gallery
@@ -415,6 +461,7 @@ impl Page {
     fn reload(&mut self, cx: &mut Context<Self>) {
         self.version += 1;
         self.wall.key = None;
+        self.sets.key = None;
         self.favourites.key = None;
         if let Some((slug, _)) = self.design.take() {
             self.load_design(slug, cx);
@@ -479,6 +526,15 @@ impl Page {
                 if self.wall.key.as_ref() != Some(&key) {
                     self.wall.key = Some(key);
                     self.load_community(false, true, cx);
+                }
+                // a colour belongs to the sets' own page
+                if *view != View::Wall(Filter::Sets) {
+                    self.tone = None;
+                }
+                let key = (self.asked_query.clone(), self.tone.clone());
+                if self.sets.key.as_ref() != Some(&key) {
+                    self.sets.key = Some(key);
+                    self.load_sets(true, cx);
                 }
             }
             View::Favourites => {
@@ -585,6 +641,68 @@ impl Page {
                         list.more = full;
                     }
                     Err(_) => list.failed = true,
+                }
+                cx.notify();
+            },
+        );
+    }
+
+    fn load_sets(&mut self, reset: bool, cx: &mut Context<Self>) {
+        let query = self.asked_query.clone();
+        let tone = self.tone.clone();
+        let list = &mut self.sets;
+        if reset {
+            list.offset = 0;
+        }
+        list.ask += 1;
+        list.loading = true;
+        list.failed = false;
+        let (ask, offset) = (list.ask, list.offset);
+        kit::load(
+            &self.state,
+            cx,
+            move |api| async move {
+                api.community_sets(&query, tone.as_deref(), offset, data::SET_PAGE)
+                    .await
+            },
+            move |this: &mut Self, r, cx| {
+                let list = &mut this.sets;
+                if list.ask != ask {
+                    return;
+                }
+                list.loading = false;
+                match r {
+                    Ok(page) => {
+                        if reset {
+                            list.items.clear();
+                            list.creators.clear();
+                        }
+                        let rows = |key: &str| {
+                            page.get(key)
+                                .and_then(Value::as_array)
+                                .cloned()
+                                .unwrap_or_default()
+                        };
+                        list.items.extend(rows("sets"));
+                        for c in rows("creators") {
+                            list.creators.insert(s(&c, "_id").to_owned(), c);
+                        }
+                        list.tones = rows("tones")
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .map(str::to_owned)
+                            .collect();
+                        list.known |= !list.items.is_empty();
+                        list.offset += data::SET_PAGE;
+                        list.more = page.get("more").and_then(Value::as_bool) == Some(true);
+                    }
+                    Err(_) => {
+                        if reset {
+                            list.items.clear();
+                        }
+                        list.more = false;
+                        list.failed = true;
+                    }
                 }
                 cx.notify();
             },
@@ -790,6 +908,36 @@ impl Page {
             .filter(|l| has(&data::look_text(l.0).0))
             .map(|l| Tile::Look { id: l.0.to_owned() })
             .collect();
+        let sets: Vec<Tile> = self
+            .sets
+            .items
+            .iter()
+            .filter(|_| self.mood.is_none())
+            .map(|set| {
+                let maker = data::creator_name(self.sets.creators.get(s(set, "creator_id")));
+                Tile::Set {
+                    set: set.clone(),
+                    maker: if maker.is_empty() {
+                        t("A verified maker").into_owned()
+                    } else {
+                        maker
+                    },
+                }
+            })
+            .collect();
+        // among everything, a set takes every other place of the looks
+        let looks: Vec<Tile> = if matches!(filter, Filter::All) {
+            let mut sets = sets.iter().cloned();
+            let mut both = vec![];
+            for look in looks {
+                both.extend(sets.next());
+                both.push(look);
+            }
+            both.extend(sets);
+            both
+        } else {
+            looks
+        };
         let types: Vec<Tile> = data::NAME_FONTS
             .iter()
             .filter(|f| f.0 != "default")
@@ -805,6 +953,7 @@ impl Page {
             .map(|colours| Tile::Ink { colours })
             .collect();
         match filter {
+            Filter::Sets => sets,
             Filter::Looks => looks,
             Filter::Decorations => frames,
             Filter::Nameplates => plates,
@@ -881,7 +1030,16 @@ impl Page {
 
     fn more(&mut self, cx: &mut Context<Self>) {
         self.shown += data::PAGE_TILES;
-        let favourites = matches!(data::view_of(&self.path(cx)), View::Favourites);
+        let view = data::view_of(&self.path(cx));
+        if matches!(view, View::Wall(Filter::Sets)) {
+            let list = &self.sets;
+            if list.more && !list.loading && self.shown + data::PAGE_TILES > list.items.len() {
+                self.load_sets(false, cx);
+            }
+            cx.notify();
+            return;
+        }
+        let favourites = matches!(view, View::Favourites);
         let list = if favourites {
             &self.favourites
         } else {
@@ -1415,6 +1573,10 @@ impl Page {
             .py(px(4.))
             .bg(designs_page());
         for (f, label) in Filter::tabs() {
+            // only where the server has sets
+            if f == Filter::Sets && !self.sets.known && filter != f {
+                continue;
+            }
             let on = f == filter && self.mood.is_none();
             let me = me.clone();
             kinds = kinds.child(
@@ -1483,6 +1645,72 @@ impl Page {
         kinds
     }
 
+    /// The colours the sets are found by, those there are sets for.
+    fn render_tones(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.sets.tones.len() < 2 && self.tone.is_none() {
+            return None;
+        }
+        let chip = |tone: Option<(&'static str, u32)>| {
+            let on = self.tone.as_deref() == tone.map(|t| t.0);
+            let me = cx.entity().downgrade();
+            hrow()
+                .id(SharedString::from(format!(
+                    "designs-tone-{}",
+                    tone.map_or("all", |t| t.0)
+                )))
+                .flex_none()
+                .items_center()
+                .gap(px(8.))
+                .h(px(34.))
+                .px(px(12.))
+                .rounded(px(10.))
+                .border_1()
+                .border_color(if on { tok::accent() } else { tok::card_border() })
+                .bg(tok::box_bg())
+                .text_size(px(14.))
+                .line_height(px(20.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(if on { tok::fg_primary() } else { tok::fg_muted() })
+                .cursor_pointer()
+                .hover(|d| d.text_color(tok::fg_primary()))
+                .children(tone.map(|t| {
+                    div()
+                        .flex_none()
+                        .size(px(10.))
+                        .rounded_full()
+                        .border_1()
+                        .border_color(tok::border_strong())
+                        .bg(rgb(t.1))
+                }))
+                .child(match tone {
+                    Some(t) => data::tone_label(t.0).into_owned(),
+                    None => t("Every colour").into_owned(),
+                })
+                .on_click(move |_, _, cx| {
+                    let _ = me.update(cx, |v, cx| {
+                        v.tone = tone.map(|t| t.0.to_owned());
+                        v.shown = data::PAGE_TILES;
+                        cx.notify();
+                    });
+                })
+        };
+        Some(
+            hrow()
+                .w_full()
+                .flex_wrap()
+                .gap(px(8.))
+                .pb(px(8.))
+                .child(chip(None))
+                .children(
+                    data::TONES
+                        .iter()
+                        .filter(|t| self.sets.tones.iter().any(|have| have == t.0))
+                        .map(|t| chip(Some(*t))),
+                )
+                .into_any_element(),
+        )
+    }
+
     /// `DesignsHome`: the sky, the kinds, the wall.
     fn render_home(&mut self, filter: Filter, cx: &mut Context<Self>) -> AnyElement {
         let me = cx.entity().downgrade();
@@ -1514,12 +1742,20 @@ impl Page {
         });
         let kinds = self.render_kinds(filter, true, cx);
         let tiles = self.tiles(filter);
-        let first_page = !self.wall.loading || !self.wall.items.is_empty();
+        let sets = filter == Filter::Sets;
+        let (loading, failed, none) = if sets {
+            let list = &self.sets;
+            (list.loading, list.failed, list.items.is_empty())
+        } else {
+            let list = &self.wall;
+            (list.loading, list.failed, list.items.is_empty())
+        };
+        let first_page = !loading || !none;
         let wall: AnyElement = if first_page && !tiles.is_empty() {
             self.render_wall(tiles, false, cx)
-        } else if self.wall.loading {
+        } else if loading {
             wall::holders(self.wall_width())
-        } else if self.wall.failed {
+        } else if failed {
             load_error(me.clone())
         } else if filter.creators_only() && self.asked_query.is_empty() {
             let me = me.clone();
@@ -1569,6 +1805,7 @@ impl Page {
                     .min_w_0()
                     .gap(px(8.))
                     .child(kinds)
+                    .children(sets.then(|| self.render_tones(cx)).flatten())
                     .child(wall),
             )
             .into_any_element()

@@ -10,6 +10,10 @@ Every version of Zrzur Desktop, newest first. The files of each version are on i
 - A profile frame whose picture is drawn up to its edge no longer ends in a straight cut: its outer edge and corners fade out softly.
 - The effect of a profile starts the moment the profile opens; before, its whole file was fetched and unpacked first.
 
+### New
+
+- **Sets** on the designs page: every whole look a maker published under one name, worn on a card, to put on with one press and to filter by colour. Shown when the server offers it.
+
 ## [27.2.0] - 2027-01-02
 
 Zrzur 27.2.0 for the desktop: the last version you have to install by hand on Windows, and profile designs that show everywhere. It works with a server of 27.0 and 27.1 too. To update from an older version, download the installer for your system here and run it; your sign-in and settings stay.

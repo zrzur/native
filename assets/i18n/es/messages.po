@@ -53519,3 +53519,44 @@ msgstr "Gelatina"
 
 msgid "The first colour fills the letters, the second draws the border or the shadow."
 msgstr "El primer color rellena las letras; el segundo dibuja el borde o la sombra."
+
+msgid "Sets"
+msgstr "Conjuntos"
+
+msgid "Every colour"
+msgstr "Todos los colores"
+
+msgid "Show the designs of {0}"
+msgstr "Mostrar los diseños de {0}"
+
+msgctxt "design colour"
+msgid "Pink"
+msgstr "Rosa"
+
+msgctxt "design colour"
+msgid "Red"
+msgstr "Rojo"
+
+msgctxt "design colour"
+msgid "Gold"
+msgstr "Dorado"
+
+msgctxt "design colour"
+msgid "Green"
+msgstr "Verde"
+
+msgctxt "design colour"
+msgid "Blue"
+msgstr "Azul"
+
+msgctxt "design colour"
+msgid "Purple"
+msgstr "Morado"
+
+msgctxt "design colour"
+msgid "Light"
+msgstr "Claro"
+
+msgctxt "design colour"
+msgid "Dark"
+msgstr "Oscuro"
