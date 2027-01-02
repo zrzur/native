@@ -149,6 +149,7 @@ jobs:
           powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Target "$PWD\target" -Out "$PWD\dist" -Nsis "$PWD\tools\nsis"
       # what "Restart now" does in the app: over an installed copy that runs
       - name: Install it, then update over the running app
+        timeout-minutes: 10
         shell: powershell
         run: |
           $setup = (Get-ChildItem dist\*-setup.exe | Select-Object -First 1).FullName
@@ -160,7 +161,11 @@ jobs:
           $old = Start-Process $exe -PassThru
           Start-Sleep 5
           if ($old.HasExited) { throw "the app closed by itself: $($old.ExitCode)" }
-          Start-Process $setup -ArgumentList "/S", "/relaunch" -Wait
+          # not -Wait: it would also wait for the app that the installer starts
+          $update = Start-Process $setup -ArgumentList "/S", "/relaunch" -PassThru
+          $null = $update.Handle
+          if (-not $update.WaitForExit(180000)) { throw "the update did not end" }
+          if ($update.ExitCode -ne 0) { throw "the update ended with $($update.ExitCode)" }
           Start-Sleep 5
           if ((Get-Item $exe).LastWriteTime.Year -eq 2020) { throw "the file was not replaced" }
           if (Get-Process -Id $old.Id -ErrorAction SilentlyContinue) { throw "the old copy still runs" }
