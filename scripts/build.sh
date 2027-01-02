@@ -124,7 +124,12 @@ case "$os" in
     cp -R "$app" "$stage/"
     ln -s /Applications "$stage/Applications"
     dmg="$out/Zrzur-$version-macos-$arch.dmg"; rm -f "$dmg"
-    hdiutil create -quiet -volname Zrzur -srcfolder "$stage" -ov -format UDZO "$dmg"
+    # now and then hdiutil finds its own volume busy; a second try works
+    for try in 1 2 3 4 5; do
+      if hdiutil create -volname Zrzur -srcfolder "$stage" -ov -format UDZO "$dmg"; then break; fi
+      [ "$try" -lt 5 ] || { echo "no disk image after $try tries" >&2; exit 1; }
+      sleep $((try * 5))
+    done
     rm -rf "$tmp"
     [ -n "${MAC_SIGN_IDENTITY:-}" ] || echo "ad-hoc signed only: sign with a Developer ID and notarise (docs/BUILDING.md) when Zrzur has one"
     ;;

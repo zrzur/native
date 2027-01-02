@@ -1276,7 +1276,10 @@ impl Render for ProfileView {
                 // its raw colours, and some were lost in the theme)
                 if !look.inks.is_empty() && !name_colours.is_empty() {
                     look.inks = name_colours.iter().copied().take(look.inks.len()).collect();
+                    look.chosen = look.inks.clone();
                 }
+                // a themed profile is a dark surface in a light app too
+                look.plate = theme.is_some();
                 let (size, lh) = if card { (18., 24.) } else { (22., 28.) };
                 div().min_w(px(0.)).flex().child(
                     name_style::styled_name(
@@ -1807,6 +1810,7 @@ impl Render for ProfileView {
                                 div().flex_1().min_w(px(0.)).text_size(px(13.)).child(
                                     Input::new(&self.message)
                                         .appearance(false)
+                                        .text_color(tone::fg_primary())
                                         .disabled(self.sending),
                                 ),
                             )

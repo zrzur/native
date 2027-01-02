@@ -245,6 +245,20 @@ pub fn on_plate(ink: Hsla) -> Hsla {
     on(ink, plate, LARGE)
 }
 
+/// The line round cartoon letters, or the shadow of a pop, in the colour the
+/// person chose for it:
+/// deepened only as far as it takes to set it off from the letters it lies on
+pub fn outline(line: Hsla, letters: Hsla) -> Hsla {
+    let (line_rgb, letters) = (rgb255(line), rgb255(letters));
+    for k in 0..=8 {
+        let shade = mix(line_rgb, [0x0a as f32, 0x06 as f32, 0x18 as f32], k as f32 / 10.);
+        if contrast(shade, letters) >= 2.6 {
+            return if k == 0 { line } else { hsla(shade, 1.) };
+        }
+    }
+    hsla([0x0a as f32, 0x06 as f32, 0x18 as f32], 1.)
+}
+
 fn least_on(page: [f32; 3]) -> f32 {
     if luminance(page) > 0.5 { AA } else { LARGE }
 }

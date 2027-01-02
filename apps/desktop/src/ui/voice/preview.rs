@@ -259,7 +259,7 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyEl
                             cx,
                         )),
                 )
-                .child(div().flex_1().min_w_0().overflow_hidden().child(
+                .child(div().flex_1().min_w_0().overflow_hidden().map(crate::ui::profile::name_style::room).child(
                     crate::ui::profile::name_style::name_in_look(
                         name.clone(),
                         crate::ui::profile::name_style::member_look(s, server.as_deref(), &row.id),

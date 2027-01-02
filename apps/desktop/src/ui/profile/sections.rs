@@ -971,7 +971,15 @@ impl Note {
             .child(
                 div()
                     .w_full()
-                    .child(Textarea::new(&self.input).disabled(!self.loaded)),
+                    .child(
+                        // the card's own colours, not the theme's: a dark
+                        // card in the light theme had a white box
+                        Textarea::new(&self.input)
+                            .bg(super::tone::bg_raised())
+                            .border_color(super::tone::border_subtle())
+                            .text_color(super::tone::fg_primary())
+                            .disabled(!self.loaded),
+                    ),
             )
             .child(
                 div()

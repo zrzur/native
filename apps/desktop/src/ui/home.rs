@@ -699,7 +699,7 @@ impl Render for HomeView {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(tok::fg_primary())
                             } else {
-                                div().flex_1().min_w_0().overflow_hidden().child(
+                                div().flex_1().min_w_0().overflow_hidden().map(crate::ui::profile::name_style::room).child(
                                     crate::ui::profile::name_style::name_in_look(
                                         title.clone(),
                                         look,

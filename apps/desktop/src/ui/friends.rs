@@ -796,7 +796,7 @@ impl FriendsView {
                                     .flex()
                                     .flex_shrink_1()
                                     .min_w_0()
-                                    .overflow_hidden()
+                                    .overflow_hidden().map(crate::ui::profile::name_style::room)
                                     .child(crate::ui::profile::name_style::styled_name(
                                         name.clone(),
                                         name_look,

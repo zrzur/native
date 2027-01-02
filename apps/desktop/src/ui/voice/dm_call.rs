@@ -311,12 +311,19 @@ fn join_bar(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
     let rtl = crate::ui::is_rtl();
     let mut faces = crate::ui::kit::hrow().flex_none();
     for (i, id) in ids.iter().take(4).enumerate() {
-        // margin-inline-start: -8px
+        // side by side: one over the other would cut their frames
         faces = faces.child(
             div()
-                .when(i > 0 && !rtl, |d| d.ml(px(-8.)))
-                .when(i > 0 && rtl, |d| d.mr(px(-8.)))
-                .child(avatar(user_avatar(s, id, None), 32., &p, None)),
+                .when(i > 0 && !rtl, |d| d.ml(px(6.)))
+                .when(i > 0 && rtl, |d| d.mr(px(6.)))
+                .child(crate::ui::profile::worn::around(
+                    s,
+                    id,
+                    32.,
+                    "dm-join",
+                    avatar(user_avatar(s, id, None), 32., &p, None).into_any_element(),
+                    cx,
+                )),
         );
     }
     let (st, ch) = (state.clone(), channel.to_owned());

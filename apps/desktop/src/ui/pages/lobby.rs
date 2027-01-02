@@ -519,6 +519,40 @@ impl Page {
             .collect()
     }
 
+    /// The people of an answer whom the store does not know yet: without them
+    /// a name has no style and a picture no frame until their chat was opened.
+    fn keep_looks<'a>(
+        &self,
+        server: &str,
+        answer: &Value,
+        people: impl Iterator<Item = &'a str>,
+        cx: &mut Context<Self>,
+    ) {
+        let s = self.state.read(cx);
+        let new: std::collections::HashSet<&str> = people
+            .filter(|id| s.store.user(id).is_none() || s.store.member(server, id).is_none())
+            .take(200)
+            .collect();
+        let list = |key: &str| {
+            answer
+                .get(key)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+        };
+        let users = list("users")
+            .filter(|u| new.contains(js(u, "_id")))
+            .filter_map(|u| serde_json::from_value::<v0::User>(u.clone()).ok())
+            .filter(|u| s.store.user(&u.id).is_none())
+            .collect();
+        let members = list("members")
+            .filter(|m| m.get("_id").is_some_and(|id| new.contains(js(id, "user"))))
+            .filter_map(|m| serde_json::from_value::<v0::Member>(m.clone()).ok())
+            .filter(|m| s.store.member(server, &m.id.user).is_none())
+            .collect();
+        crate::ui::panels::absorb(&self.state, users, members, cx);
+    }
+
     /// Loads what the store does not hold, once per server (the news again
     /// when its channel has a newer message).
     fn ensure(
@@ -573,7 +607,10 @@ impl Page {
                 move |api| async move { api.newest_members_json(&id, 100).await },
                 move |this: &mut Self, r, cx| {
                     if this.server.as_deref() == Some(sv.as_str()) {
-                        this.newest = Some(r.map(|v| Self::people_of(&v)).unwrap_or_default());
+                        let answer = r.unwrap_or(Value::Null);
+                        let people = Self::people_of(&answer);
+                        this.keep_looks(&sv, &answer, people.iter().map(|p| p.id.as_str()), cx);
+                        this.newest = Some(people);
                         cx.notify();
                     }
                 },
@@ -589,7 +626,12 @@ impl Page {
                 move |api| async move { api.members_json(&id).await },
                 move |this: &mut Self, r, cx| {
                     if this.server.as_deref() == Some(sv.as_str()) {
-                        this.members = Some(r.map(|v| Self::people_of(&v)).unwrap_or_default());
+                        let answer = r.unwrap_or(Value::Null);
+                        let people = Self::people_of(&answer);
+                        // only those with a role: a large server has many others
+                        let some = people.iter().filter(|p| !p.roles.is_empty());
+                        this.keep_looks(&sv, &answer, some.map(|p| p.id.as_str()), cx);
+                        this.members = Some(people);
                         cx.notify();
                     }
                 },
@@ -970,7 +1012,18 @@ impl Page {
                     key: "lobby-news",
                 };
                 let body = crate::ui::markdown::render(&ctx, &zrzur_markdown::parse(&content));
-                let avatar = crate::ui::avatar::avatar(face, 36., &p, None);
+                let avatar = crate::ui::avatar::avatar(face, 36., &p, None).into_any_element();
+                let avatar = match &whole {
+                    Some(m) => crate::ui::profile::worn::around_author(
+                        s,
+                        m,
+                        36.,
+                        "lobby-news",
+                        avatar,
+                        cx,
+                    ),
+                    None => avatar,
+                };
                 let label = crate::ui::tf("Read in #{0}", &[crate::ui::arg(name_of(s, &channel))]);
                 let (st, sv) = (state.clone(), server.to_owned());
                 Some(
@@ -1222,7 +1275,8 @@ impl Page {
                 let count = list.len();
                 let limit = f.appearance.newcomer_limit.map(|n| n as usize).unwrap_or(6);
                 let s = state.read(cx);
-                let mut grid = hrow().flex_wrap().gap(px(8.));
+                // three in a row in the side column, as on the web
+                let mut grid = hrow().flex_wrap().gap_x(px(4.)).gap_y(px(8.));
                 for m in list.into_iter().take(limit) {
                     let av = crate::ui::avatar::user_avatar(s, &m.id, Some(server));
                     let (st, sv, uid) = (state.clone(), server.to_owned(), m.id.clone());
@@ -1243,14 +1297,26 @@ impl Page {
                             .on_click(move |_, window, cx| {
                                 crate::ui::profile::open(window, cx, &st, &uid, Some(sv.clone()))
                             })
-                            .child(crate::ui::avatar::avatar(av, 44., &p, None))
-                            .child(
-                                kit::auto_dir(&m.name)
-                                    .w_full()
-                                    .text_size(px(12.))
-                                    .text_center()
-                                    .truncate(),
-                            ),
+                            .child(crate::ui::profile::worn::around(
+                                s,
+                                &m.id,
+                                44.,
+                                "lobby-new",
+                                crate::ui::avatar::avatar(av, 44., &p, None).into_any_element(),
+                                cx,
+                            ))
+                            .child(crate::ui::profile::name_style::name_in_look(
+                                m.name.clone(),
+                                crate::ui::profile::name_style::member_look(
+                                    s,
+                                    Some(server),
+                                    &m.id,
+                                ),
+                                12.,
+                                16.,
+                                FontWeight::NORMAL,
+                                tok::fg_primary(),
+                            )),
                     );
                 }
                 let welcome = f.intro.clone().map(|hello| {
@@ -1353,20 +1419,34 @@ impl Page {
                                 .on_click(move |_, window, cx| {
                                     crate::ui::profile::open(window, cx, &st, &u2, Some(sv.clone()))
                                 })
-                                .child(crate::ui::avatar::avatar(
-                                    crate::ui::avatar::user_avatar(s, &uid, Some(server)),
+                                .child(crate::ui::profile::worn::around(
+                                    s,
+                                    &uid,
                                     36.,
-                                    &p,
-                                    None,
+                                    "lobby-team",
+                                    crate::ui::avatar::avatar(
+                                        crate::ui::avatar::user_avatar(s, &uid, Some(server)),
+                                        36.,
+                                        &p,
+                                        None,
+                                    )
+                                    .into_any_element(),
+                                    cx,
                                 ))
-                                .child(
-                                    kit::auto_name(&name)
-                                        .flex_1()
-                                        .min_w_0()
-                                        .text_size(px(14.))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .truncate(),
-                                )
+                                .child(div().flex_1().min_w_0().child(
+                                    crate::ui::profile::name_style::name_in_look(
+                                        name,
+                                        crate::ui::profile::name_style::member_look(
+                                            s,
+                                            Some(server),
+                                            &uid,
+                                        ),
+                                        14.,
+                                        20.,
+                                        FontWeight::SEMIBOLD,
+                                        tok::fg_primary(),
+                                    ),
+                                ))
                                 .child(
                                     hrow()
                                         .flex_none()

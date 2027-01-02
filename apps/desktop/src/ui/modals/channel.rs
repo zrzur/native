@@ -1114,12 +1114,27 @@ impl CreateGroup {
                                     .min_w_0()
                                     .items_center()
                                     .gap(px(8.))
-                                    .child(crate::ui::kit::avatar::Avatar::new(
-                                        url,
-                                        name.clone(),
+                                    .child(crate::ui::profile::worn::around(
+                                        self.state.read(cx),
+                                        &id,
                                         32.,
+                                        "group-pick",
+                                        crate::ui::kit::avatar::Avatar::new(url, name.clone(), 32.)
+                                            .into_any_element(),
+                                        cx,
                                     ))
-                                    .child(div().min_w_0().truncate().child(name)),
+                                    .child(crate::ui::profile::name_style::name_in_look(
+                                        name,
+                                        crate::ui::profile::name_style::member_look(
+                                            self.state.read(cx),
+                                            None,
+                                            &id,
+                                        ),
+                                        16.,
+                                        24.,
+                                        gpui::FontWeight::NORMAL,
+                                        p.fg_primary,
+                                    )),
                             ),
                     )
                     .into_any_element(),

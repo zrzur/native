@@ -24,7 +24,7 @@ use gpui::{
 };
 use gpui_component::v_flex;
 use serde_json::{Map, Value, json};
-use zrzur_i18n::t;
+use zrzur_i18n::{t, t_ctx};
 
 use super::parts::{self, Variant, hrow, section, text};
 use crate::state::{AppState, Route};
@@ -38,7 +38,7 @@ const SHOWN: usize = 7;
 /// `NAME_MAX_COLOURS`
 const MAX_COLOURS: usize = 5;
 /// `NAME_EFFECTS`
-const EFFECTS: [&str; 4] = ["halo", "edge", "lifted", "sheen"];
+const EFFECTS: [&str; 5] = ["halo", "edge", "lifted", "jelly", "sheen"];
 /// `NAME_SPECTRA`
 const SPECTRA: &[&[u32]] = &[
     &[0xff5c8a, 0xffb347, 0x7ee081, 0x6dd5ed, 0xb794ff],
@@ -487,9 +487,10 @@ impl ProfileLook {
 fn effect_label(id: &str) -> Option<String> {
     Some(
         match id {
-            "halo" => t("Halo"),
-            "edge" => t("Edge"),
-            "lifted" => t("Lifted"),
+            "halo" => t_ctx("name effect", "Neon"),
+            "edge" => t_ctx("name effect", "Cartoon"),
+            "lifted" => t_ctx("name effect", "Pop"),
+            "jelly" => t_ctx("name effect", "Jelly"),
             "sheen" => t("Sheen"),
             _ => return None,
         }
@@ -1260,9 +1261,11 @@ impl ProfileLook {
                     sample,
                     name_style::NameLook {
                         inks: demo.clone(),
+                        chosen: Vec::new(),
                         ..name_style::NameLook::of_value(&self.style)
                     }
-                    .with_effect(id),
+                    .with_effect(id)
+                    .readable(),
                     22.,
                     28.,
                     FontWeight::EXTRA_BOLD,
@@ -1278,7 +1281,7 @@ impl ProfileLook {
                 .into_any_element(),
             );
         }
-        let effects = grid(5, effects);
+        let effects = grid(3, effects);
         let note = |s: String| {
             div()
                 .text_size(px(12.))
@@ -1298,8 +1301,8 @@ impl ProfileLook {
                     .gap(px(10.))
                     .child(label(t("Choose effect").into_owned()))
                     .child(effects)
-                    .when(effect.as_deref() == Some("edge") && colour.len() >= 2, |d| {
-                        d.child(note(t("Edge: the first colour fills the letters, the second draws the border.").into_owned()))
+                    .when((effect.as_deref() == Some("edge") && colour.len() >= 2) || (effect.as_deref() == Some("lifted") && colour.len() == 2), |d| {
+                        d.child(note(t("The first colour fills the letters, the second draws the border or the shadow.").into_owned()))
                     }),
             )
             .child(

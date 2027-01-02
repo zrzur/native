@@ -352,6 +352,14 @@ impl Everyone {
             d.name.clone(),
             32.,
         );
+        let picture = crate::ui::profile::worn::around(
+            self.state.read(cx),
+            &d.key.0,
+            32.,
+            "in-room",
+            picture.into_any_element(),
+            cx,
+        );
         div()
             .h(px(LINE))
             .w_full()

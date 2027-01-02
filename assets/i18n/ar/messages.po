@@ -50319,6 +50319,9 @@ msgstr "كلمات استرداد جديدة"
 msgid "Or type your 12 recovery words"
 msgstr "أو اكتب كلمات الاسترداد الـ12"
 
+msgid "Your 12 recovery words"
+msgstr "كلمات الاسترداد الـ12 الخاصة بك"
+
 #: components/client/e2ee
 msgid "Passkey {0}"
 msgstr "مفتاح المرور {0}"
@@ -55295,3 +55298,62 @@ msgstr "معرّف التطبيق"
 #: apps/desktop/src/ui/invite_card.rs
 msgid "Show details"
 msgstr "إظهار التفاصيل"
+
+msgctxt "font"
+msgid "Bubble"
+msgstr "فقاعة"
+
+msgctxt "font"
+msgid "Hero"
+msgstr "بطل"
+
+msgctxt "font"
+msgid "Castle"
+msgstr "قلعة"
+
+msgctxt "font"
+msgid "Rocker"
+msgstr "روك"
+
+msgctxt "font"
+msgid "Spooky"
+msgstr "مخيف"
+
+msgctxt "font"
+msgid "Orbit"
+msgstr "مدار"
+
+msgctxt "font"
+msgid "Journal"
+msgstr "دفتر"
+
+msgctxt "font"
+msgid "Block"
+msgstr "كتل"
+
+msgctxt "font"
+msgid "Royal"
+msgstr "ملكي"
+
+msgctxt "font"
+msgid "Jolly"
+msgstr "مرح"
+
+msgctxt "name effect"
+msgid "Neon"
+msgstr "نيون"
+
+msgctxt "name effect"
+msgid "Cartoon"
+msgstr "كرتون"
+
+msgctxt "name effect"
+msgid "Pop"
+msgstr "بارز"
+
+msgctxt "name effect"
+msgid "Jelly"
+msgstr "جيلي"
+
+msgid "The first colour fills the letters, the second draws the border or the shadow."
+msgstr "اللون الأول يملأ الحروف، والثاني يرسم الإطار أو الظل."

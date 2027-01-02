@@ -662,8 +662,7 @@ fn member_row(
                                 .line_height(px(20.))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(name_fallback)
-                                .overflow_hidden()
-                                .when(!is_online && look.has_own_colour(), |d| d.opacity(faded))
+                                .overflow_hidden().map(crate::ui::profile::name_style::room)
                                 .child(crate::ui::profile::name_style::styled_name(
                                     name.clone(),
                                     look,

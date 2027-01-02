@@ -213,6 +213,9 @@ on an upgrade and offered upstream.
 
 ## gpui-base 1.0.0 (Apache-2.0, Longbridge)
 
+- A field on a surface of its own colours (a dark profile in the light theme):
+  its hint and its caret follow the text colour it was given
+  (`own_ink`, `src/input/base/element.rs`).
 - Inputs show mixed Arabic and Latin in visual order:
   `src/input/bidi_line.rs` splits a line into UAX #9 visual runs (direction
   from the first strong letter, like `dir="auto"`), shapes each on its own

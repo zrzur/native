@@ -28,8 +28,8 @@
     },
     {
       "path": ".github/workflows/native-build.yml",
-      "sha256": "176317e5f7a4d0ed4805c8820935ed973defc11cd9d533a56dec30a226ac4f23",
-      "bytes": 7756,
+      "sha256": "73a22926c8bc07469bcd925d437c248a3ae7d1945166ee2b86097e569e42e964",
+      "bytes": 8284,
       "category": "reviewed-build-and-ci"
     },
     {
@@ -46,8 +46,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "sha256": "e3bf9764858c376006151c68a937289871e92fc631f64bbf36cfacd134b352ae",
-      "bytes": 20738,
+      "sha256": "e6c9665fd66c844badaf9d75a13c040125001ea92805e93a88c53bf5362b22b0",
+      "bytes": 22558,
       "category": "public-documentation"
     },
     {
@@ -1966,14 +1966,38 @@
     },
     {
       "path": "apps/desktop/assets/fonts/names/README.md",
-      "sha256": "8f19bf304f3c21b590b1aa4fe2ec079fbfd1db803c569ab6efe1902e09ce02e1",
-      "bytes": 2337,
+      "sha256": "180bf42c8c83cf4f167a5dadf3164c3a39d82450c7064aad49850216e088cb56",
+      "bytes": 3188,
       "category": "public-documentation"
+    },
+    {
+      "path": "apps/desktop/assets/fonts/names/aref-ruqaa-OFL.txt",
+      "sha256": "41ac14451a624c69490e24b9aaaaa1f65dc9dc17c3f6f38172fc43d5ba654a1b",
+      "bytes": 4464,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "apps/desktop/assets/fonts/names/baloo-bhaijaan-2-OFL.txt",
+      "sha256": "ad09b05dc8bc678c9daf7c4c5f7ef1f55e5726127f4330b2e98e40b9dffcb860",
+      "bytes": 4384,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "apps/desktop/assets/fonts/names/bangers-OFL.txt",
+      "sha256": "c36ad22ae5daf9bb19fa6decb3d9ec51cb9dc5b89c04c630aebe34ef26fb962e",
+      "bytes": 4388,
+      "category": "product-source-or-build-manifest"
     },
     {
       "path": "apps/desktop/assets/fonts/names/bitter-OFL.txt",
       "sha256": "18aabf190848725e2576eefb5c29ba06aac1029d02132252a7f312eac2e50cf3",
       "bytes": 4314,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "apps/desktop/assets/fonts/names/blaka-OFL.txt",
+      "sha256": "243e3fb3361a8dc6f2cb9572878aef96280677410c6126faa1cdb8c208abd822",
+      "bytes": 4380,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -1983,15 +2007,57 @@
       "category": "product-source-or-build-manifest"
     },
     {
+      "path": "apps/desktop/assets/fonts/names/build_display.py",
+      "sha256": "1116742b9385f401fbe39b04251a03e272668ffdbb8a8ebab03474326c22c9c2",
+      "bytes": 4584,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "apps/desktop/assets/fonts/names/bungee-OFL.txt",
+      "sha256": "ff43f39d2143afa2ef0a7009629d25f62de23f0614ecdaea6dd07f6c58c5d2b1",
+      "bytes": 4380,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "apps/desktop/assets/fonts/names/changa-OFL.txt",
+      "sha256": "6b12c8d417bb766fa017d1161c7ca050392817a7eecbf3110fc2a8616564b956",
+      "bytes": 4388,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "apps/desktop/assets/fonts/names/cherry-bomb-one-OFL.txt",
+      "sha256": "17f6a6af32f2d2595885d81fef0f51969ca68cec72e0873bb840992716b4f5bb",
+      "bytes": 4392,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "apps/desktop/assets/fonts/names/cinzel-decorative-OFL.txt",
+      "sha256": "1e5d6660366ddcfca4f2fc10e2acfba9fa4d97d40aec80d7dbfd41d730a420ae",
+      "bytes": 4393,
+      "category": "product-source-or-build-manifest"
+    },
+    {
       "path": "apps/desktop/assets/fonts/names/comic-neue-OFL.txt",
       "sha256": "18aabf190848725e2576eefb5c29ba06aac1029d02132252a7f312eac2e50cf3",
       "bytes": 4314,
       "category": "product-source-or-build-manifest"
     },
     {
+      "path": "apps/desktop/assets/fonts/names/creepster-OFL.txt",
+      "sha256": "c09e3b81d9cfeec46bc29a3374000e8ad013d694bdf24a288088491dd4cd5c69",
+      "bytes": 4399,
+      "category": "product-source-or-build-manifest"
+    },
+    {
       "path": "apps/desktop/assets/fonts/names/fira-code-OFL.txt",
       "sha256": "18aabf190848725e2576eefb5c29ba06aac1029d02132252a7f312eac2e50cf3",
       "bytes": 4314,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "apps/desktop/assets/fonts/names/handjet-OFL.txt",
+      "sha256": "934a45d3b43276e1f857301e9cb07e00b829cca3d0c13e8e6f8c6790dd6c8a2c",
+      "bytes": 4389,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -2007,15 +2073,69 @@
       "category": "product-source-or-build-manifest"
     },
     {
+      "path": "apps/desktop/assets/fonts/names/jomhuria-OFL.txt",
+      "sha256": "8c878325f3c02267fcca35e30b268d1c6256a0d9aa59bbf8df6af61244a71d4c",
+      "bytes": 4530,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "apps/desktop/assets/fonts/names/kalam-OFL.txt",
+      "sha256": "f62ef357d3a1c3d27edd35a6e1ba350e8a8d13499797964eeadefbf0b3b15d1f",
+      "bytes": 4373,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "apps/desktop/assets/fonts/names/lalezar-OFL.txt",
+      "sha256": "327bac41d89cf9f32e0efe353228018e1661cff458a5d4905714958514df7bd5",
+      "bytes": 4383,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "apps/desktop/assets/fonts/names/lemonada-OFL.txt",
+      "sha256": "b01d6bdd63d66dea158fcc2078591a1e151313e2b2493973b428e4137ee687a1",
+      "bytes": 4386,
+      "category": "product-source-or-build-manifest"
+    },
+    {
       "path": "apps/desktop/assets/fonts/names/lexend-OFL.txt",
       "sha256": "18aabf190848725e2576eefb5c29ba06aac1029d02132252a7f312eac2e50cf3",
       "bytes": 4314,
       "category": "product-source-or-build-manifest"
     },
     {
+      "path": "apps/desktop/assets/fonts/names/lilita-one-OFL.txt",
+      "sha256": "255d5debbb80eb2ea762644311f266a279e8778f00156655a516e2b7781a63e1",
+      "bytes": 4392,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "apps/desktop/assets/fonts/names/marhey-OFL.txt",
+      "sha256": "90706b885d9aed3c5aa140b9efd6ca3f26f0f51a956fc273a52fbc0a7b4a751c",
+      "bytes": 4384,
+      "category": "product-source-or-build-manifest"
+    },
+    {
       "path": "apps/desktop/assets/fonts/names/montserrat-OFL.txt",
       "sha256": "18aabf190848725e2576eefb5c29ba06aac1029d02132252a7f312eac2e50cf3",
       "bytes": 4314,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "apps/desktop/assets/fonts/names/name-block.ttf",
+      "sha256": "e6fab1c61e166022ff67ac2f11f4b369f90b23b5023375eb602200655f8fb62f",
+      "bytes": 82480,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "apps/desktop/assets/fonts/names/name-bubble.ttf",
+      "sha256": "8f363af8f6107092bf92e8b1a7040912f189d85d1eddf4e0ac178986bc72f223",
+      "bytes": 106548,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "apps/desktop/assets/fonts/names/name-castle.ttf",
+      "sha256": "934588967803d7311c3e5e2cf0174428110ea0e593adf2e80514ffc88b372179",
+      "bytes": 64224,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -2055,6 +2175,24 @@
       "category": "product-source-or-build-manifest"
     },
     {
+      "path": "apps/desktop/assets/fonts/names/name-hero.ttf",
+      "sha256": "c470a65f5e35a56a5964bec199fc36af3cd445806c06e8c24ab8ac64e516934c",
+      "bytes": 172452,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "apps/desktop/assets/fonts/names/name-jolly.ttf",
+      "sha256": "038dd77e7ab845958295f323a4ed17401be39e054e4055c61d4527ddcfc76921",
+      "bytes": 59400,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "apps/desktop/assets/fonts/names/name-journal.ttf",
+      "sha256": "91c065ca400146c047e1510736e4e0fa4f65b4072e300766dafa4ef872a19bd3",
+      "bytes": 133876,
+      "category": "product-source-or-build-manifest"
+    },
+    {
       "path": "apps/desktop/assets/fonts/names/name-kufi.ttf",
       "sha256": "f3dfa2d279626a71bac686ac04c49586dbbf98f2972c894acdb5db20838401b3",
       "bytes": 303840,
@@ -2073,9 +2211,39 @@
       "category": "product-source-or-build-manifest"
     },
     {
+      "path": "apps/desktop/assets/fonts/names/name-orbit.ttf",
+      "sha256": "5565dd72e8d176c50b63255ead61bc4c21a14ca1ce6b6ecf1dc84d6cca1244da",
+      "bytes": 40500,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "apps/desktop/assets/fonts/names/name-pixel.ttf",
+      "sha256": "19546aadd978a7b4d5915981846fd5dce56d9b98dcc366928e29654fa1fb8d8e",
+      "bytes": 67908,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "apps/desktop/assets/fonts/names/name-rocker.ttf",
+      "sha256": "0a54695b16ffeadc9f68e7a477c4079bf0dc732277549460aa17795ad3c83614",
+      "bytes": 159924,
+      "category": "product-source-or-build-manifest"
+    },
+    {
       "path": "apps/desktop/assets/fonts/names/name-rounded.ttf",
       "sha256": "b4a22f5c3314191aa6c0bea27f78f5becdda2acc70db185230969971b571c127",
       "bytes": 92324,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "apps/desktop/assets/fonts/names/name-royal.ttf",
+      "sha256": "fb49dd256870e6db5046a7c672f332c29e88160c1175febf8ef412c0b7ca0eb7",
+      "bytes": 128372,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "apps/desktop/assets/fonts/names/name-script.ttf",
+      "sha256": "c07e1f378c639f18b916309544f2cc2a90ef22e8d1cf59500b0568b43c6072f3",
+      "bytes": 167780,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -2091,6 +2259,12 @@
       "category": "product-source-or-build-manifest"
     },
     {
+      "path": "apps/desktop/assets/fonts/names/name-spooky.ttf",
+      "sha256": "cf95e0e7687bb0f6279766213ec30ee2e157b7d2a312fe768f3bebd348841649",
+      "bytes": 133684,
+      "category": "product-source-or-build-manifest"
+    },
+    {
       "path": "apps/desktop/assets/fonts/names/name-strong.ttf",
       "sha256": "820fdbcce6932d751c08bae2f29f7cb4fb31f13c3e10b0001116f8ce35bc6c20",
       "bytes": 139456,
@@ -2100,6 +2274,12 @@
       "path": "apps/desktop/assets/fonts/names/name-typewriter.ttf",
       "sha256": "8645f3d7e84635ebdf36e479584ff9171d7d3c187dc98de00b960203c17a0045",
       "bytes": 41980,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "apps/desktop/assets/fonts/names/new-rocker-OFL.txt",
+      "sha256": "3b9f1bbe33dc7c6f93cf5e010b3de066efb635c0c7f34281790e7c9f61207b43",
+      "bytes": 4560,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -2115,9 +2295,39 @@
       "category": "product-source-or-build-manifest"
     },
     {
+      "path": "apps/desktop/assets/fonts/names/orbitron-OFL.txt",
+      "sha256": "ab609b0e110d622435ff337cdf233288556e011bbf9bd0550be98846c0630819",
+      "bytes": 4426,
+      "category": "product-source-or-build-manifest"
+    },
+    {
       "path": "apps/desktop/assets/fonts/names/outfit-OFL.txt",
       "sha256": "0e5fcef5d93bfcae273c11c00f0bb453d3b5491860e1ac8b658767b7577c938f",
       "bytes": 4387,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "apps/desktop/assets/fonts/names/pacifico-OFL.txt",
+      "sha256": "a47e5daeda73568969395c656823102678f2eefb0d7d7ecb47aac4cc17e42204",
+      "bytes": 4389,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "apps/desktop/assets/fonts/names/pirata-one-OFL.txt",
+      "sha256": "e8ad3f3de5baeff6bac6e711d8c406e0a6b8a61d2944741532d8965d893a2681",
+      "bytes": 4427,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "apps/desktop/assets/fonts/names/pixelify-sans-OFL.txt",
+      "sha256": "921ba087e40693958a9b2519d489b8872a894a6f5b1a9bfae37639146c1effe9",
+      "bytes": 4395,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "apps/desktop/assets/fonts/names/playpen-sans-arabic-OFL.txt",
+      "sha256": "59440310cc2c539b53c835306f74ac8c01f1ece58bf4c65e556fca275b80a730",
+      "bytes": 4399,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -2127,9 +2337,21 @@
       "category": "product-source-or-build-manifest"
     },
     {
+      "path": "apps/desktop/assets/fonts/names/rakkas-OFL.txt",
+      "sha256": "f88ba31111587584657d69fe6d7fa501dd9b95762ac0c3120f3f98520c524d46",
+      "bytes": 4330,
+      "category": "product-source-or-build-manifest"
+    },
+    {
       "path": "apps/desktop/assets/fonts/names/raleway-OFL.txt",
       "sha256": "18aabf190848725e2576eefb5c29ba06aac1029d02132252a7f312eac2e50cf3",
       "bytes": 4314,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "apps/desktop/assets/fonts/names/reem-kufi-OFL.txt",
+      "sha256": "c70c21aa0184eb0e5c81b9532b1f020228d449b16586b2fa500fa2acc69c8c2b",
+      "bytes": 4435,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -4786,8 +5008,8 @@
     },
     {
       "path": "apps/desktop/src/e2ee.rs",
-      "sha256": "2cb0cb2a06b6a000872d5828b25f4813428d95f80c319773512cda268ebf1926",
-      "bytes": 20105,
+      "sha256": "11fccbdee09efc3bafbb0d74e97631a23c81c5706e0b66a7340d13cb245bc795",
+      "bytes": 20317,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5212,8 +5434,8 @@
     },
     {
       "path": "apps/desktop/src/ui/activity/crowd.rs",
-      "sha256": "15d179d5db9cec8ffd5ef8a9393bc872ee37f0505b8277395958fc37302f5d1c",
-      "bytes": 24235,
+      "sha256": "6d87c70f81426dab5751e1aed2544a440450e567d57018cd1fc96dc2d7ac47fb",
+      "bytes": 24453,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5380,8 +5602,8 @@
     },
     {
       "path": "apps/desktop/src/ui/chat.rs",
-      "sha256": "64102cf28195eb5865716b65177e8cdfbe4b051df0f601138d3ce314ee328c84",
-      "bytes": 290888,
+      "sha256": "ca8fe12c72c17ab0ab75bf073c0f8f622d4c70e455f28306dee2f28373e5e991",
+      "bytes": 292977,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5488,8 +5710,8 @@
     },
     {
       "path": "apps/desktop/src/ui/dock.rs",
-      "sha256": "ab8d339d052f3d6aa5196c526136d505e0c2ef90de9f98dde5a6df58a2c0a804",
-      "bytes": 18860,
+      "sha256": "bcfb75abbbbd84983781c8c47b200a3b2e48f4898378e0db8628f943123703aa",
+      "bytes": 18902,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5536,8 +5758,8 @@
     },
     {
       "path": "apps/desktop/src/ui/friends.rs",
-      "sha256": "43240a305e0dae963aea452ecc8c5da221b68b9fddbfed19e92febc262d6e896",
-      "bytes": 39946,
+      "sha256": "a16e6f4f587ca8fa29982e425aa38ccb160bad085869b03b1d4cf13a30fe3045",
+      "bytes": 39988,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5560,8 +5782,8 @@
     },
     {
       "path": "apps/desktop/src/ui/home.rs",
-      "sha256": "6b132dafb474d3a44498768434b163814d5f9db649125643899e9f8438c0e3cb",
-      "bytes": 68887,
+      "sha256": "9e41c1a91ec8f4ecc4b4427452b98bf69bb50a7d97f8a241ca57b5893282a722",
+      "bytes": 68929,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5578,8 +5800,8 @@
     },
     {
       "path": "apps/desktop/src/ui/inbox.rs",
-      "sha256": "dfdd02dcae07b010627ffbc248584630acd3fcdc8a697b5f0068283eab806169",
-      "bytes": 53799,
+      "sha256": "469cdceec8dbcff68e875076bb8d264568172ec61d9b59aca59ba5ed5e83325b",
+      "bytes": 53841,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5716,8 +5938,8 @@
     },
     {
       "path": "apps/desktop/src/ui/members.rs",
-      "sha256": "c4c580b6bc9f06282f0de99e5f3085e25ce6b4bcec9b6b9146507c505fa6da64",
-      "bytes": 34957,
+      "sha256": "61ad825a13abfc7faf470a5309858e82088a54e622ad078af7324e843d821a94",
+      "bytes": 34902,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5980,8 +6202,8 @@
     },
     {
       "path": "apps/desktop/src/ui/modals/account.rs",
-      "sha256": "73893ba3daf70634186ef5a2b54c5de47d5014c62706325c6f88f3dfb41a49ab",
-      "bytes": 119241,
+      "sha256": "db119290ec89daed1bbf19f52e7243c88cb826923c27369e5534e9ffbfd041c5",
+      "bytes": 119233,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5992,8 +6214,8 @@
     },
     {
       "path": "apps/desktop/src/ui/modals/channel.rs",
-      "sha256": "5b5e63645e9bad7706a971f35bf1f0a97a455bd6860ba99224698138b673588a",
-      "bytes": 44662,
+      "sha256": "beb087b6f382d14b806a053303afc3e6dcdee1d16a1fa34acf3c07285ac71c91",
+      "bytes": 45522,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6040,14 +6262,14 @@
     },
     {
       "path": "apps/desktop/src/ui/modals/manage.rs",
-      "sha256": "3b4271ccc165d33d42dc79bf122886d97ee1039f6dbeeb8479d338a1479bf36d",
-      "bytes": 54621,
+      "sha256": "9d50166e3ae3213286df9a80c9b965399342f5435c897767cd9bf6f5ff305248",
+      "bytes": 55589,
       "category": "product-source-or-build-manifest"
     },
     {
       "path": "apps/desktop/src/ui/modals/message.rs",
-      "sha256": "cdd51fa26c653ee0ed15403605948cc8bb5b8b2e16ef64a67172e140f5312dd0",
-      "bytes": 55040,
+      "sha256": "684c609d271f468692c7c0f49ea152b3397d39660963e3d2d7390061e6a52c74",
+      "bytes": 55823,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6064,8 +6286,8 @@
     },
     {
       "path": "apps/desktop/src/ui/modals/moderation.rs",
-      "sha256": "d5a42c79129e1cd80e9bd4956012bb3361bc20dc2d2779f9bcac79e4d9486877",
-      "bytes": 62087,
+      "sha256": "fd09b435b4371289bf08d90169073d01b550d418913288843d259eb391c078a3",
+      "bytes": 62242,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6142,8 +6364,8 @@
     },
     {
       "path": "apps/desktop/src/ui/modals/voice_dialogs.rs",
-      "sha256": "9c96d7c0305ca2d092e9c8e79e74de74cc60b11b330e4fdf76861402e01b56c7",
-      "bytes": 86342,
+      "sha256": "f6b2899503c95d529c60774a7e4b97b3329aaf7dca15600f77e3b23869143bf8",
+      "bytes": 86601,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6184,8 +6406,8 @@
     },
     {
       "path": "apps/desktop/src/ui/pages/applications.rs",
-      "sha256": "387061859b2b852af22dbf6b3858a6adf3d0e1630ee33a69b496c30285cce29b",
-      "bytes": 56977,
+      "sha256": "d8f48ea406a5d9c2b50d8f963e328dc1cbe65f84002f47be92b15519829265e0",
+      "bytes": 57230,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6196,8 +6418,8 @@
     },
     {
       "path": "apps/desktop/src/ui/pages/applications/detail.rs",
-      "sha256": "7c2de2c5555d15140d42778c412ca54e5d8ea3f9c77f7e788ad496b2ac0cf6d8",
-      "bytes": 39198,
+      "sha256": "9f2fa69dda4aefaaa5bf8f8b902ebc1a2eaa10c3d929c4ed9bdf4d8d43423a22",
+      "bytes": 39358,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6250,8 +6472,8 @@
     },
     {
       "path": "apps/desktop/src/ui/pages/designs/data.rs",
-      "sha256": "7bf444b5a682da15c83c04076f5f2c5b35262805506097c8605bcbeead42be7d",
-      "bytes": 16943,
+      "sha256": "5c8e428cf1f04f658f4e1fc06e62d14f29fd735c1f601f35f49a0b46fec705d1",
+      "bytes": 17588,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6436,8 +6658,8 @@
     },
     {
       "path": "apps/desktop/src/ui/pages/event_side.rs",
-      "sha256": "c819f97731f64e85ea70848b52f116c5ee97e2579508cd78596e6ec056739614",
-      "bytes": 62283,
+      "sha256": "03555ecb1d9f7aa39b19f7fd61119bf00654a6b9721134e474949d09fcb3c7d0",
+      "bytes": 63008,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6472,8 +6694,8 @@
     },
     {
       "path": "apps/desktop/src/ui/pages/lobby.rs",
-      "sha256": "9e178c3822af022817b815c0cd17229cda24186c14a05064f348b4a24be4eb67",
-      "bytes": 72012,
+      "sha256": "2eb4b2fbb222089202e312f0a49b155aa885a89892a6410dcd67f387c8b42e9a",
+      "bytes": 75680,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6682,8 +6904,8 @@
     },
     {
       "path": "apps/desktop/src/ui/people.rs",
-      "sha256": "9f217f28bc8c6c87b561fe333d53b2060464a207c1e21aa1e166895a6cd4d3ca",
-      "bytes": 19401,
+      "sha256": "77e6daf51a219cee81a64ef1f6545c0cdf46e1cfded38961d59f1aeeef04f1f1",
+      "bytes": 19633,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6694,8 +6916,8 @@
     },
     {
       "path": "apps/desktop/src/ui/profile.rs",
-      "sha256": "413727d92cc71214e730ae838c411adbcc4d82fcf353f867853d575911ab7ac6",
-      "bytes": 87652,
+      "sha256": "d239687e1bbc9fb799e49a0fb9a04b149d173e962e93f675df6bf6c471df26a4",
+      "bytes": 87896,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6736,8 +6958,8 @@
     },
     {
       "path": "apps/desktop/src/ui/profile/designs.rs",
-      "sha256": "b73e216951af23bb17c3410351525100dee7ed71d139cc4eb279e4a7f248a092",
-      "bytes": 22104,
+      "sha256": "dd7840a37c06cb25b75f7dc49ef04b7369fb0bb629b5ca243332d93b469a2453",
+      "bytes": 22216,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6790,14 +7012,14 @@
     },
     {
       "path": "apps/desktop/src/ui/profile/name_style.rs",
-      "sha256": "fc0b138b29ae98892707096be7a8ccdca5f8e8071e76f3c8d83b04808b659d72",
-      "bytes": 34230,
+      "sha256": "9523944ea833869947be7e7dd38948d023211e59feaadfa73a5215f350ce1e03",
+      "bytes": 49334,
       "category": "product-source-or-build-manifest"
     },
     {
       "path": "apps/desktop/src/ui/profile/sections.rs",
-      "sha256": "7ab25c2e0b73326dc3d14744fb5a446c586b2b140e6411e39da1bea6029db9c5",
-      "bytes": 33735,
+      "sha256": "5b3be84009bff1d40a9be4f76677b3c972effe289393cd355b12d4bf3a51be63",
+      "bytes": 34150,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6808,8 +7030,8 @@
     },
     {
       "path": "apps/desktop/src/ui/profile/tone.rs",
-      "sha256": "24e884cc240e31b987345e9b11744af991f9419109a7f3e4c4813199cea8bf90",
-      "bytes": 14930,
+      "sha256": "3d47de7f6cf6ba9fb805d13929445038b64c6b91f8a6d9e2d82b1b26abca87ad",
+      "bytes": 15522,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -7156,8 +7378,8 @@
     },
     {
       "path": "apps/desktop/src/ui/settings/mod.rs",
-      "sha256": "0bce914b65931b7feb19fc6da3ff0eabca9ebe208b26229a8ab50a8a98413040",
-      "bytes": 50349,
+      "sha256": "a441ebfb4a4cb747ea4fb70e793a29eea4c4d339cc80e6beab95d589556ea688",
+      "bytes": 51302,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -7216,8 +7438,8 @@
     },
     {
       "path": "apps/desktop/src/ui/settings/profile.rs",
-      "sha256": "ba179349786f64d2804fcaa3ab29a5aa52f2ecd8ab69d272ea2b240c1ee0d160",
-      "bytes": 44487,
+      "sha256": "b8840f46ab5e397507f784b150394c91f6eee59703fbd215b485e58554693bd0",
+      "bytes": 44578,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -7228,8 +7450,8 @@
     },
     {
       "path": "apps/desktop/src/ui/settings/profile_look.rs",
-      "sha256": "f964ab081a5f21a9e52692a5d9e9cb1ff20bdea7fb7164c7523f954a87a5e085",
-      "bytes": 61244,
+      "sha256": "298d88aa6f69825d2895485e0d9a100899953df967425c5955609661ceae2b98",
+      "bytes": 61521,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -7414,8 +7636,8 @@
     },
     {
       "path": "apps/desktop/src/ui/settings/server/members.rs",
-      "sha256": "8afbaa25e2b0d73d2c8b3e3a44dd1d7ca03eaba76fb3bddece40102cd36671d4",
-      "bytes": 49321,
+      "sha256": "91ebf89c6865b936cd9c24221c116ed5c9491824ce1dc748eccc6dc14b0681c5",
+      "bytes": 49539,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -7438,8 +7660,8 @@
     },
     {
       "path": "apps/desktop/src/ui/settings/server/role_editor.rs",
-      "sha256": "959f696942c8c3cfa659ea02107d633e348069d641447d928e62bff5efc9ecab",
-      "bytes": 39716,
+      "sha256": "4a73bbb5ea3768fb692a4ac105e4c540908e738c9257b9fe5291dd117534af26",
+      "bytes": 39758,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -7624,8 +7846,8 @@
     },
     {
       "path": "apps/desktop/src/ui/sidebar.rs",
-      "sha256": "969543348b9d4317e2d55206ee680463eed4b167f4bccbd79b05006aa61d923e",
-      "bytes": 74744,
+      "sha256": "3d9c4bcda5a9f9044a43861b5e7122f5f37efdf8abf5d98e57237403f95b7338",
+      "bytes": 74786,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -7708,14 +7930,14 @@
     },
     {
       "path": "apps/desktop/src/ui/team_manage.rs",
-      "sha256": "ebecffcb7d63c8faac0e781703b242e7fbd1be4003fd443e226fd7142973055f",
-      "bytes": 37749,
+      "sha256": "b8cc81d64d73699501fa1ceb613b6b82d227bc3f5d598f1c44d5107e40c3d803",
+      "bytes": 37765,
       "category": "product-source-or-build-manifest"
     },
     {
       "path": "apps/desktop/src/ui/team_page.rs",
-      "sha256": "dfd91a31ce8584859cf2a7698174488234b938bbdaccadf2288b925b2231fda9",
-      "bytes": 72875,
+      "sha256": "8c05cf0dc0ec53dc32521fc0761dfeda4706de7355a6f71947d83345ae59aaeb",
+      "bytes": 72996,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -7738,8 +7960,8 @@
     },
     {
       "path": "apps/desktop/src/ui/voice/dm_call.rs",
-      "sha256": "db7a4663291f410fe1507d1906a557352a9318ae167fd099c91b5ea5d9f638b9",
-      "bytes": 24925,
+      "sha256": "12370522ad91bc583c7c3dc67490bc04bc1e4148b0bd5e2e8f01b4406410c411",
+      "bytes": 25172,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -7756,8 +7978,8 @@
     },
     {
       "path": "apps/desktop/src/ui/voice/preview.rs",
-      "sha256": "7372968b4bcf684fa350f55a129631d2ea8940373775b6538697417695f4a624",
-      "bytes": 22639,
+      "sha256": "b482878bf3a2da8627785427de9443f582c66d6d001c5ce141669b30df644c6f",
+      "bytes": 22681,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -7792,8 +8014,8 @@
     },
     {
       "path": "apps/desktop/src/ui/voice/stage.rs",
-      "sha256": "1fe5aaa47a9b4f08a244b9423464e72228502ebb1a1867b5e57ca3bb887033bb",
-      "bytes": 25850,
+      "sha256": "9a50b7bcdec36b4da33b1f6f35b1f05d398d777161d77415dae33d17749b4ab1",
+      "bytes": 26156,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -7822,8 +8044,8 @@
     },
     {
       "path": "apps/desktop/src/ui/voice_channel.rs",
-      "sha256": "1daed1c422c45e9ee217db71e7b55e2f802b5935d717674fbe6d10613f3c4c7c",
-      "bytes": 27367,
+      "sha256": "b9a5300c4e414da433e418b0299985c3b441f223a5cf003c962a94e89112ec42",
+      "bytes": 27647,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -7912,44 +8134,44 @@
     },
     {
       "path": "assets/i18n/ar/messages.po",
-      "sha256": "f4034d84feac0d455cce3c831ac5d8787ad3e69132d62e860bb1cc72cbbd1f6a",
-      "bytes": 2263300,
+      "sha256": "8f39977e22cd891cab879c578fc4be610f85da2483a7e6efbf2c8035d8cff11b",
+      "bytes": 2264293,
       "category": "reviewed-product-asset"
     },
     {
       "path": "assets/i18n/de/messages.po",
-      "sha256": "5dc664e507d0a60ed5f9ea1defe39ecc1bbc62d940f4b868f5080320a5193dc7",
-      "bytes": 2069611,
+      "sha256": "98a064eab838ef9d32b6531dd613b7db4bf0c7e24c6c7a1f55f36d651e96d744",
+      "bytes": 2070551,
       "category": "reviewed-product-asset"
     },
     {
       "path": "assets/i18n/en/messages.po",
-      "sha256": "795dcfc7cb311e033e483ede9801c135232038c430fd554a6c99690907d5d648",
-      "bytes": 1990101,
+      "sha256": "4cb7313b602468c40c1211b2515e0499a78c80430d1ad6b64be4e9d884989155",
+      "bytes": 1991007,
       "category": "reviewed-product-asset"
     },
     {
       "path": "assets/i18n/es/messages.po",
-      "sha256": "eae6cdeeed34c189ab82e4ad110a4a9c6c3294667426bea96c7e9348d4f2dbcf",
-      "bytes": 1961097,
+      "sha256": "7a99f76ae846969559bf8d89d2e686ab2d699bea6294725bbcb35a30821d8308",
+      "bytes": 1962035,
       "category": "reviewed-product-asset"
     },
     {
       "path": "assets/i18n/fr/messages.po",
-      "sha256": "5f56cd5318e35bbc9c29b56b2c3238c97483adb620c51be4c8da0980a741c234",
-      "bytes": 1993439,
+      "sha256": "ac4b774e27877fbfa1ecd60cb2c129aa10468788fcaa14de80e8dff5f61f041f",
+      "bytes": 1994375,
       "category": "reviewed-product-asset"
     },
     {
       "path": "assets/i18n/ru/messages.po",
-      "sha256": "b5ca743495b9119b531f4d9280486f93f2bf9fa5736d6785042bd56d6bd68d3e",
-      "bytes": 2281560,
+      "sha256": "c7c6c044d5d58b5f5d2d1f9af7f37793760a30e0ade52f8128ce7758e59ffea7",
+      "bytes": 2282615,
       "category": "reviewed-product-asset"
     },
     {
       "path": "assets/i18n/zh-Hans/messages.po",
-      "sha256": "13f8478e7e24bec32453c63551eb0b955dd6b08afc8fff7387ffad63c962fa56",
-      "bytes": 1898954,
+      "sha256": "d6bbcc5d9c02bd8079e2bbea68745b41c6489018c57cc3a8e6e8ee5f8e2d9c8e",
+      "bytes": 1899861,
       "category": "reviewed-product-asset"
     },
     {
@@ -9640,8 +9862,8 @@
     },
     {
       "path": "crates/zrzur-ui-kit/src/image_cache.rs",
-      "sha256": "06dd3487053020cd70585f149810d13b547b0f605d3765a240cdd4adf8c222f7",
-      "bytes": 10909,
+      "sha256": "38be9c24293a15554e3076b009dd829cdadb18fea12deb7adc756539f3bee71f",
+      "bytes": 13517,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -10870,8 +11092,8 @@
     },
     {
       "path": "scripts/build.sh",
-      "sha256": "a8c57f4bdbb34454f5c4ef9794ca52fefb28c461adeda271ca9cc4bfbce8d13c",
-      "bytes": 6305,
+      "sha256": "098b92e6761e9f5a0efa014094e9ed97c9b6a7d84c18fd290e4faf477f7ec418",
+      "bytes": 6536,
       "category": "reviewed-build-and-ci"
     },
     {
@@ -11044,8 +11266,8 @@
     },
     {
       "path": "vendor/README.md",
-      "sha256": "384d1bbb2eebc1abbca8c0b083dc1df1e5be41e5d459219990e146e640868656",
-      "bytes": 19600,
+      "sha256": "ca15afde52945ec1b26a590755b221f4a9e5e8ccab03e9d1a6497786f2ba3795",
+      "bytes": 19787,
       "category": "public-documentation"
     },
     {
@@ -11440,8 +11662,8 @@
     },
     {
       "path": "vendor/gpui-base/src/input/base/element.rs",
-      "sha256": "6054cc2b5224b904ba3faea0ec537dda6090a5441dc7e42d158249a577c3115a",
-      "bytes": 481224,
+      "sha256": "75c38690c9b891bf50ace79ff33c9c281398f4077c71262f3ca0139aa97458c4",
+      "bytes": 482050,
       "category": "product-source-or-build-manifest"
     },
     {

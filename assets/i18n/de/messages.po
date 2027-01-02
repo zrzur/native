@@ -50158,6 +50158,9 @@ msgstr "Neue Wiederherstellungswörter"
 msgid "Or type your 12 recovery words"
 msgstr "Oder gib deine 12 Wiederherstellungswörter ein"
 
+msgid "Your 12 recovery words"
+msgstr "Deine 12 Wiederherstellungswörter"
+
 #: components/client/e2ee
 msgid "Passkey {0}"
 msgstr "Passkey {0}"
@@ -55134,3 +55137,62 @@ msgstr "Anwendungs-ID"
 #: apps/desktop/src/ui/invite_card.rs
 msgid "Show details"
 msgstr "Details anzeigen"
+
+msgctxt "font"
+msgid "Bubble"
+msgstr "Blase"
+
+msgctxt "font"
+msgid "Hero"
+msgstr "Held"
+
+msgctxt "font"
+msgid "Castle"
+msgstr "Burg"
+
+msgctxt "font"
+msgid "Rocker"
+msgstr "Rocker"
+
+msgctxt "font"
+msgid "Spooky"
+msgstr "Gruselig"
+
+msgctxt "font"
+msgid "Orbit"
+msgstr "Umlaufbahn"
+
+msgctxt "font"
+msgid "Journal"
+msgstr "Tagebuch"
+
+msgctxt "font"
+msgid "Block"
+msgstr "Block"
+
+msgctxt "font"
+msgid "Royal"
+msgstr "Königlich"
+
+msgctxt "font"
+msgid "Jolly"
+msgstr "Fröhlich"
+
+msgctxt "name effect"
+msgid "Neon"
+msgstr "Neon"
+
+msgctxt "name effect"
+msgid "Cartoon"
+msgstr "Cartoon"
+
+msgctxt "name effect"
+msgid "Pop"
+msgstr "Pop"
+
+msgctxt "name effect"
+msgid "Jelly"
+msgstr "Gelee"
+
+msgid "The first colour fills the letters, the second draws the border or the shadow."
+msgstr "Die erste Farbe füllt die Buchstaben, die zweite zeichnet den Rand oder den Schatten."

@@ -716,17 +716,31 @@ impl EventPeople {
                             hrow()
                                 .gap(px(12.))
                                 .items_center()
-                                .child(crate::ui::avatar::avatar(url, 36., &p, None))
+                                .child(crate::ui::profile::worn::around(
+                                    s,
+                                    &user,
+                                    36.,
+                                    "event-person",
+                                    crate::ui::avatar::avatar(url, 36., &p, None)
+                                        .into_any_element(),
+                                    cx,
+                                ))
                                 .child(
                                     v_flex()
                                         .flex_1()
                                         .min_w_0()
-                                        .child(
-                                            kit::auto_dir(&name)
-                                                .text_size(px(14.))
-                                                .font_weight(FontWeight::SEMIBOLD)
-                                                .text_color(tok::fg_primary()),
-                                        )
+                                        .child(crate::ui::profile::name_style::name_in_look(
+                                            name.clone(),
+                                            crate::ui::profile::name_style::member_look(
+                                                s,
+                                                Some(&self.server),
+                                                &user,
+                                            ),
+                                            14.,
+                                            20.,
+                                            FontWeight::SEMIBOLD,
+                                            tok::fg_primary(),
+                                        ))
                                         .when(self.filter == Filter::Waiting, |d| {
                                             d.child(
                                                 div()

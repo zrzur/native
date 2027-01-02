@@ -149,16 +149,23 @@ jobs:
           powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Target "$PWD\target" -Out "$PWD\dist" -Nsis "$PWD\tools\nsis"
       # what "Restart now" does in the app: over an installed copy that runs
       - name: Install it, then update over the running app
+        timeout-minutes: 10
         shell: powershell
         run: |
           $setup = (Get-ChildItem dist\*-setup.exe | Select-Object -First 1).FullName
           $exe = Join-Path $env:LOCALAPPDATA "Programs\Zrzur\zrzur.exe"
           Start-Process $setup -ArgumentList "/S" -Wait
           if (-not (Test-Path $exe)) { throw "not installed" }
+          # before the start: the file of a running program cannot be touched
+          (Get-Item $exe).LastWriteTime = "2020-01-01"
           $old = Start-Process $exe -PassThru
           Start-Sleep 5
-          (Get-Item $exe).LastWriteTime = "2020-01-01"
-          Start-Process $setup -ArgumentList "/S", "/relaunch" -Wait
+          if ($old.HasExited) { throw "the app closed by itself: $($old.ExitCode)" }
+          # not -Wait: it would also wait for the app that the installer starts
+          $update = Start-Process $setup -ArgumentList "/S", "/relaunch" -PassThru
+          $null = $update.Handle
+          if (-not $update.WaitForExit(180000)) { throw "the update did not end" }
+          if ($update.ExitCode -ne 0) { throw "the update ended with $($update.ExitCode)" }
           Start-Sleep 5
           if ((Get-Item $exe).LastWriteTime.Year -eq 2020) { throw "the file was not replaced" }
           if (Get-Process -Id $old.Id -ErrorAction SilentlyContinue) { throw "the old copy still runs" }
@@ -166,6 +173,7 @@ jobs:
           if (-not $new) { throw "the new copy was not started" }
           $new | Stop-Process -Force
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: success() || failure()
         with:
           name: zrzur-windows
           path: dist/*

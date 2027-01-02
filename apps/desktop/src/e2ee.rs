@@ -490,7 +490,10 @@ pub fn unlock_with_words<V: 'static>(
 pub fn ask_unlock(state: &Entity<AppState>, cx: &mut App) {
     let st = state.clone();
     cx.defer(move |cx| {
-        if let Some(window) = cx.active_window() {
+        // no window of ours is in front when the call comes from the taskbar,
+        // a controller or another program: the main one then
+        let window = cx.active_window().or_else(|| cx.windows().first().copied());
+        if let Some(window) = window {
             let _ = window.update(cx, |_, window, cx| {
                 crate::ui::modals::account::open_e2ee_unlock(window, cx, &st);
             });

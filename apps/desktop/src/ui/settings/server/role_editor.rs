@@ -656,7 +656,7 @@ impl ServerRoleEditor {
                         .child(
                             v_flex()
                                 .min_w_0()
-                                .child(div().min_w_0().overflow_hidden().child(
+                                .child(div().min_w_0().overflow_hidden().map(crate::ui::profile::name_style::room).child(
                                     crate::ui::profile::name_style::styled_name(
                                         shown.clone(),
                                         look.clone(),

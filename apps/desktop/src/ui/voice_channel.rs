@@ -523,7 +523,14 @@ fn unavailable(state: &Entity<AppState>, channel: &str, name: &str, cx: &App) ->
                         .into_any_element(),
                     cx,
                 ))
-                .child(div().max_w_full().truncate().child(who)),
+                .child(crate::ui::profile::name_style::name_in_look(
+                    who,
+                    crate::ui::profile::name_style::member_look(s, server.as_deref(), &person.id),
+                    12.,
+                    16.,
+                    FontWeight::SEMIBOLD,
+                    tok::fg_secondary(),
+                )),
         );
     }
     let room_box = v_flex()
