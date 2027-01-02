@@ -48477,6 +48477,9 @@ msgstr "Nouveaux mots de récupération"
 msgid "Or type your 12 recovery words"
 msgstr "Ou saisis tes 12 mots de récupération"
 
+msgid "Your 12 recovery words"
+msgstr "Tes 12 mots de récupération"
+
 #: components/client/e2ee
 msgid "Passkey {0}"
 msgstr "Clé d’accès {0}"

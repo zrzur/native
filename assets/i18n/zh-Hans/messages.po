@@ -48477,6 +48477,9 @@ msgstr "新的恢复词"
 msgid "Or type your 12 recovery words"
 msgstr "或输入你的 12 个恢复词"
 
+msgid "Your 12 recovery words"
+msgstr "你的 12 个恢复词"
+
 #: components/client/e2ee
 msgid "Passkey {0}"
 msgstr "通行密钥 {0}"

@@ -50158,6 +50158,9 @@ msgstr "Neue Wiederherstellungswörter"
 msgid "Or type your 12 recovery words"
 msgstr "Oder gib deine 12 Wiederherstellungswörter ein"
 
+msgid "Your 12 recovery words"
+msgstr "Deine 12 Wiederherstellungswörter"
+
 #: components/client/e2ee
 msgid "Passkey {0}"
 msgstr "Passkey {0}"

@@ -3913,6 +3913,8 @@ impl ChatView {
                 },
             )
             .when(head, |d| d.pt(px(16.)))
+            // as high as the sent row, or the list jumps when it arrives
+            .when(!head, |d| d.py(px(2.)))
             .gap(px(8.))
             .items_start()
             .when(!crate::ui::is_rtl(), |d| d.border_l(px(2.)))
@@ -3930,8 +3932,10 @@ impl ChatView {
             .child(
                 v_flex()
                     .flex_1()
-                    .pr(px(16.))
-                    .gap(px(4.))
+                    .min_w_0()
+                    .when(!crate::ui::is_rtl(), |d| d.pr(px(16.)))
+                    .when(crate::ui::is_rtl(), |d| d.pl(px(16.)))
+                    .gap(px(2.))
                     .text_size(px(16.))
                     .line_height(px(24.))
                     .children(who)

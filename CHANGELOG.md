@@ -29,6 +29,7 @@ Zrzur 27.2.0 for the desktop: the last version you have to install by hand on Wi
 - A message on its way out has your name and your picture with its frame, like the message that takes its place, and stands right under your last one. Before, its picture changed the moment it was sent.
 - Frames also show on the bar of a running call, among the people at an event, in the lists for a new group and for forwarding, on applications and in the member list of the settings.
 - A custom emoji in somebody's status is shown as its picture; it was left out.
+- **Start a call** in an encrypted chat on a locked device always asks to unlock; while another program was in front, nothing happened.
 - The reactions of a call no longer stick out of their box.
 - A message with `@everyone`, `@online` or one of your roles is marked as one for you, not only a message with your name.
 - Zrzur's own account has the logo as its picture, as on the web.

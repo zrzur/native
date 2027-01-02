@@ -50319,6 +50319,9 @@ msgstr "كلمات استرداد جديدة"
 msgid "Or type your 12 recovery words"
 msgstr "أو اكتب كلمات الاسترداد الـ12"
 
+msgid "Your 12 recovery words"
+msgstr "كلمات الاسترداد الـ12 الخاصة بك"
+
 #: components/client/e2ee
 msgid "Passkey {0}"
 msgstr "مفتاح المرور {0}"

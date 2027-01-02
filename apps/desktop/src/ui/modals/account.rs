@@ -2117,7 +2117,7 @@ impl Render for E2eeUnlock {
                             .w_full()
                             // Text label medium: 12 / 16, 500
                             .child(
-                                frame::field_label(&p, t("Or type your 12 recovery words").into_owned()),
+                                frame::field_label(&p, t("Your 12 recovery words").into_owned()),
                             )
                             // `Words`: 6 above, 10/12 padding, monospace 14,
                             // radius 10, 1px outline, the low surface, 3 rows
