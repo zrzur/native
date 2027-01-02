@@ -66,7 +66,15 @@ fn about(
     cx: &App,
 ) -> gpui::Div {
     let p = colors(cx);
-    let picture = avatar(user_avatar(state.read(cx), user, server), 40., &p, None);
+    let s = state.read(cx);
+    let picture = crate::ui::profile::worn::around(
+        s,
+        user,
+        40.,
+        "moderation",
+        avatar(user_avatar(s, user, server), 40., &p, None).into_any_element(),
+        cx,
+    );
     frame::subject(&p, picture, username(state, user, cx), Some(what.into()))
 }
 

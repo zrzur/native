@@ -620,16 +620,24 @@ pub fn render(
     let row_of = |id: &str| {
         crate::ui::kit::hrow()
             .gap(px(8.))
-            .child(avatar(user_avatar(s, id, server.as_deref()), 24., p, None))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(px(14.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(name_of(id)),
-            )
+            .child(crate::ui::profile::worn::around(
+                s,
+                id,
+                24.,
+                "stage",
+                avatar(user_avatar(s, id, server.as_deref()), 24., p, None).into_any_element(),
+                cx,
+            ))
+            .child(div().flex_1().min_w_0().child(
+                crate::ui::profile::name_style::name_in_look(
+                    name_of(id),
+                    crate::ui::profile::name_style::member_look(s, server.as_deref(), id),
+                    14.,
+                    20.,
+                    FontWeight::MEDIUM,
+                    tok::fg_primary(),
+                ),
+            ))
     };
     let speakers_line = (!speakers.is_empty()).then(|| {
         let mut line = crate::ui::kit::hrow().w_full().flex_wrap().gap(px(8.));

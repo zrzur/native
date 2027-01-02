@@ -318,8 +318,10 @@ pub(crate) fn person_picture(
     s: &AppState,
     user: &str,
     size: f32,
+    cx: &gpui::App,
 ) -> AnyElement {
-    super::avatar::avatar(super::avatar::user_avatar(s, user, None), size, p, None)
+    let face = super::avatar::avatar(super::avatar::user_avatar(s, user, None), size, p, None);
+    super::profile::worn::around(s, user, size, "team", face.into_any_element(), cx)
 }
 
 /// `LevelLock`: a lock, the Wings it needs and (for a team that exists) Give Wings.
@@ -1712,7 +1714,7 @@ impl TeamPageView {
                 let known = s.store.users.contains_key(&user);
                 let uid = user.clone();
                 let row = person_row(
-                    person_picture(&p, s, &user, 32.),
+                    person_picture(&p, s, &user, 32., cx),
                     &name,
                     vec![],
                     Some(

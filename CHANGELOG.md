@@ -27,7 +27,7 @@ Zrzur 27.2.0 for the desktop: the last version you have to install by hand on Wi
 - A bot's card has one shape in every room. In a small one, such as the chat beside a call, the whole card is drawn smaller, picture, words and fields alike, and nothing in it changes place. Five emoji buttons stay on one line.
 - Avatar frames also show on the tiles of a call, under a voice room, in a room's lobby, in pins and search, in the inbox and on the home page, on a ringing call, in the small call window, on the tall screen and among the voters of a poll, and a nameplate stands behind its person in the list of conversations.
 - A message on its way out has your name and your picture with its frame, like the message that takes its place, and stands right under your last one. Before, its picture changed the moment it was sent.
-- Frames also show on the bar of a running call, among the people at an event, in the lists for a new group and for forwarding, on applications and in the member list of the settings.
+- Frames also show on the bar of a running call, among the people at an event, in the lists for a new group and for forwarding, on applications, in the member list of the settings, on a server's lobby page, in teams, in the boxes before a call and for moderation, and among the speakers of a stage.
 - A custom emoji in somebody's status is shown as its picture; it was left out.
 - **Start a call** in an encrypted chat on a locked device always asks to unlock; while another program was in front, nothing happened.
 - The reactions of a call no longer stick out of their box.

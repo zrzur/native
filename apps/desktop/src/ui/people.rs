@@ -324,6 +324,12 @@ pub fn chip(
         &p,
         None,
     );
+    // (under 24 px a picture stays plain, as everywhere)
+    let face = if size < 24. {
+        face.into_any_element()
+    } else {
+        crate::ui::profile::worn::around(s, id, size, "chip", face.into_any_element(), cx)
+    };
     let (label, muted) = match who {
         Who::Known(n) => (n, false),
         Who::Loading => (t("Loading…").into_owned(), true),

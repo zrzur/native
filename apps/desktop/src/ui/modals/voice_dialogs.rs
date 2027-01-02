@@ -347,17 +347,25 @@ impl Render for VoiceRoom {
             n => tf("{0} people are here", &[arg(n.to_string())]),
         });
         let server = r.as_ref().map(|r| r.server.clone());
-        let people: Vec<(Option<String>, String)> = ids
+        let people: Vec<(gpui::AnyElement, String)> = ids
             .iter()
             .take(8)
             .map(|id| {
                 let url = crate::ui::avatar::user_avatar(s, id, server.as_deref());
+                let face = crate::ui::profile::worn::around(
+                    s,
+                    id,
+                    48.,
+                    "voice-room",
+                    crate::ui::avatar::avatar(url, 48., &p, None).into_any_element(),
+                    cx,
+                );
                 let name = s
                     .store
                     .user(id)
                     .map(|u| u.username.clone())
                     .unwrap_or_default();
-                (url, name)
+                (face, name)
             })
             .collect();
         let name = r.map(|r| r.name).unwrap_or_default();
@@ -392,7 +400,7 @@ impl Render for VoiceRoom {
                     hrow()
                         .flex_wrap()
                         .gap(px(12.))
-                        .children(people.into_iter().map(|(url, name)| {
+                        .children(people.into_iter().map(|(face, name)| {
                             v_flex()
                                 .w(px(64.))
                                 .items_center()
@@ -400,7 +408,7 @@ impl Render for VoiceRoom {
                                 .text_size(px(12.))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(p.fg_secondary)
-                                .child(crate::ui::avatar::avatar(url, 48., &p, None))
+                                .child(face)
                                 .child(
                                     div()
                                         .max_w_full()

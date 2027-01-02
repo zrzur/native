@@ -526,7 +526,7 @@ impl Render for TeamManage {
             list = list.child(person_row_of(
                 &self.state,
                 &user,
-                person_picture(&p, s, &user, 32.),
+                person_picture(&p, s, &user, 32., cx),
                 &name,
                 subs,
                 Some(actions.into_any_element()),
@@ -570,7 +570,7 @@ impl Render for TeamManage {
                         rows = rows.child(person_row_of(
                             &self.state,
                             &u.id,
-                            person_picture(&p, s, &u.id, 32.),
+                            person_picture(&p, s, &u.id, 32., cx),
                             &name,
                             vec![sub_line(&sub)],
                             Some(
@@ -707,7 +707,7 @@ impl Render for TeamManage {
                         person_row_of(
                             &self.state,
                             &user,
-                            person_picture(&p, s, &user, 32.),
+                            person_picture(&p, s, &user, 32., cx),
                             &name,
                             subs,
                             actions,
@@ -809,7 +809,7 @@ impl Render for TeamManage {
                     rows = rows.child(person_row_of(
                         &self.state,
                         &user,
-                        person_picture(&p, s, &user, 32.),
+                        person_picture(&p, s, &user, 32., cx),
                         &name_of(s, &user),
                         vec![sub_line(&status)],
                         None,
