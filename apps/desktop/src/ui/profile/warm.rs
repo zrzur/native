@@ -140,6 +140,7 @@ pub fn ask(state: &Entity<AppState>, user: &str, cx: &mut App) {
     if !ASKED.with(|a| may_ask(&mut a.borrow_mut(), user, Instant::now())) {
         return;
     }
+    worn_files(state, user, cx);
     let Some(api) = state.read(cx).api.clone() else {
         return;
     };
@@ -158,6 +159,30 @@ pub fn ask(state: &Entity<AppState>, user: &str, cx: &mut App) {
         });
     })
     .detach();
+}
+
+/// The worn effect and frame onto the disk: with the profile they came a
+/// moment after it, up to 2 MB each (Maher, 2027-01-02).
+fn worn_files(state: &Entity<AppState>, user: &str, cx: &App) {
+    let s = state.read(cx);
+    let style = s.store.user(user).and_then(|u| u.style.as_ref());
+    let moving = super::looks::motion(cx);
+    let files = [
+        super::looks::effect_url(s, style, moving),
+        super::looks::frame_url(s, style, false),
+        moving
+            .then(|| super::looks::frame_url(s, style, true))
+            .flatten(),
+    ];
+    for url in files.into_iter().flatten() {
+        if url.starts_with("file:") {
+            continue;
+        }
+        let load = crate::runtime::fetch_start(cx, url, 8 * 1024 * 1024);
+        cx.background_executor()
+            .spawn(async move { drop(load.await) })
+            .detach();
+    }
 }
 
 /// The banner's file onto the disk, where the profile takes it from.

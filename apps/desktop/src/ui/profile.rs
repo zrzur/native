@@ -234,7 +234,7 @@ pub struct ProfileView {
     opened: std::time::Instant,
     /// When the frame's and the effect's files arrived (their clocks)
     frame_clock: std::rc::Rc<std::cell::Cell<Option<std::time::Instant>>>,
-    effect_clock: std::rc::Rc<std::cell::Cell<Option<std::time::Instant>>>,
+    effect_play: std::rc::Rc<crate::film::FilmPlay>,
     /// `ProfilePreview` (Designs): this card wearing another style, and
     /// whether its effect plays (`effectPlay` given)
     preview: Option<v0::UserStyle>,
@@ -326,7 +326,7 @@ impl ProfileView {
             chips_open: (false, false),
             opened: std::time::Instant::now(),
             frame_clock: Default::default(),
-            effect_clock: Default::default(),
+            effect_play: Default::default(),
             preview: None,
             preview_effect: false,
             generation: crate::ui::pages::live_profiles::generation(&user),
@@ -592,7 +592,7 @@ impl ProfileView {
         if self.preview.as_ref().map(|p| (&p.effect, &p.profile_frame))
             != Some((&style.effect, &style.profile_frame))
         {
-            self.effect_clock.set(None);
+            self.effect_play.replay();
             self.frame_clock.set(None);
         }
         self.preview = Some(style);
@@ -602,7 +602,7 @@ impl ProfileView {
 
     /// `effectPlay` changed: the effect plays once more
     pub fn replay_effect(&mut self, cx: &mut Context<Self>) {
-        self.effect_clock.set(None);
+        self.effect_play.replay();
         cx.notify();
     }
 
@@ -1963,7 +1963,7 @@ impl Render for ProfileView {
             moving && (self.preview.is_none() || self.preview_effect),
         )
         .map(|url| {
-            looks::effect_layer(url, if card { 14. } else { 12. }, self.effect_clock.clone())
+            looks::effect_layer(url, if card { 14. } else { 12. }, self.effect_play.clone())
         });
         let (_, room_top, room_bottom) =
             looks::frame_room(style.as_ref(), if card { 360. } else { 460. });

@@ -279,7 +279,7 @@ impl Page {
     /// `start`: the tile's effect plays from its beginning
     pub(super) fn start_play(&mut self, index: usize) {
         self.playing = Some(index);
-        self.play_clock.set(None);
+        self.film.replay();
     }
 
     /// The sample card (`SampleStage`), until your own account is known.

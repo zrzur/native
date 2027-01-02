@@ -9,6 +9,7 @@ mod assets;
 #[cfg(debug_assertions)]
 mod devtools;
 mod errors;
+mod film;
 #[cfg(debug_assertions)]
 mod features_dev;
 use zrzur_ui_kit::image_cache; // (K38 split) in the kit crate
