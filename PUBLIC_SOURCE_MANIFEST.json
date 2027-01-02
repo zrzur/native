@@ -6472,8 +6472,8 @@
     },
     {
       "path": "apps/desktop/src/ui/pages/lobby.rs",
-      "sha256": "b310f78fb38923eeede77aaed63d95db5c4b1a2c038672fb822fcb1fcf24553e",
-      "bytes": 73711,
+      "sha256": "327e4fb8d538aa7b4e3485d588abf7c36ae195cb1dbc896cd5878a26d929f184",
+      "bytes": 75596,
       "category": "product-source-or-build-manifest"
     },
     {
