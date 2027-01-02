@@ -101,6 +101,25 @@ fn room_allows(s: &AppState, channel: &str) -> bool {
         }
 }
 
+/// The host offers activities, this server has them off, and the person may
+/// change that: they see the button too, and the shelf says what is missing
+pub(super) fn may_switch_on(s: &AppState, channel: &str) -> bool {
+    offered(s)
+        && crate::ui::activity::supported()
+        && match s.store.channels.get(channel) {
+            Some(Channel::TextChannel { server, voice, .. }) => {
+                voice.is_some()
+                    && !room_app::of_server(server).enabled
+                    && crate::ui::settings::server::layout::have(
+                        s,
+                        server,
+                        crate::ui::settings::server::layout::bits::MANAGE_SERVER,
+                    )
+            }
+            _ => false,
+        }
+}
+
 /// The button in the call's bar (only where something may be opened): the
 /// shelf. Lit while you are in one; out of it goes the red button
 pub fn button(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Option<AnyElement> {
@@ -147,7 +166,7 @@ pub fn press(
     // the panel shows before the room's list was asked for
     let own = joined::offers(&channel)
         .map_or_else(|| joined::may_run(s, &channel), |own| !own.is_empty());
-    if !inside && !room_allows(s, &channel) && !own {
+    if !inside && !room_allows(s, &channel) && !own && !may_switch_on(s, &channel) {
         return None;
     }
     let st = state.clone();

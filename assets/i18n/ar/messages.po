@@ -53837,6 +53837,10 @@ msgid "Find activities"
 msgstr "البحث عن أنشطة"
 
 #: apps/desktop/src/ui/room_apps
+msgid "Activities are turned off on this server"
+msgstr "الأنشطة مطفأة في هذا السيرفر"
+
+#: apps/desktop/src/ui/room_apps
 msgid "No activities on this server yet"
 msgstr "لا أنشطة على هذا السيرفر بعد"
 

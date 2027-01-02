@@ -1605,8 +1605,40 @@ impl Shelf {
             .into_any_element()
     }
 
+    /// The server's switch for activities of bots, from the empty shelf
+    fn switch_on(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let Some(server) = self.server(cx) else { return };
+        if std::mem::replace(&mut self.busy, true) {
+            return;
+        }
+        self.error = None;
+        cx.notify();
+        call(
+            &self.state.clone(),
+            window,
+            cx,
+            move |api| async move { api.set_server_room_apps(&server, Some(true), None).await },
+            |this: &mut Self, r, window, cx| {
+                this.busy = false;
+                match r {
+                    Ok(_) => this.load(window, cx),
+                    Err((e, _)) => this.error = Some(e),
+                }
+                cx.notify();
+            },
+        );
+    }
+
     /// Nothing to start: who may change it finds the way
     fn nothing(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        // in the call's box only: a chat's panel has commands of apps as well
+        if self.in_box() && super::may_switch_on(self.state.read(cx), self.channel()) {
+            let on = big_button("shelf-turn-on", t("Turn on").into_owned(), true)
+                .on_click(cx.listener(|this, _, window, cx| this.switch_on(window, cx)))
+                .into_any_element();
+            let text = t("Activities are turned off on this server").into_owned();
+            return picker_state(SIGN, text, self.error.clone(), Some(on), p);
+        }
         let text = if self.in_box() {
             t("No activities on this server yet")
         } else {

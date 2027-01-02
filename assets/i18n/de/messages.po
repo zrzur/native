@@ -53676,6 +53676,10 @@ msgid "Find activities"
 msgstr "Aktivitäten finden"
 
 #: apps/desktop/src/ui/room_apps
+msgid "Activities are turned off on this server"
+msgstr "Aktivitäten sind auf diesem Server ausgeschaltet"
+
+#: apps/desktop/src/ui/room_apps
 msgid "No activities on this server yet"
 msgstr "Noch keine Aktivitäten auf diesem Server"
 
