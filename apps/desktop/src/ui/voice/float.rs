@@ -105,7 +105,14 @@ impl CardSize {
     }
     fn gap(self) -> f32 {
         match self {
-            // room for the avatar frames, half as wide again as the picture
+            CardSize::Small => 6.,
+            _ => 8.,
+        }
+    }
+    /// Between the faces: room for the avatar frames, half as wide again
+    /// as the picture
+    fn face_gap(self) -> f32 {
+        match self {
             CardSize::Small => 10.,
             _ => 14.,
         }
@@ -676,7 +683,7 @@ pub fn card(
                 .flex_wrap()
                 .justify_center()
                 .items_center()
-                .gap(px(size.gap()));
+                .gap(px(size.face_gap()));
             let mut people: Vec<(String, bool)> =
                 vec![(me.clone(), vs.muted() || vs.deafened() || !vs.can_speak)];
             people.extend(vs.people.iter().map(|p| (p.id.clone(), p.muted)));
