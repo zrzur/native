@@ -42,7 +42,7 @@ pub mod server_card;
 pub mod tone;
 pub mod warm;
 
-pub use card::{close as close_card, is_open as card_is_open, overlay as card_overlay};
+pub use card::{close as close_card, give_way as card_gives_way, is_open as card_is_open, overlay as card_overlay};
 #[allow(unused_imports)]
 pub use marks::{bot_label, official_label, server_mark_id, server_status_badges, server_tag};
 

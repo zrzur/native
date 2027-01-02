@@ -109,6 +109,15 @@ pub fn open_channel(channel: &str, state: &Entity<AppState>, cx: &mut App) {
     state.update(cx, |s, cx| s.navigate(route, cx));
 }
 
+/// A link in a dialog (a profile, for one) leads to a page: the dialogs and
+/// the card go, so that the page shows.
+pub fn to_the_page(window: &mut Window, cx: &mut App) {
+    if gpui_component::WindowExt::has_active_dialog(window, cx) {
+        gpui_component::WindowExt::close_all_dialogs(window, cx);
+        crate::ui::profile::close_card(cx);
+    }
+}
+
 /// Opens `href` in the app when it is one of our own links; false when the
 /// caller should open it as an outside link.
 pub fn open_in_app(
@@ -122,6 +131,12 @@ pub fn open_in_app(
     let Some(link) = crate::ui::own_links::parse(href) else {
         return false;
     };
+    if !matches!(
+        link,
+        OwnLink::Invite(_) | OwnLink::Bot { .. } | OwnLink::VoiceSignIn(_)
+    ) {
+        to_the_page(window, cx);
+    }
     let route = match link {
         OwnLink::Invite(code) => {
             crate::ui::modals::invite_preview(window, cx, state, &code);

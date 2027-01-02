@@ -315,6 +315,16 @@ pub fn fit_shown(url: &str, w: f32, h: f32) -> String {
     )
 }
 
+/// A sized address ([`fit`], [`fit_shown`]) whose picture fades out at its own
+/// edges: profile frames, whose art may have been drawn up to them.
+pub fn soft(fitted: String) -> String {
+    if fitted.contains(gpui::IMAGE_FIT_FRAGMENT) && !fitted.ends_with(gpui::IMAGE_SOFT_HINT) {
+        fitted + gpui::IMAGE_SOFT_HINT
+    } else {
+        fitted
+    }
+}
+
 /// `held` for every row a `uniform_list` asks for.
 pub fn held_rows(rows: Vec<gpui::AnyElement>, cx: &mut App) -> Vec<gpui::AnyElement> {
     rows.into_iter().map(|r| held(r, cx)).collect()
@@ -335,6 +345,15 @@ mod tests {
         assert!(passes(&status(500)) && passes(&status(503)) && passes(&status(429)));
         assert!(!passes(&status(404)) && !passes(&status(403)));
         assert!(!passes(&ImageCacheError::Asset("broken".into())));
+    }
+
+    #[test]
+    fn a_soft_edge_is_asked_for_once_and_only_with_a_size() {
+        let sized = fit("https://files.test/a", 10., 10., 1.);
+        let soft = super::soft(sized.clone());
+        assert_eq!(soft, format!("{sized}{}", gpui::IMAGE_SOFT_HINT));
+        assert_eq!(super::soft(soft.clone()), soft);
+        assert_eq!(super::soft("frame.png".into()), "frame.png");
     }
 
     #[test]

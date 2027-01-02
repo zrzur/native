@@ -9,15 +9,20 @@
 
 use gpui::{
     AnyElement, App, AppContext, Context, Edges, Entity, FocusHandle, InteractiveElement,
-    IntoElement, ParentElement, Pixels, Point, Render, Styled, Window, anchored, div,
+    IntoElement, ParentElement, Pixels, Point, Render, Styled, Window, anchored, deferred, div,
     prelude::FluentBuilder as _, px,
 };
+
+use gpui_component::WindowExt as _;
 
 use super::ProfileView;
 
 pub struct CardHost {
     open: Option<(Entity<ProfileView>, Point<Pixels>)>,
     focus: FocusHandle,
+    /// Opened from a dialog (a mention in a full profile): drawn above it,
+    /// and gone with it
+    above: bool,
     /// Which corner of the card sits at the point (`placement`)
     anchor: gpui::Anchor,
 }
@@ -32,6 +37,7 @@ fn host(cx: &mut App) -> Entity<CardHost> {
     let h = cx.new(|cx| CardHost {
         open: None,
         focus: cx.focus_handle(),
+        above: false,
         anchor: gpui::Anchor::TopLeft,
     });
     cx.set_global(HostGlobal(h.clone()));
@@ -51,7 +57,9 @@ pub(super) fn show(
     cx: &mut App,
 ) {
     let h = host(cx);
+    let above = window.has_active_dialog(cx);
     h.update(cx, |host, cx| {
+        host.above = above;
         host.anchor = anchor;
         host.open = Some((view, at));
         cx.notify();
@@ -73,6 +81,16 @@ pub fn close(cx: &mut App) {
     });
 }
 
+/// A dialog opens: a card that stands above the dialogs would cover it
+pub fn give_way(cx: &mut App) {
+    if cx
+        .try_global::<HostGlobal>()
+        .is_some_and(|h| h.0.read(cx).above)
+    {
+        close(cx);
+    }
+}
+
 /// Whether a card is open
 pub fn is_open(cx: &App) -> bool {
     cx.try_global::<HostGlobal>()
@@ -81,6 +99,10 @@ pub fn is_open(cx: &App) -> bool {
 
 impl Render for CardHost {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // opened from a dialog: it goes with the dialog
+        if self.above && self.open.is_some() && !window.has_active_dialog(cx) {
+            self.open = None;
+        }
         // FloatingManager's MotionPresence, area "popouts": in, and out with
         // the last card
         let leaving = self.open.is_none();
@@ -129,11 +151,16 @@ impl Render for CardHost {
                 d.child(div().absolute().top_0().left_0().size_full().occlude())
             })
             .into_any_element();
-        anchored()
+        let placed = anchored()
             .anchor(self.anchor)
             .position(at)
             .snap_to_window_with_margin(margin)
-            .child(card)
-            .into_any_element()
+            .child(card);
+        if self.above {
+            // above dialogs, under the server tag's card and the menus
+            deferred(placed).with_priority(140).into_any_element()
+        } else {
+            placed.into_any_element()
+        }
     }
 }

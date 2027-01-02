@@ -128,6 +128,7 @@ fn open_mention(url: &str, window: &mut gpui::Window, cx: &mut App) -> bool {
     }
     if let Some(channel) = url.strip_prefix(CHANNEL_LINK) {
         if let Some(state) = super::link_open::app_state(cx) {
+            super::app_links::to_the_page(window, cx);
             super::app_links::open_channel(channel, &state, cx);
         }
         return true;
