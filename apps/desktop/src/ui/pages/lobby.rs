@@ -519,6 +519,40 @@ impl Page {
             .collect()
     }
 
+    /// The people of an answer whom the store does not know yet: without them
+    /// a name has no style and a picture no frame until their chat was opened.
+    fn keep_looks<'a>(
+        &self,
+        server: &str,
+        answer: &Value,
+        people: impl Iterator<Item = &'a str>,
+        cx: &mut Context<Self>,
+    ) {
+        let s = self.state.read(cx);
+        let new: std::collections::HashSet<&str> = people
+            .filter(|id| s.store.user(id).is_none() || s.store.member(server, id).is_none())
+            .take(200)
+            .collect();
+        let list = |key: &str| {
+            answer
+                .get(key)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+        };
+        let users = list("users")
+            .filter(|u| new.contains(js(u, "_id")))
+            .filter_map(|u| serde_json::from_value::<v0::User>(u.clone()).ok())
+            .filter(|u| s.store.user(&u.id).is_none())
+            .collect();
+        let members = list("members")
+            .filter(|m| m.get("_id").is_some_and(|id| new.contains(js(id, "user"))))
+            .filter_map(|m| serde_json::from_value::<v0::Member>(m.clone()).ok())
+            .filter(|m| s.store.member(server, &m.id.user).is_none())
+            .collect();
+        crate::ui::panels::absorb(&self.state, users, members, cx);
+    }
+
     /// Loads what the store does not hold, once per server (the news again
     /// when its channel has a newer message).
     fn ensure(
@@ -573,7 +607,10 @@ impl Page {
                 move |api| async move { api.newest_members_json(&id, 100).await },
                 move |this: &mut Self, r, cx| {
                     if this.server.as_deref() == Some(sv.as_str()) {
-                        this.newest = Some(r.map(|v| Self::people_of(&v)).unwrap_or_default());
+                        let answer = r.unwrap_or(Value::Null);
+                        let people = Self::people_of(&answer);
+                        this.keep_looks(&sv, &answer, people.iter().map(|p| p.id.as_str()), cx);
+                        this.newest = Some(people);
                         cx.notify();
                     }
                 },
@@ -589,7 +626,12 @@ impl Page {
                 move |api| async move { api.members_json(&id).await },
                 move |this: &mut Self, r, cx| {
                     if this.server.as_deref() == Some(sv.as_str()) {
-                        this.members = Some(r.map(|v| Self::people_of(&v)).unwrap_or_default());
+                        let answer = r.unwrap_or(Value::Null);
+                        let people = Self::people_of(&answer);
+                        // only those with a role: a large server has many others
+                        let some = people.iter().filter(|p| !p.roles.is_empty());
+                        this.keep_looks(&sv, &answer, some.map(|p| p.id.as_str()), cx);
+                        this.members = Some(people);
                         cx.notify();
                     }
                 },
