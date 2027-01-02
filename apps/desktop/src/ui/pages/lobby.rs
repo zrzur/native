@@ -1275,7 +1275,8 @@ impl Page {
                 let count = list.len();
                 let limit = f.appearance.newcomer_limit.map(|n| n as usize).unwrap_or(6);
                 let s = state.read(cx);
-                let mut grid = hrow().flex_wrap().gap(px(8.));
+                // three in a row in the side column, as on the web
+                let mut grid = hrow().flex_wrap().gap_x(px(4.)).gap_y(px(8.));
                 for m in list.into_iter().take(limit) {
                     let av = crate::ui::avatar::user_avatar(s, &m.id, Some(server));
                     let (st, sv, uid) = (state.clone(), server.to_owned(), m.id.clone());

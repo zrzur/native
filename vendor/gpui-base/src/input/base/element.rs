@@ -583,6 +583,12 @@ impl<M: InputModeKind> Element for EditorScrollbar<M> {
     }
 }
 
+/// (zrzur) Whether a field was given a text colour of the other side of light
+/// and dark than the theme: it lies on a surface of its own colours.
+fn own_ink(text: Hsla, theme: Hsla) -> bool {
+    (text.l - theme.l).abs() > 0.4
+}
+
 /// (Zrzur) The edge an empty field starts at: its own direction, never the
 /// direction of its placeholder. A field (single line) and a code editor
 /// keep their `text_align`, which the `Input` sets from the layout
@@ -4245,7 +4251,15 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
         let (display_text, text_color) = if is_empty {
             (
                 &Rope::from(placeholder.as_str()),
-                dim(state.editor_style.muted_foreground),
+                // (zrzur) a field on a surface of its own colours, such as a
+                // dark card in a light theme: the hint in that text's colour
+                dim(
+                    if own_ink(text_style.color, state.editor_style.foreground) {
+                        text_style.color.opacity(0.65)
+                    } else {
+                        state.editor_style.muted_foreground
+                    },
+                ),
             )
         } else if state.masked {
             (
@@ -5294,7 +5308,11 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
                 for cursor_info in prepaint.cursor_infos_with_scroll() {
                     window.paint_quad(fill(
                         snap_caret_to_device_pixels(cursor_info.bounds, window.scale_factor()),
-                        editor_style.caret,
+                        if own_ink(window.text_style().color, editor_style.foreground) {
+                            window.text_style().color
+                        } else {
+                            editor_style.caret
+                        },
                     ));
                 }
             }

@@ -53456,3 +53456,62 @@ msgstr "应用 ID"
 #: apps/desktop/src/ui/invite_card.rs
 msgid "Show details"
 msgstr "显示详情"
+
+msgctxt "font"
+msgid "Bubble"
+msgstr "泡泡"
+
+msgctxt "font"
+msgid "Hero"
+msgstr "英雄"
+
+msgctxt "font"
+msgid "Castle"
+msgstr "城堡"
+
+msgctxt "font"
+msgid "Rocker"
+msgstr "摇滚"
+
+msgctxt "font"
+msgid "Spooky"
+msgstr "惊悚"
+
+msgctxt "font"
+msgid "Orbit"
+msgstr "轨道"
+
+msgctxt "font"
+msgid "Journal"
+msgstr "手账"
+
+msgctxt "font"
+msgid "Block"
+msgstr "方块"
+
+msgctxt "font"
+msgid "Royal"
+msgstr "皇家"
+
+msgctxt "font"
+msgid "Jolly"
+msgstr "欢乐"
+
+msgctxt "name effect"
+msgid "Neon"
+msgstr "霓虹"
+
+msgctxt "name effect"
+msgid "Cartoon"
+msgstr "卡通"
+
+msgctxt "name effect"
+msgid "Pop"
+msgstr "立体"
+
+msgctxt "name effect"
+msgid "Jelly"
+msgstr "果冻"
+
+msgid "The first colour fills the letters, the second draws the border or the shadow."
+msgstr "第一种颜色填充文字，第二种颜色绘制描边或阴影。"

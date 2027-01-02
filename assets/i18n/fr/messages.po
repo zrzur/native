@@ -53456,3 +53456,62 @@ msgstr "ID de l’application"
 #: apps/desktop/src/ui/invite_card.rs
 msgid "Show details"
 msgstr "Afficher les détails"
+
+msgctxt "font"
+msgid "Bubble"
+msgstr "Bulle"
+
+msgctxt "font"
+msgid "Hero"
+msgstr "Héros"
+
+msgctxt "font"
+msgid "Castle"
+msgstr "Château"
+
+msgctxt "font"
+msgid "Rocker"
+msgstr "Rocker"
+
+msgctxt "font"
+msgid "Spooky"
+msgstr "Effrayant"
+
+msgctxt "font"
+msgid "Orbit"
+msgstr "Orbite"
+
+msgctxt "font"
+msgid "Journal"
+msgstr "Journal intime"
+
+msgctxt "font"
+msgid "Block"
+msgstr "Bloc"
+
+msgctxt "font"
+msgid "Royal"
+msgstr "Royal"
+
+msgctxt "font"
+msgid "Jolly"
+msgstr "Joyeux"
+
+msgctxt "name effect"
+msgid "Neon"
+msgstr "Néon"
+
+msgctxt "name effect"
+msgid "Cartoon"
+msgstr "Cartoon"
+
+msgctxt "name effect"
+msgid "Pop"
+msgstr "Pop"
+
+msgctxt "name effect"
+msgid "Jelly"
+msgstr "Gelée"
+
+msgid "The first colour fills the letters, the second draws the border or the shadow."
+msgstr "La première couleur remplit les lettres, la seconde dessine le contour ou l’ombre."

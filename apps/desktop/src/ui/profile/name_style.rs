@@ -6,11 +6,11 @@
 //! the name itself and paints it:
 //! - colours: one colour per letter, sampled from the web's gradient at the
 //!   letter's middle;
-//! - edge: eight copies in the ring colour under the letters (the web's
-//!   eight `text-shadow` offsets);
-//! - halo: copies in two rings at 1–2 px with falling alpha (the web blurs
-//!   6 px and 14 px);
-//! - lifted: two dark copies 1 and 2 px down and a faint shade under them;
+//! - halo (neon): pale letters over rings of faint copies in their colour,
+//!   dense at the letters and thinning out (the web's four blurs);
+//! - edge (cartoon) and jelly: a fill from the top of the letters to their
+//!   foot, painted in bands one pixel high, in a ring of copies;
+//! - lifted (pop): three solid copies, down and to the right;
 //! - sheen: the bright band of the web's `z-name-sheen` passing over the
 //!   letters, and the spectrum's `z-name-flow`, only where motion is asked
 //!   for (a profile, the editor) and Animations are on; lists stay still.
@@ -63,6 +63,106 @@ macro_rules! file {
 /// `NAME_FONTS`
 pub const FONTS: &[NameFont] = &[
     NameFont {
+        id: "bubble",
+        family: "Zrzur Name Bubble",
+        weight: 700,
+        file: file!("bubble"),
+        upper: false,
+        spacing: 0.,
+        cyrillic: false,
+        arabic: true,
+    },
+    NameFont {
+        id: "hero",
+        family: "Zrzur Name Hero",
+        weight: 700,
+        file: file!("hero"),
+        upper: false,
+        spacing: 0.,
+        cyrillic: false,
+        arabic: true,
+    },
+    NameFont {
+        id: "castle",
+        family: "Zrzur Name Castle",
+        weight: 700,
+        file: file!("castle"),
+        upper: false,
+        spacing: 0.,
+        cyrillic: false,
+        arabic: true,
+    },
+    NameFont {
+        id: "rocker",
+        family: "Zrzur Name Rocker",
+        weight: 700,
+        file: file!("rocker"),
+        upper: false,
+        spacing: 0.,
+        cyrillic: false,
+        arabic: true,
+    },
+    NameFont {
+        id: "spooky",
+        family: "Zrzur Name Spooky",
+        weight: 700,
+        file: file!("spooky"),
+        upper: false,
+        spacing: 0.,
+        cyrillic: false,
+        arabic: true,
+    },
+    NameFont {
+        id: "orbit",
+        family: "Zrzur Name Orbit",
+        weight: 700,
+        file: file!("orbit"),
+        upper: false,
+        spacing: 0.,
+        cyrillic: false,
+        arabic: true,
+    },
+    NameFont {
+        id: "journal",
+        family: "Zrzur Name Journal",
+        weight: 700,
+        file: file!("journal"),
+        upper: false,
+        spacing: 0.,
+        cyrillic: false,
+        arabic: true,
+    },
+    NameFont {
+        id: "block",
+        family: "Zrzur Name Block",
+        weight: 700,
+        file: file!("block"),
+        upper: false,
+        spacing: 0.,
+        cyrillic: false,
+        arabic: true,
+    },
+    NameFont {
+        id: "royal",
+        family: "Zrzur Name Royal",
+        weight: 700,
+        file: file!("royal"),
+        upper: false,
+        spacing: 0.,
+        cyrillic: false,
+        arabic: true,
+    },
+    NameFont {
+        id: "jolly",
+        family: "Zrzur Name Jolly",
+        weight: 700,
+        file: file!("jolly"),
+        upper: false,
+        spacing: 0.,
+        cyrillic: false,
+        arabic: true,
+    },
+    NameFont {
         id: "bold",
         family: UI,
         weight: 800,
@@ -94,23 +194,23 @@ pub const FONTS: &[NameFont] = &[
     },
     NameFont {
         id: "script",
-        family: "Segoe Script",
+        family: "Zrzur Name Script",
         weight: 700,
-        file: None,
+        file: file!("script"),
         upper: false,
         spacing: 0.,
         cyrillic: true,
-        arabic: false,
+        arabic: true,
     },
     NameFont {
         id: "pixel",
-        family: "Courier New",
-        weight: 800,
-        file: None,
-        upper: true,
-        spacing: 0.08,
+        family: "Zrzur Name Pixel",
+        weight: 700,
+        file: file!("pixel"),
+        upper: false,
+        spacing: 0.,
         cyrillic: true,
-        arabic: false,
+        arabic: true,
     },
     NameFont {
         id: "wide",
@@ -306,6 +406,7 @@ pub enum Effect {
     Halo,
     Edge,
     Lifted,
+    Jelly,
     Sheen,
 }
 
@@ -318,6 +419,11 @@ pub struct NameLook {
     pub effect: Option<Effect>,
     /// the inks are a role's gradient: left to right, still
     pub linear: bool,
+    /// the colours as chosen, before they were made readable on the page;
+    /// empty: the same as `inks`
+    pub chosen: Vec<Hsla>,
+    /// on a dark plate, whatever the theme
+    pub plate: bool,
 }
 
 use crate::theme::tokens::parse_hex as hex; // (lane infra) `#rrggbb`
@@ -327,6 +433,7 @@ fn effect_of(e: Option<&str>) -> Option<Effect> {
         "halo" => Some(Effect::Halo),
         "edge" => Some(Effect::Edge),
         "lifted" => Some(Effect::Lifted),
+        "jelly" => Some(Effect::Jelly),
         "sheen" => Some(Effect::Sheen),
         _ => None,
     }
@@ -370,6 +477,7 @@ impl NameLook {
             },
             effect: effect_of(style.name_effect.as_deref()),
             linear: false,
+            ..Self::default()
         }
         .readable()
     }
@@ -395,7 +503,9 @@ impl NameLook {
             inks,
             effect: effect_of(style.get("name_effect").and_then(Value::as_str)),
             linear: false,
+            ..Self::default()
         }
+        .readable()
     }
 
     pub fn with_font(mut self, id: &str) -> Self {
@@ -419,14 +529,21 @@ impl NameLook {
     }
 
     /// Colours that would be lost on the page moved until they read there; an
-    /// outlined name (`edge`) reads by its ring and stays as chosen
-    fn readable(mut self) -> Self {
-        if self.effect != Some(Effect::Edge) {
+    /// outlined name with a ring of its own colour reads by that ring and
+    /// stays as chosen
+    pub fn readable(mut self) -> Self {
+        self.chosen = self.inks.clone();
+        if !self.ringed() {
             for ink in &mut self.inks {
                 *ink = super::tone::on_page(*ink);
             }
         }
         self
+    }
+
+    /// A cartoon name whose second colour is its ring
+    fn ringed(&self) -> bool {
+        self.effect == Some(Effect::Edge) && self.inks.len() > 1
     }
 
     /// Nothing chosen: no font, colour or effect
@@ -436,12 +553,144 @@ impl NameLook {
 
     /// On a dark plate over a picture, whatever the theme
     pub fn on_plate(mut self) -> Self {
-        if self.effect != Some(Effect::Edge) {
+        self.plate = true;
+        if !self.ringed() {
             for ink in &mut self.inks {
                 *ink = super::tone::on_plate(*ink);
             }
         }
         self
+    }
+
+    /// More than one colour along the letters
+    fn blends(&self) -> bool {
+        if self.linear {
+            return self.inks.len() > 1;
+        }
+        match self.effect {
+            Some(Effect::Edge | Effect::Jelly) => false,
+            // the second of two colours is the shadow
+            Some(Effect::Lifted) => self.inks.len() > 2,
+            Some(Effect::Sheen) => !self.inks.is_empty(),
+            _ => self.inks.len() > 1,
+        }
+    }
+
+    /// Drawn on a light surface?
+    fn on_light(&self) -> bool {
+        !self.plate && crate::ui::home_kit::tok::bg_page().l > 0.5
+    }
+
+    /// The colour as chosen, else the one drawn
+    fn chosen(&self, at: usize) -> Option<Hsla> {
+        self.chosen.get(at).or(self.inks.get(at)).copied()
+    }
+
+    /// The fill of cartoon and jelly letters, from their top to their foot:
+    /// (colour, em from the top of a line whose letters stand at 1.025 em)
+    fn down(&self, light: bool) -> Option<Vec<(Hsla, f32)>> {
+        if self.linear {
+            return None;
+        }
+        let first = *self.inks.first()?;
+        let lit = if light { self.chosen(0)? } else { first };
+        // paler only as far as it reads: less on a light surface
+        let pale = |c: Hsla, dark: f32, bright: f32| mix(gpui::white(), c, if light { bright } else { dark });
+        match self.effect? {
+            Effect::Edge => Some(vec![
+                (pale(lit, 0.30, 0.60), 0.36),
+                (lit, 0.74),
+                (mix(gpui::black(), lit, 0.84), 1.06),
+            ]),
+            Effect::Jelly => {
+                let foot = if light { self.chosen(1) } else { self.inks.get(1).copied() };
+                Some(vec![
+                    (pale(lit, 0.12, 0.45), 0.32),
+                    (pale(lit, 0.62, 0.78), 0.60),
+                    (lit, 0.64),
+                    (lit, 0.82),
+                    (pale(foot.unwrap_or(lit), 0.62, 0.78), 1.08),
+                ])
+            }
+            _ => None,
+        }
+    }
+
+    /// The copies under the letters, (dx, dy, colour), for letters `size`
+    /// high in the one colour `plain` where they have one
+    fn copies(&self, size: f32, fallback: Hsla, light: bool) -> Vec<(f32, f32, Hsla)> {
+        let mut out = Vec::new();
+        // light comes from the colour as chosen, not from darkened letters
+        let shine = if light { self.chosen(0) } else { self.inks.first().copied() }.unwrap_or(fallback);
+        let ring = |out: &mut Vec<(f32, f32, Hsla)>, w: f32, foot: f32, c: Hsla| {
+            for (x, y) in [(1., 0.), (-1., 0.), (0., -1.), (0., 1.), (1., 1.), (-1., -1.), (1., -1.), (-1., 1.)] {
+                out.push((x * w, y * w, c));
+                if foot > 0. && y >= 0. {
+                    out.push((x * w, y * w + foot, c));
+                }
+            }
+        };
+        match self.effect {
+            Some(Effect::Halo) => {
+                let last = if light { shine } else { self.inks.last().copied().unwrap_or(shine) };
+                let dim = if light { 0.45 } else { 1. };
+                for &(em, most, a, n) in NEON {
+                    let r = (em * size).min(most);
+                    let c = if r > 2. { last } else { shine };
+                    for k in 0..n {
+                        let ang = k as f32 / n as f32 * std::f32::consts::TAU;
+                        out.push((r * ang.cos(), r * ang.sin(), c.opacity(a * dim)));
+                    }
+                }
+            }
+            Some(Effect::Edge) => {
+                let own = if self.linear { None } else { self.chosen(1) }.map(|c| super::tone::outline(c, shine));
+                let line = own.unwrap_or_else(|| mix(hex("#0a0618").unwrap_or_default(), shine, 0.40));
+                ring(&mut out, (0.045 * size).max(0.8), 0.05 * size, line);
+            }
+            Some(Effect::Jelly) => {
+                let share = if self.inks.is_empty() { 0.40 } else { 0.46 };
+                ring(&mut out, (0.03 * size).max(0.7), 0., mix(gpui::black(), shine, share));
+            }
+            Some(Effect::Lifted) => {
+                let under = if self.paired() && light {
+                    // the letters are dark there, so the shadow is pale
+                    mix(gpui::white(), self.chosen(1).unwrap_or(shine), 0.60)
+                } else if self.paired() {
+                    super::tone::outline(self.chosen(1).unwrap_or(shine), shine)
+                } else if self.blends() {
+                    mix(gpui::black(), shine, 0.45)
+                } else if light {
+                    mix(gpui::white(), shine, 0.50)
+                } else {
+                    shine
+                };
+                // the lowest first
+                for at in [0.10, 0.07, 0.035] {
+                    out.push((at * size, at * size, under));
+                }
+            }
+            _ => {}
+        }
+        out
+    }
+
+    /// Two colours, of which the second is the shadow
+    fn paired(&self) -> bool {
+        !self.linear && self.effect == Some(Effect::Lifted) && self.inks.len() == 2
+    }
+
+    /// The letters of this fill under the effect: neon and a pop in one
+    /// colour are paler than their light and their shadow
+    fn paled(&self, c: Hsla, light: bool) -> Hsla {
+        let share = match self.effect {
+            _ if light => return c,
+            Some(Effect::Halo) if self.inks.len() > 1 => 0.45,
+            Some(Effect::Halo) => 0.22,
+            Some(Effect::Lifted) if self.inks.len() < 2 => 0.18,
+            _ => return c,
+        };
+        mix(gpui::white(), c, share)
     }
 
     pub fn has_own_colour(&self) -> bool {
@@ -494,6 +743,7 @@ impl NameLook {
                 .collect(),
             effect: effect_of(r.effect.as_deref()),
             linear: false,
+            ..Self::default()
         }
         .readable()
         .with_role_inks(&role_inks)
@@ -610,9 +860,14 @@ fn along(stops: &[Hsla], u: f32) -> Hsla {
     }
 }
 
-/// `color-mix(in srgb, c 30%, #fff)`
-fn highlight(c: Hsla) -> Hsla {
-    mix(gpui::white(), c, 0.30)
+/// The bright band a sheen passes over the letters: nearly white, but on a
+/// light surface the lightest tint that still reads (`sheenHighlight`)
+fn highlight(c: Hsla, light: bool) -> Hsla {
+    if light {
+        super::tone::on_page(mix(gpui::white(), c, 0.50))
+    } else {
+        mix(gpui::white(), c, 0.30)
+    }
 }
 
 /// The fill colour at `f` (0..1 across the name) at time `t` seconds, or
@@ -622,7 +877,7 @@ fn fill_at(look: &NameLook, fallback: Hsla, f: f32, t: Option<f32>) -> Hsla {
     if look.linear && list.len() >= 2 {
         return along(list, f);
     }
-    if look.effect == Some(Effect::Edge) && !list.is_empty() {
+    if look.paired() {
         return list[0];
     }
     if look.effect == Some(Effect::Sheen) && !list.is_empty() {
@@ -647,9 +902,9 @@ fn fill_at(look: &NameLook, fallback: Hsla, f: f32, t: Option<f32>) -> Hsla {
         return if u < 0.42 {
             a
         } else if u < 0.5 {
-            mix(a, highlight(a), (u - 0.42) / 0.08)
+            mix(a, highlight(a, look.on_light()), (u - 0.42) / 0.08)
         } else if u < 0.58 {
-            mix(highlight(a), b, (u - 0.5) / 0.08)
+            mix(highlight(a, look.on_light()), b, (u - 0.5) / 0.08)
         } else {
             b
         };
@@ -663,7 +918,8 @@ fn fill_at(look: &NameLook, fallback: Hsla, f: f32, t: Option<f32>) -> Hsla {
             // the flow of nine seconds
             let mut ring = list.clone();
             ring.push(list[0]);
-            let p = t.map_or(0.3, |t| (t % 9.) / 9. * 2.);
+            // (at rest the picture, twice as wide, is moved back by 0.3 names)
+            let p = t.map_or(-0.3, |t| (t % 9.) / 9. * 2.);
             // `background-position` 0 % -> -200 % moves the colours towards
             // the end of the line (to the right), as on the web
             let u = ((f - p) / 2.).rem_euclid(1.);
@@ -672,8 +928,57 @@ fn fill_at(look: &NameLook, fallback: Hsla, f: f32, t: Option<f32>) -> Hsla {
     }
 }
 
-/// The glow is drawn from this letter size on
-const HALO_FROM: f32 = 18.;
+/// The light round neon letters: rings of faint copies (radius in em, the
+/// most in pixels, strength, copies), the nearest a bright line at the letters
+const NEON: &[(f32, f32, f32, usize)] = &[
+    (0.56, 8., 0.022, 20),
+    (0.40, 6., 0.034, 18),
+    (0.26, 4.5, 0.055, 14),
+    (0.14, 2.6, 0.10, 12),
+    (0.06, 1.2, 0.26, 8),
+];
+/// How far an effect may reach past the letters
+const EFFECT_ROOM: f32 = 10.;
+
+/// The bands of a fill from the top down: (from, to, colour), in pixels from
+/// the top of the box; none: as far as the letters reach. One device pixel
+/// each, and one band where the colour stays the same.
+fn bands(
+    stops: &[(Hsla, f32)],
+    top: f32,
+    size: f32,
+    scale: f32,
+) -> Vec<(Option<f32>, Option<f32>, Hsla)> {
+    let (Some(first), Some(last)) = (stops.first(), stops.last()) else {
+        return Vec::new();
+    };
+    let at = |em: f32| top + em * size;
+    let colour = |y: f32| -> Hsla {
+        for w in stops.windows(2) {
+            let (a, b) = (at(w[0].1), at(w[1].1));
+            if y < b {
+                return mix(w[0].0, w[1].0, ((y - a) / (b - a).max(0.01)).clamp(0., 1.));
+            }
+        }
+        last.0
+    };
+    let step = (1. / scale).max(size / 48.);
+    let n = ((at(last.1) - at(first.1)) / step).ceil().max(1.) as usize;
+    let edge = |k: usize| ((at(first.1) + k as f32 * step) * scale).round() / scale;
+    let mut out: Vec<(Option<f32>, Option<f32>, Hsla)> = vec![(None, Some(edge(0)), first.0)];
+    for k in 0..n {
+        let c = colour((edge(k) + edge(k + 1)) / 2.);
+        if let Some(before) = out.last_mut()
+            && before.2 == c
+        {
+            before.1 = Some(edge(k + 1));
+        } else {
+            out.push((Some(edge(k)), Some(edge(k + 1)), c));
+        }
+    }
+    out.push((Some(edge(n)), None, last.0));
+    out
+}
 
 /// CSS `ease-in-out` (`cubic-bezier(0.42, 0, 0.58, 1)`) at `x` in 0..1
 fn ease_in_out(x: f32) -> f32 {
@@ -698,7 +1003,8 @@ fn ease_in_out(x: f32) -> f32 {
 fn moves(look: &NameLook) -> bool {
     !look.linear
         && ((look.effect == Some(Effect::Sheen) && !look.inks.is_empty())
-            || (look.inks.len() >= 3 && look.effect != Some(Effect::Edge)))
+            || (look.inks.len() >= 3
+                && !matches!(look.effect, Some(Effect::Edge | Effect::Jelly))))
 }
 
 // ----------------------------------------------------------------- element
@@ -713,6 +1019,14 @@ pub struct StyledName {
     fallback: Hsla,
     moving: bool,
     started: Instant,
+}
+
+/// For a box that cuts off what passes its edges, round a [`styled_name`]:
+/// it grows by what an effect may reach past the letters and nothing moves
+/// (the web's `nameRoom`), so no glow or edge ends in a straight line
+pub fn room(d: gpui::Div) -> gpui::Div {
+    use gpui::Styled as _;
+    d.p(px(EFFECT_ROOM)).m(px(-EFFECT_ROOM))
 }
 
 /// `text` in `look`, `size`/`line_height` px, `weight` when the look has no
@@ -839,6 +1153,27 @@ impl StyledName {
         out
     }
 
+    /// [`Self::shortened`] for a name with Arabic: cut where it ends, which
+    /// is not where the line ends
+    fn shortened_rtl(&self, room: f32, window: &Window) -> String {
+        let fill = self.fallback;
+        let letters: Vec<char> = self.text.chars().collect();
+        let cut = |n: usize| {
+            let head: String = letters[..n].iter().collect();
+            crate::ui::dir_text::auto_line(&format!("{}…", head.trim_end())).to_string()
+        };
+        let (mut fits, mut over) = (0, letters.len());
+        while fits + 1 < over {
+            let mid = (fits + over) / 2;
+            if f32::from(self.shape(window, &cut(mid), &|_| fill).width()) <= room {
+                fits = mid
+            } else {
+                over = mid
+            }
+        }
+        cut(fits)
+    }
+
     fn shape(
         &self,
         window: &Window,
@@ -940,71 +1275,23 @@ impl Element for StyledName {
         let t = moving.then(|| self.started.elapsed().as_secs_f32());
         let width = prep.width.max(1.);
         let lh = px(self.line_height);
-        // the glow and the ring take the first own colour, else the fill
-        let glow = self.look.inks.first().copied().unwrap_or(self.fallback);
-        // copies under the letters: (dx, dy, colour)
-        let mut copies: Vec<(f32, f32, Hsla)> = Vec::new();
-        match self.look.effect {
-            Some(Effect::Edge) => {
-                let ring = self
-                    .look
-                    .inks
-                    .get(1)
-                    .copied()
-                    .unwrap_or_else(|| mix(glow, gpui::black(), 0.6));
-                for (x, y) in [
-                    (1.5, 0.),
-                    (-1.5, 0.),
-                    (0., 1.5),
-                    (0., -1.5),
-                    (1., 1.),
-                    (-1., -1.),
-                    (1., -1.),
-                    (-1., 1.),
-                ] {
-                    copies.push((x, y, ring));
-                }
-            }
-            // small letters: the glow only smeared them (lists, chat)
-            Some(Effect::Halo) if self.size < HALO_FROM => {}
-            Some(Effect::Halo) => {
-                for (r, a) in [(2.5, 0.10), (1.5, 0.16), (0.8, 0.22)] {
-                    for k in 0..8 {
-                        let ang = k as f32 * std::f32::consts::FRAC_PI_4;
-                        copies.push((r * ang.cos(), r * ang.sin(), glow.opacity(a)));
-                    }
-                }
-            }
-            Some(Effect::Lifted) => {
-                let under = mix(glow, gpui::black(), 0.55);
-                let shade = gpui::black().opacity(0.18);
-                for y in [4., 3.5, 3.] {
-                    copies.push((0., y, shade));
-                }
-                copies.push((0., 2., under));
-                copies.push((0., 1., under));
-            }
-            _ => {}
-        }
-        // clipped only when squeezed (the effect may pass the box a little)
+        let light = self.look.on_light();
+        let copies = self.look.copies(self.size, self.fallback, light);
+        // a name too long is shortened below, so only its effect passes the box
         let squeezed = f32::from(bounds.size.width) + 0.5 < prep.width;
-        let mask = if squeezed {
-            bounds
-        } else {
-            Bounds {
-                origin: bounds.origin - point(px(6.), px(6.)),
-                size: bounds.size + gpui::size(px(12.), px(12.)),
-            }
+        let mask = Bounds {
+            origin: bounds.origin - point(px(EFFECT_ROOM), px(EFFECT_ROOM)),
+            size: bounds.size + gpui::size(px(2. * EFFECT_ROOM), px(2. * EFFECT_ROOM)),
         };
         let fallback = self.fallback;
         let look = self.look.clone();
         // no room for all of it: the letters that fit and "…", as plain names
-        // (a name with Arabic is already in visual order: clipped instead)
         let room = f32::from(bounds.size.width);
-        let shown = if squeezed && !self.text.chars().any(is_rtl_char) {
-            self.shortened(&prep.pieces, room, window)
-        } else {
-            prep.pieces.clone()
+        let rtl = self.text.chars().any(is_rtl_char);
+        let shown = match (squeezed, rtl) {
+            (true, true) => vec![(self.shortened_rtl(room, window), 0.)],
+            (true, false) => self.shortened(&prep.pieces, room, window),
+            _ => prep.pieces.clone(),
         };
         window.with_content_mask(Some(gpui::ContentMask { bounds: mask }), |window| {
             for (text, x0) in shown {
@@ -1020,13 +1307,81 @@ impl Element for StyledName {
                         cx,
                     );
                 }
+                // cartoon and jelly: bands of the fill from the top down
+                if let Some(stops) = look.down(light) {
+                    let line = self.shape(window, &text, &|_| fallback);
+                    let top = (self.line_height - f32::from(line.ascent) - f32::from(line.descent)) / 2.
+                        + f32::from(line.ascent)
+                        - 1.025 * self.size;
+                    for (from, to, col) in bands(&stops, top, self.size, window.scale_factor()) {
+                        let y0 = from.map_or(mask.origin.y, |y| bounds.origin.y + px(y));
+                        let y1 = to.map_or(mask.bottom(), |y| bounds.origin.y + px(y));
+                        let band = Bounds {
+                            origin: point(mask.origin.x, y0),
+                            size: gpui::size(mask.size.width, y1 - y0),
+                        };
+                        let line = self.shape(window, &text, &|_| col);
+                        window.with_content_mask(
+                            Some(gpui::ContentMask { bounds: band }),
+                            |window| {
+                                let _ = line.paint(
+                                    bounds.origin + point(px(x0), px(0.)),
+                                    lh,
+                                    TextAlign::Left,
+                                    None,
+                                    window,
+                                    cx,
+                                );
+                            },
+                        );
+                    }
+                    continue;
+                }
+                // Arabic letters join, and a colour change between two of them
+                // would shape each on its own: the whole line is painted once
+                // per narrow stripe instead, each stripe in its colour
+                if rtl && look.blends() {
+                    let scale = window.scale_factor();
+                    let step = (2. / scale).max(0.5);
+                    let from = (f32::from(bounds.origin.x) * scale).floor() / scale;
+                    let last = ((width + 1.) / step).ceil() as usize;
+                    for k in 0..=last {
+                        let x = k as f32 * step;
+                        let col = look.paled(
+                            fill_at(&look, fallback, ((x + step / 2.) / width).min(1.), t),
+                            light,
+                        );
+                        // the first and last reach out to what hangs over
+                        let left = if k == 0 { x - EFFECT_ROOM } else { x };
+                        let right = if k == last { x + EFFECT_ROOM } else { x + step };
+                        let stripe = Bounds {
+                            origin: point(px(from + left), mask.origin.y),
+                            size: gpui::size(px(right - left), mask.size.height),
+                        };
+                        let line = self.shape(window, &text, &|_| col);
+                        window.with_content_mask(
+                            Some(gpui::ContentMask { bounds: stripe }),
+                            |window| {
+                                let _ = line.paint(
+                                    bounds.origin + point(px(x0), px(0.)),
+                                    lh,
+                                    TextAlign::Left,
+                                    None,
+                                    window,
+                                    cx,
+                                );
+                            },
+                        );
+                    }
+                    continue;
+                }
                 // the letters: each letter's colour at its middle
                 let plain = self.shape(window, &text, &|_| fallback);
                 let at = |i: usize| -> Hsla {
                     let next = text[i..].chars().next().map_or(i, |c| i + c.len_utf8());
                     let mid =
                         (f32::from(plain.x_for_index(i)) + f32::from(plain.x_for_index(next))) / 2.;
-                    fill_at(&look, fallback, (x0 + mid) / width, t)
+                    look.paled(fill_at(&look, fallback, (x0 + mid) / width, t), light)
                 };
                 let line = self.shape(window, &text, &at);
                 let _ = line.paint(
@@ -1051,12 +1406,46 @@ mod tests {
 
     #[test]
     fn sheen_eases_like_css() {
+        // (and the still spectrum starts where the web's does)
+        let red_to_blue: Vec<Hsla> = (0..5).map(|k| gpui::hsla(k as f32 / 10., 1., 0.5, 1.)).collect();
+        let spectrum = NameLook { inks: red_to_blue.clone(), ..Default::default() };
+        let first = fill_at(&spectrum, gpui::white(), 0., None);
+        let mut ring = red_to_blue.clone();
+        ring.push(red_to_blue[0]);
+        assert_eq!(first, along(&ring, 0.15));
         // cubic-bezier(0.42, 0, 0.58, 1): symmetric, 0.5 at the middle;
         // at x = 0.25 the browser gives about 0.129
         assert!((ease_in_out(0.5) - 0.5).abs() < 1e-3);
         assert!((ease_in_out(0.25) - 0.129).abs() < 3e-3);
         assert!(ease_in_out(0.).abs() < 1e-4);
         assert!((ease_in_out(1.) - 1.).abs() < 1e-4);
+    }
+
+    #[test]
+    fn bands_cover_the_letters_without_a_gap() {
+        let look = NameLook {
+            inks: vec![gpui::rgb(0xff5fa8).into()],
+            effect: Some(Effect::Jelly),
+            ..Default::default()
+        };
+        let bands = bands(&look.down(false).unwrap(), 0., 16., 1.25);
+        assert_eq!((bands[0].0, bands.last().unwrap().1), (None, None));
+        for pair in bands.windows(2) {
+            assert_eq!(pair[0].1, pair[1].0);
+        }
+        assert!(bands.len() < 24);
+    }
+
+    #[test]
+    fn the_second_colour_of_a_pop_is_its_shadow() {
+        let (gold, blue): (Hsla, Hsla) = (gpui::rgb(0xffb03a).into(), gpui::rgb(0x3b2fd0).into());
+        let pop = NameLook {
+            inks: vec![gold, blue],
+            effect: Some(Effect::Lifted),
+            ..Default::default()
+        };
+        assert_eq!(fill_at(&pop, gpui::white(), 1., None), gold);
+        assert!(pop.copies(20., gpui::white(), false).iter().all(|c| c.2 == blue));
     }
 
     #[test]
@@ -1075,6 +1464,7 @@ mod tests {
             inks: vec![red, blue],
             effect: None,
             linear: false,
+            ..NameLook::default()
         };
         assert_eq!(fill_at(&look, gpui::white(), 0., None), red);
         assert_eq!(fill_at(&look, gpui::white(), 1., None), blue);

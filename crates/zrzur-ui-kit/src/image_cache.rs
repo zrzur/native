@@ -32,6 +32,23 @@ const BUDGET: usize = 24 * 1024 * 1024;
 /// A picture drawn this recently is on screen: never evicted.
 const IN_USE: Duration = Duration::from_millis(1500);
 
+/// How long after the first, second … failure a picture is asked for again.
+/// A busy server or a line gone for a moment used to leave a plate, a frame
+/// or a face missing until the app was started again.
+const AGAIN: [u64; 5] = [2, 6, 20, 60, 300];
+
+/// Whether asking again can help: the server was busy or the line was gone,
+/// not a picture that is missing or broken.
+fn passes(error: &ImageCacheError) -> bool {
+    match error {
+        ImageCacheError::BadStatus { status, .. } => {
+            status.is_server_error() || matches!(status.as_u16(), 408 | 425 | 429)
+        }
+        ImageCacheError::Other(_) | ImageCacheError::Io(_) => true,
+        _ => false,
+    }
+}
+
 struct Entry {
     item: ImageCacheItem,
     used: Instant,
@@ -41,6 +58,8 @@ struct Entry {
 
 pub struct LruImageCache {
     items: HashMap<u64, Entry>,
+    /// How often a picture failed, and whether it waits to be asked for again
+    failed: HashMap<u64, (usize, bool)>,
     total: usize,
     sweep_pending: bool,
     me: WeakEntity<Self>,
@@ -50,6 +69,7 @@ impl LruImageCache {
     pub fn new(cx: &mut App) -> Entity<Self> {
         let cache = cx.new(|cx| LruImageCache {
             items: HashMap::new(),
+            failed: HashMap::new(),
             total: 0,
             sweep_pending: false,
             me: cx.weak_entity(),
@@ -168,6 +188,32 @@ impl ImageCache for LruImageCache {
         {
             entry.bytes = Self::bytes_of(image).max(1);
             self.total += entry.bytes;
+            self.failed.remove(&key);
+        }
+        if let Some(Err(error)) = &result
+            && passes(error)
+        {
+            let (tries, waits) = self.failed.entry(key).or_insert((0, false));
+            if !*waits && let Some(after) = AGAIN.get(*tries) {
+                (*tries, *waits) = (*tries + 1, true);
+                let (me, view) = (self.me.clone(), window.current_view());
+                // each at its own moment, up to half as long again: a list of
+                // pictures refused together would crowd the server together
+                let after = Duration::from_millis(after * 1000 + key % (after * 500));
+                cx.spawn(async move |cx| {
+                    cx.background_executor().timer(after).await;
+                    let _ = cx.update(|cx| {
+                        let _ = me.update(cx, |c, _| {
+                            c.items.remove(&key);
+                            if let Some(f) = c.failed.get_mut(&key) {
+                                f.1 = false;
+                            }
+                        });
+                        cx.notify(view);
+                    });
+                })
+                .detach();
+            }
         }
         HELD_BYTES.store(self.total, std::sync::atomic::Ordering::Relaxed);
         HELD_COUNT.store(self.items.len(), std::sync::atomic::Ordering::Relaxed);
@@ -276,7 +322,20 @@ pub fn held_rows(rows: Vec<gpui::AnyElement>, cx: &mut App) -> Vec<gpui::AnyElem
 
 #[cfg(test)]
 mod tests {
-    use super::fit;
+    use super::{fit, passes};
+    use gpui::ImageCacheError;
+
+    #[test]
+    fn a_picture_is_asked_for_again_only_when_that_can_help() {
+        let status = |code: u16| ImageCacheError::BadStatus {
+            uri: "http://x/y".into(),
+            status: gpui::http_client::StatusCode::from_u16(code).unwrap(),
+            body: String::new(),
+        };
+        assert!(passes(&status(500)) && passes(&status(503)) && passes(&status(429)));
+        assert!(!passes(&status(404)) && !passes(&status(403)));
+        assert!(!passes(&ImageCacheError::Asset("broken".into())));
+    }
 
     #[test]
     fn fit_hint_rounds_up_to_64_device_pixels() {

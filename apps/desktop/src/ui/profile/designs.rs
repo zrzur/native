@@ -614,7 +614,9 @@ pub fn wearing(
                     .child(super::name_style::styled_name(
                         shown.clone(),
                         super::name_style::NameLook {
+                            chosen: inks.clone(),
                             inks,
+                            plate: tone::current().is_some(),
                             ..super::name_style::NameLook::of(Some(style), true)
                         },
                         20.,

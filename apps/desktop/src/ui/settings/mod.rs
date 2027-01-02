@@ -1097,6 +1097,8 @@ fn account_card(
         .unwrap_or_default();
     let pic = me.and_then(|u| user_avatar(s, &u.id, None));
     let presence = presence_of(p, me);
+    let style = me.and_then(|u| u.style.as_ref());
+    let look = crate::ui::profile::name_style::NameLook::of(style, true);
     let hover = p.hover;
     let st = state.clone();
     let ring = if selected {
@@ -1136,12 +1138,16 @@ fn account_card(
                     spread_radius: px(2.),
                     inset: false,
                 }])
-                .child(avatar_on(
-                    pic,
+                .child(crate::ui::profile::worn::person(
+                    s,
+                    style,
                     36.,
-                    p,
+                    "settings-account",
+                    pic,
                     Some(presence),
                     crate::ui::avatar::Ring::on(p.bg_app).hover("settings-account-card", hover),
+                    p,
+                    cx,
                 )),
         )
         .child(
@@ -1149,15 +1155,29 @@ fn account_card(
                 .min_w_0()
                 .flex_1()
                 .child(
-                    crate::ui::settings::parts::text_one(
-                        name,
-                        14.,
-                        18.,
-                        FontWeight::SEMIBOLD,
-                        p.fg_primary,
-                    )
-                    .truncate()
-                    .when(rtl, |d| d.text_right()),
+                    if look.font.is_some() || look.has_own_colour() || look.effect.is_some() {
+                        div()
+                            .overflow_hidden()
+                            .map(crate::ui::profile::name_style::room)
+                            .child(crate::ui::profile::name_style::styled_name(
+                                name,
+                                look,
+                                14.,
+                                18.,
+                                FontWeight::SEMIBOLD,
+                                p.fg_primary,
+                            ))
+                    } else {
+                        crate::ui::settings::parts::text_one(
+                            name,
+                            14.,
+                            18.,
+                            FontWeight::SEMIBOLD,
+                            p.fg_primary,
+                        )
+                        .truncate()
+                        .when(rtl, |d| d.text_right())
+                    },
                 )
                 .child(
                     text(

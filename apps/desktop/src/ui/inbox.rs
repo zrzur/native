@@ -935,7 +935,7 @@ impl Inbox {
                                     .text_size(px(15.))
                                     .font_weight(FontWeight::SEMIBOLD)
                             } else {
-                                hrow().flex_1().min_w_0().overflow_hidden().child(
+                                hrow().flex_1().min_w_0().overflow_hidden().map(crate::ui::profile::name_style::room).child(
                                     crate::ui::profile::name_style::styled_name(
                                         name.clone(),
                                         look,

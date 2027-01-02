@@ -828,7 +828,9 @@ impl Render for ProfilePage {
                 .unwrap_or_default();
             if !look.inks.is_empty() && !inks.is_empty() {
                 look.inks = inks.into_iter().take(look.inks.len()).collect();
+                look.chosen = look.inks.clone();
             }
+            look.plate = theme.is_some();
             look
         };
         let name_el = if editing == Some(Editing::Name) {

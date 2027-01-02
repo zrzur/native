@@ -10,6 +10,7 @@ Zrzur 27.2.0 for the desktop: the last version you have to install by hand on Wi
 
 ### New
 
+- Ten new fonts for display names, each with a character of its own in Latin and in Arabic letters: bubble, hero, castle, rocker, spooky, orbit, journal, block, royal and jolly; script and pixel are drawn anew. Effects are new too: **Neon** letters glow from within, **Cartoon** ones are lit from above in an outline, **Pop** stands on a solid shadow in a second colour, and **Jelly** has the gloss of a sweet.
 - A voice room named in a message, by a mention or by its address, has a card under the text: its server, its name, who is in it right now, and **Join call**. A room that is full, locked or not open to you says so instead.
 - **Updates from inside the app, on Windows.** When a newer version is out, a download mark appears in the title bar. Press it, and the app fetches the version, checks that it comes from us, and offers to restart. On macOS and Linux it opens the download page. Version 27.1.0 and older cannot do this yet: install this version over the old one once.
 
@@ -27,6 +28,12 @@ Zrzur 27.2.0 for the desktop: the last version you have to install by hand on Wi
 - A bot's card has one shape in every room. In a small one, such as the chat beside a call, the whole card is drawn smaller, picture, words and fields alike, and nothing in it changes place. Five emoji buttons stay on one line.
 - Avatar frames also show on the tiles of a call, under a voice room, in a room's lobby, in pins and search, in the inbox and on the home page, on a ringing call, in the small call window, on the tall screen and among the voters of a poll, and a nameplate stands behind its person in the list of conversations.
 - A message on its way out has your name and your picture with its frame, like the message that takes its place, and stands right under your last one. Before, its picture changed the moment it was sent.
+- Names in several colours: Arabic letters stay joined and none is lost, a name begins with its first colour, the glow also shows in small names and nothing cuts it off, and a nearly black name can be read on the dark theme.
+- A nameplate, frame or picture the server was too busy to send is asked for again after a moment; before, it stayed away until the next start.
+- Somebody who is offline keeps the full colours of their name in the member list, as on the web.
+- The lobby shows people's name styles at once, not only after their chat was opened.
+- In the light theme, the note and message fields of a dark profile are drawn in the profile's colours; the note was a white box.
+- Your own picture at the top of the settings wears its frame, and your name its style.
 - Frames also show on the bar of a running call, among the people at an event, in the lists for a new group and for forwarding, on applications, in the member list of the settings, on a server's lobby page, in teams, in the boxes before a call and for moderation, and among the speakers of a stage.
 - A custom emoji in somebody's status is shown as its picture; it was left out.
 - **Start a call** in an encrypted chat on a locked device always asks to unlock; while another program was in front, nothing happened.

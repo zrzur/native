@@ -770,7 +770,7 @@ fn conversation(
                         .gap(px(4.))
                         .child(div().min_w_0().truncate().map(|d| {
                             if styled {
-                                d.overflow_hidden().child(
+                                d.overflow_hidden().map(crate::ui::profile::name_style::room).child(
                                     crate::ui::profile::name_style::styled_name(
                                         name.clone(),
                                         name_look,

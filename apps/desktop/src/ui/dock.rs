@@ -268,7 +268,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
                             let look = crate::ui::profile::name_style::NameLook::of(my_style, true);
                             if look.font.is_some() || look.has_own_colour() || look.effect.is_some()
                             {
-                                d.overflow_hidden().child(
+                                d.overflow_hidden().map(crate::ui::profile::name_style::room).child(
                                     crate::ui::profile::name_style::styled_name(
                                         name,
                                         look,
