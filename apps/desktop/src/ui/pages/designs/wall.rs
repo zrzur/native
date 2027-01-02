@@ -331,7 +331,7 @@ impl Page {
                         crate::ui::profile::looks::effect_layer(
                             format!("{u}/original"),
                             0.,
-                            self.play_clock.clone(),
+                            self.film.clone(),
                         )
                     });
                     div()

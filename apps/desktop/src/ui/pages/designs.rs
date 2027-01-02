@@ -224,7 +224,7 @@ pub struct Page {
     peek: Option<Value>,
     /// the tile whose effect plays, and that play's clock
     playing: Option<usize>,
-    play_clock: std::rc::Rc<std::cell::Cell<Option<std::time::Instant>>>,
+    film: std::rc::Rc<crate::film::FilmPlay>,
     /// the tile the pointer rests on, and its wait to play
     rest: Option<(usize, Task<()>)>,
     /// `ProfilePreview`: your own card wearing what is shown, and the style
@@ -285,7 +285,7 @@ impl Page {
             geo: Geo::default(),
             peek: None,
             playing: None,
-            play_clock: Default::default(),
+            film: Default::default(),
             rest: None,
             card: None,
             card_style: std::cell::RefCell::new((Value::Null, false)),

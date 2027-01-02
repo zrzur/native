@@ -38,10 +38,6 @@ const SLICE_TOP: f32 = 110.;
 const SLICE_SIDE: f32 = 40.;
 const SLICE_BOTTOM: f32 = 50.;
 
-/// `EFFECT_DURATION_MS`, `EFFECT_LONGEST_MS`
-const EFFECT_DURATION_MS: u64 = 4000;
-const EFFECT_LONGEST_MS: u64 = 60_000;
-
 /// `isCommunityRef` + a safe file id (`/^[\w-]+$/`)
 pub(crate) fn community(reference: Option<&str>, file: Option<&str>) -> Option<String> {
     reference.filter(|r| r.starts_with("c:"))?;
@@ -159,16 +155,6 @@ fn source_of(url: &str) -> Resource {
         Resource::Embedded(path.to_owned().into())
     } else {
         Resource::Uri(url.to_owned().into())
-    }
-}
-
-/// One play of an effect (web `effectPlayMs`, effectIds.ts): the file's own
-/// length kept within half a second and a minute; 4 s for a still picture or
-/// one whose length is unknown
-pub(crate) fn effect_play_ms(length: Option<u64>) -> u64 {
-    match length {
-        Some(ms) => ms.clamp(500, EFFECT_LONGEST_MS),
-        None => EFFECT_DURATION_MS,
     }
 }
 
@@ -310,9 +296,9 @@ pub fn frame_slices(url: String, started: Rc<Cell<Option<Instant>>>) -> gpui::Di
 }
 
 /// One play of an effect over the card (`FileEffect`): `cover`, under the
-/// card's rounded corners, for one loop of the file kept within the limits
-/// (`effectPlayMs`). The clock starts when the file has arrived.
-pub fn effect_layer(url: String, radius: f32, started: Rc<Cell<Option<Instant>>>) -> AnyElement {
+/// card's rounded corners, once through the file (`effectPlayMs`). It plays
+/// as a film (`crate::film`): from its first decoded frame, not after the last.
+pub fn effect_layer(url: String, radius: f32, play: Rc<crate::film::FilmPlay>) -> AnyElement {
     div()
         .absolute()
         .top_0()
@@ -322,45 +308,16 @@ pub fn effect_layer(url: String, radius: f32, started: Rc<Cell<Option<Instant>>>
             canvas(
                 |_, _, _| (),
                 move |bounds, _, window, cx| {
-                    // played out: nothing to load again
-                    if started
-                        .get()
-                        .is_some_and(|s| s.elapsed() >= Duration::from_millis(EFFECT_LONGEST_MS))
-                    {
-                        return;
-                    }
                     // decoded at the card's size (`cover`), not the file's
-                    let url = crate::image_cache::fit(
-                        &url,
-                        f32::from(bounds.size.width),
-                        f32::from(bounds.size.height),
-                        window.scale_factor(),
+                    let scale = window.scale_factor().clamp(1., 4.);
+                    let fit = (
+                        (f32::from(bounds.size.width).max(1.) * scale).ceil() as u32,
+                        (f32::from(bounds.size.height).max(1.) * scale).ceil() as u32,
                     );
-                    let Some(data) = load(&url, window, cx) else {
+                    let Some(data) = play.frame(&url, fit, window, cx) else {
                         return;
                     };
-                    let start = *started.get().get_or_insert_with(Instant::now);
-                    started.set(Some(start));
-                    let length = loop_length(&data).as_millis() as u64;
-                    let play =
-                        effect_play_ms((data.frame_count() > 1 && length > 0).then_some(length));
-                    let elapsed = start.elapsed();
-                    if elapsed >= Duration::from_millis(play) {
-                        // (perf) one play, then its decoded frames go: an
-                        // effect held some 400 MB after it had ended
-                        started.set(
-                            start
-                                .checked_sub(Duration::from_millis(EFFECT_LONGEST_MS))
-                                .or(Some(start)),
-                        );
-                        drop(data);
-                        let cache = crate::image_cache::shared(cx);
-                        cache.update(cx, |c, cx| c.forget(&source_of(&url), window, cx));
-                        return;
-                    }
-                    window.request_animation_frame();
-                    let frame = frame_at(&data, elapsed);
-                    let native = data.size(frame);
+                    let native = data.size(0);
                     let (iw, ih) = (native.width.0.max(1) as f32, native.height.0.max(1) as f32);
                     let (bw, bh) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
                     let k = (bw / iw).max(bh / ih);
@@ -377,7 +334,7 @@ pub fn effect_layer(url: String, radius: f32, started: Rc<Cell<Option<Instant>>>
                         whole,
                         Corners::all(px(radius)),
                         data.clone(),
-                        frame,
+                        0,
                         false,
                     );
                 },

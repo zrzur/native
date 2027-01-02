@@ -13,7 +13,7 @@
 
 use std::time::Duration;
 
-use super::looks::{effect_play_ms, frame_at, loop_length};
+use super::looks::{frame_at, loop_length};
 
 // ------------------------------------------------------------ test pictures
 
@@ -236,22 +236,17 @@ fn the_clock_keeps_real_time_at_any_drawing_rate() {
 }
 
 #[test]
-fn an_effect_plays_as_long_as_on_the_web() {
-    // effectIds.test.ts and frame-activity.test.ts of the web and phone
-    assert_eq!(effect_play_ms(None), 4000);
-    assert_eq!(effect_play_ms(Some(8000)), 8000);
-    assert_eq!(effect_play_ms(Some(2500)), 2500);
-    assert_eq!(effect_play_ms(Some(100)), 500);
-    assert_eq!(effect_play_ms(Some(120_000)), 60_000);
-    assert_eq!(effect_play_ms(Some(600_000)), 60_000);
-    // an effect file's length is its loop as the web reads it
+fn an_effect_is_as_long_as_on_the_web() {
+    // an effect plays as a film (`film.rs`, its limits are tested there):
+    // the times it gets frame by frame add up to what the web reads
     let file = gif(&[5; 30]);
-    let data = gpui::decode_image_bytes(&file, None).unwrap();
-    let length = ms(loop_length(&data));
-    assert_eq!(
-        effect_play_ms(Some(length)),
-        effect_play_ms(web_length_ms(&file))
-    );
+    let mut length = std::time::Duration::ZERO;
+    gpui::decode_frames_each(&file, None, &mut |_, delay| {
+        length += delay;
+        true
+    })
+    .unwrap();
+    assert_eq!(ms(length), web_length_ms(&file).unwrap());
 }
 
 #[test]

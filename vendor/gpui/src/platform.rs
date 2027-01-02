@@ -3957,6 +3957,80 @@ pub(crate) fn decode_png_image_fit(bytes: &[u8], fit: ImageFit) -> Result<SmallV
     decode_static_image_fit(bytes, image::ImageFormat::Png, fit)
 }
 
+/// (Zrzur) Decodes a moving picture one frame after the other and hands each
+/// over as soon as it is ready, with the time it is shown. What plays once
+/// starts with its first frame this way, instead of after the last one, and
+/// never holds all of them. `each` returns false to stop early.
+pub fn decode_frames_each(
+    bytes: &[u8],
+    fit: Option<(u32, u32)>,
+    each: &mut dyn FnMut(Arc<RenderImage>, Duration) -> bool,
+) -> Result<()> {
+    fn run<'a>(
+        decoder: impl image::AnimationDecoder<'a>,
+        fit: ImageFit,
+        each: &mut dyn FnMut(Arc<RenderImage>, Duration) -> bool,
+    ) -> Result<()> {
+        let mut shown = 0usize;
+        for frame in decoder.into_frames() {
+            let frame = match frame {
+                Ok(frame) => frame,
+                Err(err) if shown == 0 => return Err(err.into()),
+                // a file cut short plays as far as it goes
+                Err(err) => {
+                    log::debug!("moving picture ends early: {err}");
+                    break;
+                }
+            };
+            let delay = browser_delay(frame.delay());
+            let (w, h) = frame.buffer().dimensions();
+            let target = animation_size(w, h, fit, None);
+            let mut buffer = frame.into_buffer();
+            if target != (w, h) {
+                buffer = image::imageops::resize(&buffer, target.0, target.1, image::imageops::FilterType::Triangle);
+            }
+            // Convert from RGBA to BGRA.
+            for pixel in buffer.chunks_exact_mut(4) {
+                pixel.swap(0, 2);
+            }
+            shown += 1;
+            let mut one: SmallVec<[Frame; 1]> = SmallVec::new();
+            one.push(Frame::from_parts(buffer, 0, 0, delay));
+            if !each(Arc::new(RenderImage::new(one)), Duration::from(delay)) {
+                break;
+            }
+        }
+        anyhow::ensure!(shown > 0, "no frame could be decoded");
+        Ok(())
+    }
+
+    match image::guess_format(bytes)? {
+        image::ImageFormat::Gif => {
+            let mut decoder = GifDecoder::new(Cursor::new(bytes))?;
+            limit_decoder(&mut decoder, MAX_ANIMATED_DECODE_SIDE)?;
+            return run(decoder, fit, each);
+        }
+        image::ImageFormat::WebP => {
+            let mut decoder = WebPDecoder::new(Cursor::new(bytes))?;
+            if decoder.has_animation() {
+                limit_decoder(&mut decoder, MAX_ANIMATED_DECODE_SIDE)?;
+                let _ = decoder.set_background_color(Rgba([0, 0, 0, 0]));
+                return run(decoder, fit, each);
+            }
+        }
+        image::ImageFormat::Png => {
+            let mut decoder = image::codecs::png::PngDecoder::new(Cursor::new(bytes))?;
+            if decoder.is_apng()? {
+                limit_decoder(&mut decoder, MAX_ANIMATED_DECODE_SIDE)?;
+                return run(decoder.apng()?, fit, each);
+            }
+        }
+        _ => {}
+    }
+    each(decode_image_bytes(bytes, fit)?, Duration::ZERO);
+    Ok(())
+}
+
 /// (Zrzur) Decodes picture bytes the way `img()` does for a picture from
 /// the network (GIF, APNG and WebP animated, each frame at the time a
 /// browser shows it), scaled down to `fit` (width, height) if given. For

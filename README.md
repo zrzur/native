@@ -17,7 +17,7 @@
   <a href="https://zrzur.com/download">Download</a> ·
   <a href="https://github.com/zrzur/native/releases">Every release</a> ·
   <a href="https://zrzur.cc/zrzur">Official server</a> ·
-  <a href="https://github.com/zrzur">All projects</a>
+  <a href="https://github.com/zrzur/zrzur">Zrzur on GitHub</a>
 </p>
 
 <p align="center">

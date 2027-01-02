@@ -76,8 +76,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "8a8e47a02c3e134d34e985106b68ee7171b21bb29871befe1b6469a7c79f7b97",
-      "bytes": 7502,
+      "sha256": "885c890d76c887ed714ba35210ae99a683a6a251207e6afb28a394b7e6073d48",
+      "bytes": 7511,
       "category": "public-documentation"
     },
     {
@@ -5025,6 +5025,12 @@
       "category": "product-source-or-build-manifest"
     },
     {
+      "path": "apps/desktop/src/film.rs",
+      "sha256": "5d7c216c1987d02ca834ffa781102355c9c0811880f88229d31021d17cedca84",
+      "bytes": 12981,
+      "category": "product-source-or-build-manifest"
+    },
+    {
       "path": "apps/desktop/src/game_mode.rs",
       "sha256": "c046526522ac1a556e5a28170672486df2724a96b39bd44416e75e6ae912998a",
       "bytes": 8529,
@@ -5056,8 +5062,8 @@
     },
     {
       "path": "apps/desktop/src/main.rs",
-      "sha256": "7723c39f1d32f9c3cad0f7c8ec767dff85fc9055dbae4dafa95bdbc8d7de7f02",
-      "bytes": 9749,
+      "sha256": "2942f62e056e00c7b09ca99030cd68529de67487f0583ff859b5fd5536c3c04b",
+      "bytes": 9759,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6466,8 +6472,8 @@
     },
     {
       "path": "apps/desktop/src/ui/pages/designs.rs",
-      "sha256": "f6da88ef18873dbbd8ae47e6e858f1a55a8865c69ff748b0178062eb44b16154",
-      "bytes": 117913,
+      "sha256": "0f6cc226be30b04d2aae68ca00d9494ea12c5b928dba1370b96ed8bb36b655e3",
+      "bytes": 117879,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6478,8 +6484,8 @@
     },
     {
       "path": "apps/desktop/src/ui/pages/designs/dock.rs",
-      "sha256": "89351f76952b1806520044ba6996f5984d14a94c8627d29c96840a0df3f0b2cb",
-      "bytes": 31404,
+      "sha256": "1976d977c0e8e0b2e02b031500e5321e6419fce4a5c0f93570075d00fbb82538",
+      "bytes": 31397,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6556,8 +6562,8 @@
     },
     {
       "path": "apps/desktop/src/ui/pages/designs/wall.rs",
-      "sha256": "040543de82167b939f2d1dd7820f130298600f1eea936abd1d5adcd5d772cfe8",
-      "bytes": 43375,
+      "sha256": "ec5ae6452be3496f45b74bda7aa9010ec097eff542a0752dd9970e911a4f4b83",
+      "bytes": 43369,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6916,8 +6922,8 @@
     },
     {
       "path": "apps/desktop/src/ui/profile.rs",
-      "sha256": "d239687e1bbc9fb799e49a0fb9a04b149d173e962e93f675df6bf6c471df26a4",
-      "bytes": 87896,
+      "sha256": "ae1847eaf7748a41cfd173a841afc402e2b40feecaf662f4ec8dd884e7d3918f",
+      "bytes": 87867,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6994,8 +7000,8 @@
     },
     {
       "path": "apps/desktop/src/ui/profile/looks.rs",
-      "sha256": "fbb99e9db9d785c1f1f996eb50c2f194b884f54fdb9931b31aded148f79889ef",
-      "bytes": 16615,
+      "sha256": "b20fc797e9adbc7704b362a24c1e7824454658cdfcb9d2fe3e479dcae867123b",
+      "bytes": 14700,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -7006,8 +7012,8 @@
     },
     {
       "path": "apps/desktop/src/ui/profile/motion_tests.rs",
-      "sha256": "66584616db2653c4caaf39ba3f64b8734f9358fd8e8708efc32b779a911b6538",
-      "bytes": 11007,
+      "sha256": "d861eed4559d16278f7433537cad7fad7c8f377d1b889269e85278a4c0f2cbd0",
+      "bytes": 10711,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -7036,8 +7042,8 @@
     },
     {
       "path": "apps/desktop/src/ui/profile/warm.rs",
-      "sha256": "a30fdc34a68ffca5582c24f4b1bc5d9e80acb199ea34b8cc6d3bb4324c2a2cfc",
-      "bytes": 7179,
+      "sha256": "ceb1b51c2219126e094424d52828c2cf6127971b02198e83626cbd60a2009fd5",
+      "bytes": 8080,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -13438,8 +13444,8 @@
     },
     {
       "path": "vendor/gpui/src/platform.rs",
-      "sha256": "46b7d7ce42c73aeb3b6ed0bb7f89d2e68edd85cf84b2c93afbfbdceccdf7f40a",
-      "bytes": 167935,
+      "sha256": "cebc3487825ad3cbc6c4c1efff8063a4f1bc2760084c8084c650e6341d59609e",
+      "bytes": 170930,
       "category": "product-source-or-build-manifest"
     },
     {
